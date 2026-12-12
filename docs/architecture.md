@@ -50,6 +50,18 @@ Rules the layout keeps:
 - Concrete binaries (ELF parsing, binding, relocation, patching, process start-up) are `Deployment`; the abstract replacement theorem (function equivalence gives program equivalence) is `Rel`.
 - Namespaces follow module paths: `NoCompiler.Rel.Symbolic.MicroOp` is in `NoCompiler/Rel/Symbolic/MicroOp/`.
 
+`Deployment/` is organised by function first, then by ISA where the content depends on one:
+
+| Directory | Contents |
+| --- | --- |
+| `ELF/` (`ELF/RV64/`) | ELF parsing, images and segments; file paths read at elaboration (`ELF/FilePath`) |
+| `Binding/` | binding code images to a target (`Basic`, `Target`, `Check`; per ISA `RV64`, `RV64C`, `RV64Mixed`, `RV64Pages`, `AArch64`, `AArch64Ready`, `Armv7EM`) |
+| `Link/` | linking: branches, data, regions and slices, RV64 objects |
+| `Analysis/{Address,ControlFlow,Liveness}/RV64`, `Analysis/Scan/AArch64` | placement-independent scans of a binary and their soundness (dead registers and stack, control flow, addresses) |
+| `Replacement/{InPlace,OutOfPlace,HotPatch}/` | replacing a function in a binary: in place, out of place (zones), hot patch with a dead region |
+| `Linux/{Common,RV64,AArch64}/` | the Linux process model: start-up, system calls, coupled runs, process-level replacement |
+| `BareMetal/Armv7EM/` | reset, boot prefix, flash and start-up of ARMv7E-M images |
+
 ### Target design and current state
 
 The target: each checker is defined and proved sound once, over the micro-operation lowering; an ISA
