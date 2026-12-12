@@ -16,8 +16,8 @@ open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.RV64.Elf
 
 namespace Orig
 /-- The original unzip (`elf.sh` copies it to `lean/elf/`), as a tree of 8-byte leaves. -/
-noncomputable def tree : PTree 15 := file_tree "../elf/unzip.orig" 15
-theorem size_file : file_size "../elf/unzip.orig" = 178856 := rfl
+noncomputable def tree : PTree 15 := file_tree "repo:benchmarks/optimization/unzip/lean/elf/unzip.orig" 15
+theorem size_file : file_size "repo:benchmarks/optimization/unzip/lean/elf/unzip.orig" = 178856 := rfl
 noncomputable def bytes : ByteArray := treeBytes 15 178856 tree
 theorem bytes_def : bytes = treeBytes 15 178856 tree := rfl
 attribute [irreducible] tree bytes
@@ -67,8 +67,8 @@ end Orig
 
 namespace Patched
 /-- The patched unzip (`elf.sh` copies it to `lean/elf/`), as a tree of 8-byte leaves. -/
-noncomputable def tree : PTree 15 := file_tree "../elf/unzip.patched" 15
-theorem size_file : file_size "../elf/unzip.patched" = 178856 := rfl
+noncomputable def tree : PTree 15 := file_tree "repo:benchmarks/optimization/unzip/lean/elf/unzip.patched" 15
+theorem size_file : file_size "repo:benchmarks/optimization/unzip/lean/elf/unzip.patched" = 178856 := rfl
 noncomputable def bytes : ByteArray := treeBytes 15 178856 tree
 theorem bytes_def : bytes = treeBytes 15 178856 tree := rfl
 attribute [irreducible] tree bytes
