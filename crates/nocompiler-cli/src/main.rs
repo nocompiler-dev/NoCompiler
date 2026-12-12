@@ -95,7 +95,7 @@ pub enum Command {
     /// Equivalence or refinement at every scope: `check`, `prove`; certificates: `cert`.
     Equiv {
         #[command(subcommand)]
-        command: nocompiler_rel::equiv_cli::EquivCommand,
+        command: nocompiler_rel::cli::equiv::EquivCommand,
     },
     /// Lean proofs on their own: `export`, `check`, `inspect`.
     Proof {

@@ -288,7 +288,11 @@ impl VerifyArgs {
         let (elf, what) = self.left.split_once(':').unwrap_or((&self.left, ""));
         let func = (!what.contains(':') && !what.is_empty()).then_some(what);
         let o = &self.opts;
-        let low_segment = match o.low_segment.as_deref().map(crate::l4gen::parse_hex) {
+        let low_segment = match o
+            .low_segment
+            .as_deref()
+            .map(crate::deployment::replacement::generate::parse_hex)
+        {
             None => None,
             Some(Ok(v)) => Some(v),
             Some(Err(e)) => {
@@ -296,7 +300,7 @@ impl VerifyArgs {
                 return (res, 2);
             }
         };
-        let args = crate::l4gen::L4Args {
+        let args = crate::deployment::replacement::generate::L4Args {
             region: self.left.clone(),
             cand: self.right.clone(),
             name: o
@@ -398,7 +402,7 @@ impl VerifyArgs {
             })
             .collect();
         let name = o.name.clone().unwrap_or_else(|| l4_name(elf, None));
-        let spec = crate::l4multi::MultiSpec {
+        let spec = crate::deployment::replacement::multi::MultiSpec {
             elf: elf.to_owned(),
             regions,
             name,
@@ -448,9 +452,9 @@ impl VerifyArgs {
 
 /// Why a generated L4 instance is not established, from its generation error.
 pub(crate) fn l4_failure_reason(e: &str) -> &'static str {
-    if e.starts_with(crate::l4gen::AUDIT_FAILED) {
+    if e.starts_with(crate::deployment::replacement::generate::AUDIT_FAILED) {
         "audit-failed"
-    } else if e.starts_with(crate::l4gen::BUILD_FAILED) {
+    } else if e.starts_with(crate::deployment::replacement::generate::BUILD_FAILED) {
         "build-failed"
     } else if e.contains("not accepted") {
         "checker-incomplete"

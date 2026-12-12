@@ -140,7 +140,7 @@ pub struct ConvertArgs {
     file: String,
     /// The architecture whose register names the certificate text uses (riscv64, aarch64,
     /// thumb; default riscv64).
-    #[arg(long, value_parser = crate::equiv_cli::proof_target)]
+    #[arg(long, value_parser = crate::cli::equiv::proof_target)]
     target: Option<Target>,
     #[command(flatten)]
     labels: Labeled,
@@ -161,7 +161,7 @@ pub struct ExploreArgs {
     /// The certificate (text notation) holding the `reorder` block.
     file: String,
     /// The architecture of the code (only riscv64: the explorer decodes RV64; others are rejected).
-    #[arg(long, value_parser = crate::equiv_cli::proof_target)]
+    #[arg(long, value_parser = crate::cli::equiv::proof_target)]
     target: Option<Target>,
     #[command(flatten)]
     labels: Labeled,
