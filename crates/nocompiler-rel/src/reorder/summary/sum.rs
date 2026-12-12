@@ -90,16 +90,14 @@ impl Ctx<'_> {
                 let mut missing = Vec::new();
                 unpinned(&goal, &val, &mut missing);
                 let goal = atc(&goal, s, &val);
-                // the structural prefix rule first: its rows (the array end below the limit, on the
-                // facts it needs) hold on any path with those facts, so a check exploring the
-                // segment from the cut (other facts) finds them; a solver row is keyed to this path
                 if !missing.is_empty()
-                    || !(replay_prefix_end(
-                        facts,
-                        &goal,
-                        &mut self.replay_facts,
-                        &mut self.replay_hints,
-                    ) || smt_replay_fact(facts, &goal, &mut self.replay_facts))
+                    || !(smt_replay_fact(facts, &goal, &mut self.replay_facts)
+                        || replay_prefix_end(
+                            facts,
+                            &goal,
+                            &mut self.replay_facts,
+                            &mut self.replay_hints,
+                        ))
                 {
                     eprintln!(
                         "{:#x}: unresolved jump entry: {}",
