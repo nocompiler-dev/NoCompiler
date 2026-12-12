@@ -88,6 +88,10 @@ pub struct CheckArgs {
     /// With --for: the candidate replacement (`CAND.s[:FUNCTION]`).
     #[arg(long, value_name = "CAND", requires = "for_")]
     pub candidate: Option<PathBuf>,
+    /// With --for: the module root the statement's modules are exported under (a `lean_lib` of
+    /// the Lean project covers it; default: `Generated`).
+    #[arg(long, value_name = "ROOT", requires = "for_")]
+    pub module_root: Option<String>,
     /// The Lean project (default: the installed or source-tree lean/).
     #[arg(long, value_name = "DIR")]
     pub lean_dir: Option<PathBuf>,
@@ -248,6 +252,7 @@ impl ExportArgs {
             func: func.to_owned(),
             candidate: self.candidate,
             lean_dir,
+            module_root: r.module_root.unwrap_or_default(),
             name: r.name.unwrap_or_default(),
             overwrite: r.overwrite,
         };
@@ -277,6 +282,7 @@ impl CheckArgs {
                         func,
                         self.candidate.as_deref(),
                         &lean_dir,
+                        self.module_root.as_deref().unwrap_or_default(),
                     )
                 });
                 match bound {

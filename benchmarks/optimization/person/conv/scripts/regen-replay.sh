@@ -8,7 +8,8 @@
 #          -352` and `j 0x8d3ec`), requant at 0x8dbf4: the words of Person.Conv.Guard.ImageCode.codeI.
 # Each file keeps the definitions the checks read (Person.Conv.FastPath.{Left,Right}.Check), with
 # `replayCert` the shared Person.Generated.Replay.Certificate.replayCert (equal to the explorer's;
-# checked here), and `smtCerts` from `cert queries --refute` over the explored rows; then packed by
+# checked here), and `smtCerts` from `cert queries --refute` over the rows the side's check certifies
+# (its `pool`); then packed by
 # `cert pack` (shared term table, each data definition expanded by `unpack%` at elaboration).
 # Left's exploration takes ~7 min. scripts/ci/regen-check.sh compares the output with the
 # checked-in files when REGEN_REPLAY=1.
@@ -32,11 +33,13 @@ ld.lld -static -e nc_conv_patch -T "$work/r.ld" \
 
 cert_line=$(grep '^def replayCert ' "$root/benchmarks/optimization/person/lean/Person/Generated/Replay/Certificate.lean")
 
-# side SIDE ELF NAME CODE IMPORTS
+# side SIDE ELF NAME CODE IMPORTS DEFS: DEFS are the tables `smtCerts` covers, one entry per row in
+# this order (the side's check zips them with its `pool`: Person.Conv.FastPath.{Left,Right}.Check)
 side() {
     "$rel" cert explore cert/replay.cert --labels-right cert/reorder-img-labels-r.json \
         --elf "$2" --side "$1" --emit replay > "$work/$1.lean" 2> "$work/$1.log"
-    "$rel" cert queries "$work/$1.lean" --refute > "$work/$1.certs" 2> "$work/$1.qlog"
+    # shellcheck disable=SC2086
+    "$rel" cert queries "$work/$1.lean" --def $6 --refute > "$work/$1.certs" 2> "$work/$1.qlog"
     if [ "$(grep '^def replayCert ' "$work/$1.lean")" != "$cert_line" ]; then
         echo "regen-replay: side $1: the explorer's replayCert differs from Certificate.replayCert" >&2
         exit 1
@@ -68,5 +71,7 @@ side() {
         --cert-def Person.Generated.Replay.Certificate.replayCert \
         --cert-module Person.Generated.Replay.Certificate
 }
-side L "$root/benchmarks/optimization/person/elf/person-orig.elf" Left Person.Conv.Code.cLc ""
-side R "$work/r.elf" Right Person.Conv.FinalImage.cRcF "import Person.Conv.FinalImage"
+side L "$root/benchmarks/optimization/person/elf/person-orig.elf" Left Person.Conv.Code.cLc "" \
+    replayFacts
+side R "$work/r.elf" Right Person.Conv.FinalImage.cRcF "import Person.Conv.FinalImage" \
+    "replayFacts replayMapChecks replayMapUpdates replaySumTransitions"

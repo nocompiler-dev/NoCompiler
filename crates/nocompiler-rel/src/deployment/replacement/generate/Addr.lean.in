@@ -14,7 +14,8 @@ docs/specification/replacement.md): the entry `@LO@` is not materialized but at 
 set_option maxRecDepth 100000
 
 namespace @PSCAN@.Addr
-@ADDR_OPENS@ @P@.Elf
+@ADDR_OPENS@
+open @P@.Elf
 open @P@.R @PSCAN@.Hyps
 
 @TEXTWALKS@
