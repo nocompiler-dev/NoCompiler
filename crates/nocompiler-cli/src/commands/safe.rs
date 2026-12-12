@@ -27,6 +27,63 @@ pub enum SafeCommand {
     /// machine code (all targets); without `--image`, each function of `FILE.s[:F1,F2]` is
     /// proved on its own (RV64).
     Prove(ProveArgs),
+    /// Tooling: run LOG.lean, whose point types carry `CertMode.log k`, and print the recorded
+    /// certificates per point as JSON (`{"done", "tables": {POINT|"entry": ".table …"}}`).
+    #[command(hide = true)]
+    CertTables(CertTablesArgs),
+}
+
+#[derive(Args)]
+pub struct CertTablesArgs {
+    /// The log module: types in `CertMode.log k` for point k (the entry edge 999999), and an
+    /// `#eval` printing `DONE NAME …`.
+    #[arg(value_name = "LOG.lean")]
+    pub log: std::path::PathBuf,
+    /// The function the tags belong to, and its number of points.
+    #[arg(long, value_name = "NAME:SIZE")]
+    pub function: String,
+    /// The Lean project (default: the installed or source-tree lean/).
+    #[arg(long, value_name = "DIR")]
+    pub lean_dir: Option<std::path::PathBuf>,
+}
+
+impl CertTablesArgs {
+    fn run(self) -> ExitCode {
+        let Some((name, size)) = self
+            .function
+            .rsplit_once(':')
+            .and_then(|(n, s)| Some((n, s.parse::<usize>().ok()?)))
+        else {
+            return usage("cert-tables", "--function expects NAME:SIZE");
+        };
+        let module = match std::fs::read_to_string(&self.log) {
+            Ok(m) => m,
+            Err(e) => return usage("cert-tables", format!("{}: {e}", self.log.display())),
+        };
+        let lean_dir = self
+            .lean_dir
+            .unwrap_or_else(nocompiler_proof::lean_dir::default_lean_dir);
+        match nocompiler_typed::certgen::log_tables(&lean_dir, &module, name, size) {
+            Ok(t) => {
+                let tables: serde_json::Map<String, serde_json::Value> = t
+                    .tables
+                    .into_iter()
+                    .map(|(point, table)| {
+                        (
+                            point.map_or_else(|| "entry".to_owned(), |p| p.to_string()),
+                            table.into(),
+                        )
+                    })
+                    .collect();
+                println!("{}", serde_json::json!({"done": t.done, "tables": tables}));
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("nocompiler safe cert-tables: {e}");
+                ExitCode::from(1)
+            }
+        }
+    }
 }
 
 /// Options of the typed checker shared by `safe check` and `safe prove`.
@@ -283,11 +340,13 @@ impl SafeCommand {
         let (files, checker) = match &self {
             Self::Check(a) => (&a.files, &a.checker),
             Self::Prove(a) => (&a.files, &a.checker),
+            Self::CertTables(_) => (&Vec::new(), &CheckerOptions::default()),
         };
         crate::commands::precheck::warn(files, checker.target.as_deref(), checker.image.as_deref());
         match self {
             Self::Check(args) => args.run(),
             Self::Prove(args) => args.run(),
+            Self::CertTables(args) => args.run(),
         }
     }
 }
