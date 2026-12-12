@@ -288,7 +288,10 @@ mod tests {
             imports: vec!["Tests.Generated.X.Main".into()],
             trusted: vec!["NoCompiler.Deployment.Analysis.Address.RV64.Miss".into()],
             untrusted: vec!["Hand.Proof".into()],
-            theorem: Some(("Tests.Generated.X.Main.l4_contracts".into(), "Tests.Generated.X.Main".into())),
+            theorem: Some((
+                "Tests.Generated.X.Main.l4_contracts".into(),
+                "Tests.Generated.X.Main".into(),
+            )),
             expected: None,
         }
     }

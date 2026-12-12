@@ -42,11 +42,18 @@ fn enabled() -> bool {
 /// The good hand proof, for instance `name` (module `Tests.Generated.<name>Hand.Inc3`), with `edit`
 /// applied to its text.
 fn hand_module(name: &str, edit: impl Fn(String) -> String) -> (PathBuf, String) {
-    let good = std::fs::read_to_string(root().join("lean/Tests/Rel/Caller2Hand/Inc3.lean")).unwrap();
+    let good =
+        std::fs::read_to_string(root().join("lean/Tests/Rel/Caller2Hand/Inc3.lean")).unwrap();
     let text = good
-        .replace("Tests.Generated.Caller2R1", &format!("Tests.Generated.{name}R1"))
+        .replace(
+            "Tests.Generated.Caller2R1",
+            &format!("Tests.Generated.{name}R1"),
+        )
         .replace("Caller2R1.", &format!("{name}R1."))
-        .replace("Tests.Rel.Caller2Hand.Inc3", &format!("Tests.Generated.{name}Hand.Inc3"));
+        .replace(
+            "Tests.Rel.Caller2Hand.Inc3",
+            &format!("Tests.Generated.{name}Hand.Inc3"),
+        );
     let dir = root().join(format!("lean/Tests/Generated/{name}Hand"));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("Inc3.lean");
@@ -175,7 +182,9 @@ fn sorry_is_rejected() {
     let name = "NegAuditSorry";
     let _c = cleanup(name);
     let (_, thm) = hand_module(name, |t| {
-        let at = t.find(":= by\n  rw [Tests.Generated.").expect("proof start");
+        let at = t
+            .find(":= by\n  rw [Tests.Generated.")
+            .expect("proof start");
         let end = t.rfind("\nend Tests.Generated.").unwrap();
         format!("{}:= by\n  sorry\n{}", &t[..at], &t[end..])
     });
