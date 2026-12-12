@@ -18,7 +18,7 @@ pub(crate) fn obligation_opens(p: &str) -> String {
     )
 }
 
-/// The template parts shared by several templates (`l4gen/template_parts/`): a line `@PART:NAME@` stands
+/// The template parts shared by several templates (`generate/template_parts/`): a line `@PART:NAME@` stands
 /// for the part's text. Expanded before `fill`.
 const PARTS: [(&str, &str); 3] = [
     (

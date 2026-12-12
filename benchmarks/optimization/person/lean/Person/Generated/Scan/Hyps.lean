@@ -25,7 +25,7 @@ open Person.Requant.Defs (fnL)
 
 /-- requant's call sites in person-orig: the `jalr ra, off(ra)` of every `auipc ra` + `jalr ra`
     pair whose target is `0x8dbf4`, at any 2-aligned pc of the text (found by the generator's scan,
-    crates/nocompiler-rel/src/l4gen.rs; a list of 12 read off llvm-objdump missed six). -/
+    crates/nocompiler-rel/src/deployment/replacement/generate.rs; a list of 12 read off llvm-objdump missed six). -/
 def callSites : List Word :=
   [0x8c798, 0x8c964, 0x8ca1c, 0x8cafc, 0x8cb98, 0x8cc3c, 0x8d628, 0x8d808, 0x8d8cc, 0x8d9b8,
     0x8da60, 0x8db10, 0x8f468, 0x8f614, 0x8f71c, 0x8f80c, 0x8f8e8, 0x931c0]

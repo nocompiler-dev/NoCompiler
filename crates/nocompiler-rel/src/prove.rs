@@ -59,6 +59,8 @@ pub use crate::checker::dag::*;
 #[allow(unused_imports)]
 pub use crate::checker::general::*;
 #[allow(unused_imports)]
+pub use crate::deployment::replacement::context::*;
+#[allow(unused_imports)]
 pub use crate::equivalence::export::*;
 #[allow(unused_imports)]
 pub use crate::equivalence::options::*;
@@ -66,8 +68,6 @@ pub use crate::equivalence::options::*;
 pub use crate::equivalence::prove::*;
 #[allow(unused_imports)]
 pub use crate::equivalence::sides::*;
-#[allow(unused_imports)]
-pub use crate::replacement::context::*;
 
 #[cfg(test)]
 mod tests {

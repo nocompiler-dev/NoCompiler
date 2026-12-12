@@ -283,7 +283,7 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
                         && !s.name.is_empty()
                         && !s.name.starts_with("__rl_")
                         && !s.name.starts_with('$')
-                        && s.name != crate::l4gen::FALLBACK
+                        && s.name != crate::deployment::replacement::generate::FALLBACK
                         && defined(&s.name)
                 }) {
                     let cn = size_of(cs.value, cs.size);

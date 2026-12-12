@@ -149,7 +149,7 @@ is not in the code); the Refine block split is chosen in Lean when the two sides
 more conditional branches (`Rel/InferTyped.lean:112`) or a segment has more than 8 product paths
 (`Rel/Refine.lean:297`).
 
-Status values (`rel/src/cli.rs:842-874`): `proved` (a theorem; `mode` native or kernel),
+Status values (`crates/nocompiler-rel/src/cli/mod.rs`): `proved` (a theorem; `mode` native or kernel),
 `checker-accepted` (no theorem: stage-1 `#eval` of the Lean checker, or DagN with an unproved
 lemma, or the Rust `equiv check`), `unknown`, `invalid-input`, `resource-limit`, `tool-error`.
 F3 must count only `proved` with `mode: kernel` as meeting the bar, and report native and

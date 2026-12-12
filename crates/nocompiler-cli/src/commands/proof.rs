@@ -154,7 +154,7 @@ impl ExportArgs {
             .as_ref()
             .map(|c| c.display().to_string())
             .unwrap_or_default();
-        let (left, right) = match nocompiler_rel::equiv_cli::fold_functions(
+        let (left, right) = match nocompiler_rel::cli::equiv::fold_functions(
             &self.target,
             &cand,
             self.function.as_deref(),

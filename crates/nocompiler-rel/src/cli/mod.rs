@@ -1,10 +1,13 @@
-//! The pieces of the `equiv` command line below its routing (`equiv_cli.rs`): the linked-range
+//! The pieces of the `equiv` command line below its routing (`cli/equiv.rs`): the linked-range
 //! checker (`equiv dev check-ranges --left L.elf:ENTRY:SIZE --right R.elf:ENTRY:SIZE`, a verdict
 //! on two straight-line functions from a shared term graph, check.rs), certificate inference on
 //! linked ranges (`equiv cert infer`, candidates in the text notation of relcert.rs, best first,
 //! separated by lines `---`), lemma files (`equiv dev lemmas`), signatures (`equiv dev sig`),
 //! and the checks of `equiv check|prove`'s inputs and its report status. Nothing printed is
 //! trusted: `equiv prove` has the Lean checker decide (docs/specification/equivalence.md).
+
+pub mod cert;
+pub mod equiv;
 
 use crate::emu::Code;
 use crate::{check, infer, prove, rules, sigpre};
@@ -375,9 +378,9 @@ pub(crate) fn link_tag(tag: &str) -> Result<String, &'static str> {
     }
 }
 
-/// `nocompiler-rel ARGS…` (see `equiv_cli`).
+/// `nocompiler-rel ARGS…` (see `cli::equiv`).
 pub fn run(args: Vec<String>) -> ExitCode {
-    crate::equiv_cli::run(args)
+    crate::cli::equiv::run(args)
 }
 
 /// `equiv dev sig FILE.s[:FN]`: the signature's regions and input ranges, as JSON.

@@ -5,7 +5,7 @@ open NoCompiler.ISA.RV64
 # A code image over `.text` and a new segment
 
 When no unused text holds an out-of-place candidate, `nocompiler-rel` places it in a new
-executable segment above the others (crates/nocompiler-rel/src/l4gen/place.rs, `new_segment`). The
+executable segment above the others (crates/nocompiler-rel/src/deployment/replacement/generate/place.rs, `new_segment`). The
 mixed machine fetches from one contiguous image (`NoCompiler.ISA.RV64.Mixed.Image`). `joinImage` puts the `.text`
 bytes at `base`, then `0xff` bytes up to the new segment's address, then its bytes. A halfword
 `0xffff` fetches nothing (`low % 32 = 31`), so no pc between the two parts has an instruction, as

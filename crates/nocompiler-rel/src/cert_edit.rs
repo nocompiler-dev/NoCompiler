@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 
 use clap::Args;
 
-use crate::cert_cli::Side;
+use crate::cli::cert::Side;
 
 #[derive(Args)]
 pub struct RelocateArgs {
