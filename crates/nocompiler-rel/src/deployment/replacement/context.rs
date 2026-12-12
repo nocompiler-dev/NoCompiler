@@ -2,7 +2,7 @@
 
 #![allow(unused_imports)]
 
-use crate::{rules, sigpre};
+use crate::{checker::sigpre, isa::rv64::rules};
 use nocompiler_proof::{
     axioms::{AxiomPolicy, Evidence},
     lean_runtime::{self, Completion, Limits, Mode, Run},
@@ -15,7 +15,7 @@ use std::process::Command;
 use std::time::Instant;
 
 #[allow(unused_imports)]
-use crate::prove::*;
+use crate::equivalence::*;
 
 /// What a relational theorem covers, from the narrowest to the widest (the report's `scope`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, clap::ValueEnum)]
@@ -116,19 +116,23 @@ pub struct ReplacementOptions {
     /// A hand-written region equivalence `FUNC=Module.theorem` used for FUNC in place of the
     /// checks (repeatable; docs/specification/replacement.md). For one RV64 function,
     /// `FUNC=MODULE:THEOREM` proves the statement `proof export ORIG:FUNC CAND --name NAME` wrote
-    /// (`L4Gen.NAME.Region`, the observed registers only).
+    /// (`<ROOT>.NAME.Region`, the observed registers only).
     #[arg(long, value_name = "FUNC=THEOREM")]
     pub region_proof: Vec<String>,
-    /// The Lean module name of the generated instance (`L4Gen.<NAME>`).
+    /// The Lean module name of the generated instance (`<ROOT>.<NAME>`).
     #[arg(long, value_name = "NAME")]
     pub name: Option<String>,
+    /// The module root of the generated modules: a dotted Lean module prefix that a `lean_lib`
+    /// of the Lean project covers (default: `Generated`).
+    #[arg(long, value_name = "ROOT")]
+    pub module_root: Option<String>,
     /// The Lean project that receives the generated modules (default: lean).
     #[arg(long, value_name = "DIR")]
     pub lean_dir: Option<String>,
     /// Replace existing generated modules.
     #[arg(long)]
     pub overwrite: bool,
-    /// Opt-in: also generate per-binary Lean scan modules under `L4GenScan.<NAME>*`.
+    /// Opt-in: also generate per-binary Lean scan modules under `<ROOT>.<NAME>*.Scan`.
     #[arg(long)]
     pub kernel_scans: bool,
     /// Out-of-place placement address inside `.text` (`HEX`, or `FUNC=HEX` repeatable for
@@ -173,6 +177,7 @@ impl ReplacementOptions {
             ("--certificate", self.certificate.is_some()),
             ("--region-proof", !self.region_proof.is_empty()),
             ("--name", self.name.is_some()),
+            ("--module-root", self.module_root.is_some()),
             ("--lean-dir", self.lean_dir.is_some()),
             ("--overwrite", self.overwrite),
             ("--kernel-scans", self.kernel_scans),
@@ -267,7 +272,7 @@ pub(crate) fn multi_functions(left: &str, region_proof: bool) -> Option<(&str, V
 
 impl VerifyArgs {
     /// `--region-proof F=MODULE:THEOREM` for the one replaced function: the single-region
-    /// instance's hand route, whose `MODULE` imports `L4Gen.<NAME>.Region` (written by
+    /// instance's hand route, whose `MODULE` imports `<ROOT>.<NAME>.Region` (written by
     /// `proof export ORIG:FUNC CAND --name NAME`) and proves `Elf.region_equiv`'s statement (the
     /// observed registers only, `RegionEqV … obsV`). `F=Module.theorem` goes to the multi-region
     /// instance instead.
@@ -307,6 +312,7 @@ impl VerifyArgs {
                 .name
                 .clone()
                 .unwrap_or_else(|| l4_name(elf, func.or(Some("Region")))),
+            module_root: o.module_root.clone().unwrap_or_default(),
             lean: o.lean().into(),
             keep: self.keep.clone().map(Into::into),
             build: self.mode == VerificationMode::Prove,
@@ -406,6 +412,7 @@ impl VerifyArgs {
             elf: elf.to_owned(),
             regions,
             name,
+            module_root: o.module_root.clone().unwrap_or_default(),
             lean: o.lean().into(),
             keep: self.keep.clone().map(Into::into),
             build: self.mode == VerificationMode::Prove,

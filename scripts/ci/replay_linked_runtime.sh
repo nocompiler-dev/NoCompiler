@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Run from lean/ using the changed CLI and a built Lean library.
+# Run from lean/ using the changed CLI and a built Lean library:
+#   (cd lean && ../scripts/ci/replay_linked_runtime.sh ../target/release/nocompiler)
 set -euo pipefail
 ulimit -c 0
 export LEAN_NUM_THREADS=2

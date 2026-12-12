@@ -17,7 +17,7 @@ docs/implementation/typed.md: linked addresses, static data, call pairs), every 
 checked on the linked `.text` at its address, and `Prog.check` runs on `prog`
 (callee-first): `PROG <file> accept|reject`.
 
-Usage: lean/scripts/corpus.py [--checker PATH] [--keep DIR] [--link] [FILES or DIRS ...]
+Usage: scripts/ci/corpus.py [--checker PATH] [--keep DIR] [--link] [FILES or DIRS ...]
 Environment: LEAN_TIMEOUT (seconds per file), CORPUS_MEM (e.g. 4G: each file's Lean process
 in its own memory scope, so running out of memory is that file's verdict, `out-of-memory`).
 """
@@ -211,7 +211,7 @@ def main():
     ap.add_argument("--keep", help="keep the generated Lean files here")
     ap.add_argument("--why", action="store_true", help="say where the Lean checker rejects")
     ap.add_argument("--link", action="store_true", help="check on the linked image (--image)")
-    ap.add_argument("paths", nargs="*", default=[os.path.join(ROOT, "tests", "typed", "corpus")])
+    ap.add_argument("paths", nargs="*", default=[os.path.join(ROOT, "tests", "corpus", "typed")])
     a = ap.parse_args()
     if a.keep:
         os.makedirs(a.keep, exist_ok=True)

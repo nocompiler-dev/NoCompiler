@@ -50,6 +50,18 @@ Rules the layout keeps:
 - Concrete binaries (ELF parsing, binding, relocation, patching, process start-up) are `Deployment`; the abstract replacement theorem (function equivalence gives program equivalence) is `Rel`.
 - Namespaces follow module paths: `NoCompiler.Rel.Symbolic.MicroOp` is in `NoCompiler/Rel/Symbolic/MicroOp/`.
 
+`Deployment/` is organised by function first, then by ISA where the content depends on one:
+
+| Directory | Contents |
+| --- | --- |
+| `ELF/` (`ELF/RV64/`) | ELF parsing, images and segments; file paths read at elaboration (`ELF/FilePath`) |
+| `Binding/` | binding code images to a target (`Basic`, `Target`, `Check`; per ISA `RV64`, `RV64C`, `RV64Mixed`, `RV64Pages`, `AArch64`, `AArch64Ready`, `Armv7EM`) |
+| `Link/` | linking: branches, data, regions and slices, RV64 objects |
+| `Analysis/{Address,ControlFlow,Liveness}/RV64`, `Analysis/Scan/AArch64` | placement-independent scans of a binary and their soundness (dead registers and stack, control flow, addresses) |
+| `Replacement/{InPlace,OutOfPlace,HotPatch}/` | replacing a function in a binary: in place, out of place (zones), hot patch with a dead region |
+| `Linux/{Common,RV64,AArch64}/` | the Linux process model: start-up, system calls, coupled runs, process-level replacement |
+| `BareMetal/Armv7EM/` | reset, boot prefix, flash and start-up of ARMv7E-M images |
+
 ### Target design and current state
 
 The target: each checker is defined and proved sound once, over the micro-operation lowering; an ISA
@@ -103,7 +115,7 @@ flowchart BT
   diff["nocompiler-diff: binary diff"]
   api["nocompiler-api: analysis/decompiler library surface"]
   typed["nocompiler-typed: type language, checker, rv64/a64/thumb, export"]
-  rel["nocompiler-rel: relational checker, certificate, symbolic, reorder, deployment, l4 generators"]
+  rel["nocompiler-rel: relational checkers, certificates, symbolic, reorder, equivalence, deployment"]
   frontend["nocompiler-frontend: C/C++/Rust to typed assembly"]
   cli["nocompiler-cli: the nocompiler command"]
   core --> format
@@ -177,6 +189,8 @@ Rules the crates keep:
   reg_name}`; RISC-V ABI names and callee-saved sets through `rv64::isa::Rv64Reg`). `language` and
   `checker` name no RV64 item; `checker::cfg` works on instruction indices and successor lists, and
   each ISA builds those (`rv64::cfg` from an RV64 `asm::Func`, AArch64/Thumb as closures).
+- `nocompiler-rel`'s public API is `api` (the `proof` commands' entries) and `cli` (the
+  `nocompiler-rel` binary and `nocompiler equiv`); every other module is `pub(crate)`.
 - Upward edges only as dev-dependencies (tests): `nocompiler-ir`, `-db`, `-decomp` tests load
   fixtures through `nocompiler-analysis` / `nocompiler-api`; `nocompiler-sla` tests compile specs with
   `nocompiler-sleigh`.
@@ -191,12 +205,16 @@ The Rust checkers produce what the Lean checkers re-check; neither trusts the ot
 | typed checker (shared parts) | `nocompiler_typed::checker` (cfg, point, transfer, program, diagnostic) | `NoCompiler.Typed.Checker.State`, `NoCompiler.Typed.Checker.Call` (RV64: `NoCompiler.ISA.RV64.Typed.Checker`) |
 | per-ISA typed checkers | `nocompiler_typed::{rv64, a64, thumb}` | `NoCompiler.ISA.<ISA>.Typed` |
 | integer arithmetic, Presburger, certificates | `nocompiler_logic::integer::{expression, constraint, presburger, certificate}`; typed's solver `integer::checked` | `NoCompiler.Logic.Integer.*`, `NoCompiler.Logic.Certificate` |
-| relational certificates | `nocompiler_rel::certificate` | `NoCompiler.Rel.Certificate` |
+| relational checkers (Rust, untrusted) | `nocompiler_rel::checker::{straight_line, dag, general, bv, sigpre}` | `NoCompiler.Rel.Checker`, `NoCompiler.ISA.RV64.Rel.{Dag, BvEquiv}` |
+| relational certificates, inference from samples | `nocompiler_rel::certificate` (`inference`, `edit`) | `NoCompiler.Rel.Certificate` |
 | symbolic terms, normaliser, table queries | `nocompiler_rel::symbolic::{term, arithmetic, decision}` | `NoCompiler.Rel.Symbolic.{Term, Arithmetic, Decision}` |
-| reorder explorer, loop summaries | `nocompiler_rel::reorder`, `reorder::summary::{sum, map}` | `NoCompiler.Rel.Reorder`, `NoCompiler.Rel.Summary` |
-| ELF, binding of code images, placement-independent scans | `nocompiler_rel::deployment::{elf, image, analysis}` | `NoCompiler.Deployment` |
-| replacement theorem generators | `nocompiler_rel::l4gen`, `l4multi` (= `replacement::{generate, multi}`) | `NoCompiler.Rel.Replacement`, `NoCompiler.Deployment` |
-| running Lean, axiom policy, artifact audit | `nocompiler-proof` | `#print axioms`, `NativeGuard` |
+| reorder explorer, loop summaries | `nocompiler_rel::reorder`, `reorder::summary::{sum, map}` (inside `reorder`: it shares the explorer's state) | `NoCompiler.Rel.Reorder`, `NoCompiler.Rel.Summary` (namespace `Rel.Reorder`) |
+| equivalence pipeline (Stage 1 / Stage 2, Lean export) | `nocompiler_rel::equivalence` | `NoCompiler.Rel.Spec`, `NoCompiler.ISA.<ISA>.Rel` |
+| replay bundles, derivation segments | `nocompiler_rel::composition::{replay, segment}` | `NoCompiler.ISA.RV64.Rel.Composition` |
+| per-ISA relational pipelines | `nocompiler_rel::isa::{aarch64, armv7em, rv64}` | `NoCompiler.ISA.<ISA>.Rel` |
+| ELF, binding of code images, placement-independent scans | `nocompiler_rel::deployment::{elf, image, analysis}` | `NoCompiler.Deployment.{ELF, Binding, Link, Analysis}` |
+| replacement theorem generators | `nocompiler_rel::deployment::replacement::{generate, multi, context}` | `NoCompiler.Rel.Replacement`, `NoCompiler.Deployment.Replacement.{InPlace, OutOfPlace, HotPatch}` |
+| running Lean, axiom policy, artifact audit, chunked replay | `nocompiler-proof` (`replay`: `nocompiler proof replay`) | `#print axioms`, `NativeGuard` |
 | statement audit (CI) | `nocompiler-audit` | docs/audit/statements.toml |
 
 Generated Lean (records, certificates, replay data, l4 instances) is written by the Rust side and checked by the Lean side; regenerating it from the recorded commands must give the committed files (`scripts/ci/regen-check.sh`).

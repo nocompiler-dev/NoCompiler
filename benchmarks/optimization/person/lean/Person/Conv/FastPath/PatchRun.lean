@@ -26,6 +26,7 @@ theorem runs_TrI : runsWith (decArithWith (refutesT runTrI.table runTrI.search))
 end Person.Conv.FastPath.PatchRun
 
 namespace Person.Conv.FastPath.PatchRun
+open Person.Conv.Guard.Basic Person.Conv.Guard.ImageCode
 open NoCompiler NoCompiler.Rel
 
 /-- The run's decision procedure and its exploration's ends. -/

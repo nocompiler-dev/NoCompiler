@@ -2,7 +2,7 @@
 """musl memcpy, fully kernel-checked: a module that discharges both hypotheses of
 `memcpy_correct_of` (benchmarks/memory-safety/musl-rv64/lean/Examples/Musl/MemcpyAny.lean).
 
-Input: U's certificate module for memcpy (`certgen.py --split` output; its record part equals
+Input: U's certificate module for memcpy (`nocompiler safe prove --certs` output, RECORD.lean.certs.lean; its record part equals
 `Examples.Musl.MemcpyRecord`, which this checks). Output: `import Examples.Musl.MemcpyAny`,
 `Examples.Musl.MemcpyTabOk`, `NoCompiler.ISA.RV64.Typed.Checker.Soundness.TrackCerts`, then U's certificates and
 per-point kernel theorems (`fnc_memcpy`, `chk_memcpy`), then

@@ -9,7 +9,7 @@
 //!    --infer lean`, both sides linked at `START` (an `LD_LLD` wrapper adds `-Ttext=START`);
 //! 3. finds the call sites (`auipc ra` + `jalr ra` targeting `START`) and prechecks the scans the
 //!    kernel will decide (static jumps into the region, the address-taken scan);
-//! 4. writes the Lean modules `L4Gen.<NAME>.{Region, RegionOk, Elf, Parsed, Cfi, Hyps, Addr,
+//! 4. writes the Lean modules `<ROOT>.<NAME>.{Region, RegionOk, Elf, Parsed, Cfi, Hyps, Addr,
 //!    Main}` (a linear import chain, so a build stays sequential); `Main.l4_contracts` is the L4
 //!    theorem under the input contracts and the environment assumption only;
 //! 5. with `--build`, builds them (through `nc-lean` when it is on `PATH`).
@@ -57,8 +57,11 @@ pub struct L4Args {
     pub(crate) original_asm: Option<PathBuf>,
     /// Independently linked candidate at the original region address, with shared ELF context.
     pub(crate) linked_candidate: Option<PathBuf>,
-    /// Module name: the modules are `L4Gen.<NAME>.*` (an identifier starting with a capital).
+    /// Module name: the modules are `<ROOT>.<NAME>.*` (an identifier starting with a capital).
     pub(crate) name: String,
+    /// The module root of the generated modules (`--module-root`, a dotted Lean module prefix
+    /// covered by a `lean_lib` of the project; empty: [`DEFAULT_MODULE_ROOT`]).
+    pub(crate) module_root: String,
     /// The Lean project directory.
     pub(crate) lean: PathBuf,
     /// Work directory: the disassembled original, the prove artifacts, the candidate ELF.
@@ -67,23 +70,23 @@ pub struct L4Args {
     pub(crate) infer: String,
     /// Use a supplied region cut certificate instead of inferring one.
     pub(crate) cert: Option<PathBuf>,
-    /// Build the generated modules (`lake build L4Gen.<NAME>.Main`, through `nc-lean` if found).
+    /// Build the generated modules (`lake build <ROOT>.<NAME>.Main`, through `nc-lean` if found).
     pub(crate) build: bool,
     /// Write the modules even if a precheck of a kernel scan fails.
     pub(crate) force: bool,
-    /// Replace an existing `L4Gen/<NAME>` directory.
+    /// Replace an existing `<ROOT>/<NAME>` directory.
     pub(crate) overwrite: bool,
     /// A hand-written region proof `(module, theorem)` in place of the checker's certificate:
     /// `theorem : ∀ T, RegionEqV R.codeL R.codeR (regionDL R.fnL []) R.fnL.entry
     /// (sigPreRdV R.fnL R.fnR T) Elf.obsV` (Rel/ReplaceMixedDead; the module imports
-    /// `L4Gen.<NAME>.Region`). Wired to a CLI flag by the caller.
+    /// `<ROOT>.<NAME>.Region`). Wired to a CLI flag by the caller.
     pub region_proof: Option<(String, String)>,
     /// Export only (`proof export ORIG.elf:FUNC CAND.s`): write the region's definitions
     /// (`Region`) and the region equivalence a hand-written proof must give (`Obligation`),
     /// whatever the checkers say; no other module, no build.
     pub export_only: bool,
     /// With `export_only`: write one Lean file here (`nocompiler proof export … -o FILE`,
-    /// `generate/export.rs`) instead of the `L4Gen.<NAME>` modules.
+    /// `generate/export.rs`) instead of the `<ROOT>.<NAME>` modules.
     pub export_file: Option<PathBuf>,
     /// The namespace of `export_file`.
     pub export_ns: String,
@@ -99,9 +102,9 @@ pub struct L4Args {
     /// maps' walks; default: the caller-saved registers but the candidate's results. A smaller
     /// set needs the region's certificate (or hand proof) to observe the others.
     pub(crate) dead_regs: Option<String>,
-    /// Opt-in: also generate per-binary Lean scan modules under `L4GenScan.<NAME>.*`
+    /// Opt-in: also generate per-binary Lean scan modules under `<ROOT>.<NAME>.Scan.*`
     /// (`Parsed`, `Cfi`, `Hyps`, `Addr`, `Scan`). By default, image scans are checked by this
-    /// tool and listed as tool-checked hypotheses on `L4Gen.<NAME>.Main.l4_contracts`.
+    /// tool and listed as tool-checked hypotheses on `<ROOT>.<NAME>.Main.l4_contracts`.
     pub(crate) kernel_scans: bool,
     /// Out-of-place placement address inside `.text` (hex). When omitted and the candidate is
     /// larger than the slot, free dead space inside `.text` is selected automatically.
@@ -117,7 +120,57 @@ struct Gen {
     vars: Vec<(&'static str, String)>,
 }
 
+/// The module root when none is given: a `Generated` library of the user's Lean project.
+pub const DEFAULT_MODULE_ROOT: &str = "Generated";
+
+/// The directory of module `root` (dotted) under the Lean project `lean`.
+pub(crate) fn module_dir(lean: &std::path::Path, root: &str) -> PathBuf {
+    root.split('.').fold(lean.to_path_buf(), |p, c| p.join(c))
+}
+
+/// `root` is a dotted module prefix whose first component a `lean_lib` of `lakefile` covers
+/// (its name or a glob `"FIRST.+"`).
+pub(crate) fn check_module_root(
+    lakefile_path: &std::path::Path,
+    lakefile: &str,
+    root: &str,
+) -> Result<(), String> {
+    let ok_ident = |c: &str| {
+        c.chars().next().is_some_and(char::is_alphabetic)
+            && c.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
+    };
+    if !root.split('.').all(ok_ident) {
+        return Err(format!(
+            "--module-root {root}: not a dotted Lean module name"
+        ));
+    }
+    let first = root.split('.').next().unwrap_or_default();
+    if lakefile.contains(&format!("name = \"{first}\""))
+        || lakefile.contains(&format!("\"{first}.+\""))
+    {
+        return Ok(());
+    }
+    Err(format!(
+        "{}: no lean_lib covers `{root}` (add `[[lean_lib]] name = \"{first}\" globs = [\"{first}.+\"]`, or pass --module-root under an existing library)",
+        lakefile_path.display()
+    ))
+}
+
 impl L4Args {
+    /// The module root (`--module-root`; [`DEFAULT_MODULE_ROOT`] when empty).
+    pub(crate) fn root(&self) -> &str {
+        if self.module_root.is_empty() {
+            DEFAULT_MODULE_ROOT
+        } else {
+            &self.module_root
+        }
+    }
+
+    /// The module prefix of this instance: `<ROOT>.<NAME>`.
+    pub(crate) fn prefix(&self) -> String {
+        format!("{}.{}", self.root(), self.name)
+    }
+
     /// The proposer (`--infer`; `lean` when built in code with `Default`).
     fn infer(&self) -> &str {
         if self.infer.is_empty() {
@@ -162,16 +215,13 @@ impl L4Args {
                 (v, v + n)
             }
         };
-        let dir = self.lean.join("L4Gen").join(&self.name);
+        let dir = module_dir(&self.lean, &self.prefix());
         let lean_dir = fs::canonicalize(&self.lean).map_err(|e| e.to_string())?;
         let lakefile = fs::read_to_string(self.lean.join("lakefile.toml"))
             .map_err(|e| format!("{}: {e}", self.lean.join("lakefile.toml").display()))?;
         let to_file = self.export_only && self.export_file.is_some();
-        if !to_file && !lakefile.contains("name = \"L4Gen\"") {
-            return Err(format!(
-                "{}: no `L4Gen` lean_lib (add `[[lean_lib]] name = \"L4Gen\" globs = [\"L4Gen.+\"]`)",
-                self.lean.join("lakefile.toml").display()
-            ));
+        if !to_file {
+            check_module_root(&self.lean.join("lakefile.toml"), &lakefile, self.root())?;
         }
         if !to_file && dir.exists() && !self.overwrite {
             return Err(format!(
@@ -386,7 +436,7 @@ impl L4Args {
             }
             // the region pair through `equiv check` (no theorem here; the instance's build
             // proves it), the path checker with kernel-mode artifacts
-            let mut prove = crate::prove::self_command(&["check"])?;
+            let mut prove = crate::equivalence::self_command(&["check"])?;
             prove
                 .arg(format!("{}:{fname}", orig_s.display()))
                 .arg(format!("{cand_path}:{fname}"))
@@ -742,7 +792,7 @@ impl L4Args {
                         self.stack_zone,
                         &indirect_calls,
                     )?;
-                    let p = format!("L4Gen.{}", self.name);
+                    let p = self.prefix();
                     let words = |xs: &[u64]| {
                         format!(
                             "[{}]",
@@ -805,7 +855,7 @@ impl L4Args {
                         callee_regions.len()
                     );
                     Some(serde_json::json!({
-                        "modules": [format!("L4Gen.{}.HotScans", self.name), format!("L4Gen.{}.Elf", self.name)],
+                        "modules": [format!("{}.HotScans", self.prefix()), format!("{}.Elf", self.prefix())],
                         "regions": std::iter::once((lo, lo + t.displaced_len)).chain(callee_regions.iter().copied())
                             .map(|(a, b)| [hex(a), hex(b)]).collect::<Vec<_>>(),
                         "resume": {"pc": hex(lo + t.displaced_len), "dead": h.resume_dead, "window": dead_stack::lean_win(&h.resume_win)},
@@ -836,7 +886,7 @@ impl L4Args {
                     "jump_contract": s.xj.iter().map(|x| hex(*x)).collect::<Vec<_>>(),
                 })),
                 "checker": {"status": report["status"], "typed": report["typed"]},
-                "theorem": hot.as_ref().map(|_| format!("L4Gen.{}.Elf.hot_patch", self.name)),
+                "theorem": hot.as_ref().map(|_| format!("{}.Elf.hot_patch", self.prefix())),
                 "remaining_obligations": [{
                     "name": "hfast",
                     "kind": "named-hypothesis",
@@ -887,7 +937,7 @@ impl L4Args {
             return Ok(export::report(ns, out, &b, Some(&typed)));
         }
         if self.export_only {
-            let p = format!("L4Gen.{}", self.name);
+            let p = self.prefix();
             fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
             let region =
                 isa.region_module(&p, &stage1, None, &fname, path, &cand_path, self.infer())?;
@@ -988,7 +1038,7 @@ impl L4Args {
         }
 
         // The Lean modules.
-        let p = format!("L4Gen.{}", self.name);
+        let p = self.prefix();
         let d = (0..64).find(|d| 8u64 << d >= fsize).unwrap_or(63);
         let seg = |s: &Seg| {
             format!(
@@ -1061,7 +1111,7 @@ impl L4Args {
         } else {
             "hrd"
         };
-        let pscan = format!("L4GenScan.{}", self.name);
+        let pscan = format!("{}.Scan", self.prefix());
         let tcs = chunks(t0, t0 + tsz, TEXT_CHUNK);
         let cfi_body = isa.cfi_body(&tcs, base, t0, tsz, fsize, d, lo, &sites_l);
         let hyps_body = isa.hyps_body(
@@ -1597,7 +1647,7 @@ impl L4Args {
         }
         let assumptions = declared.assumptions(&main, "l4_contracts")?;
         write("Main", main)?;
-        let scan_dir = self.lean.join("L4GenScan").join(&self.name);
+        let scan_dir = module_dir(&self.lean, &format!("{}.Scan", self.prefix()));
         if self.kernel_scans && oop.is_none() {
             fs::create_dir_all(&scan_dir).map_err(|e| format!("{}: {e}", scan_dir.display()))?;
             let write_scan = |m: &str, body: String| -> Result<(), String> {

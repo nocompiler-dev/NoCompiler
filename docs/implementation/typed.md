@@ -95,10 +95,10 @@ Without a linked image only same-section calls can be resolved and the Lean chec
 
 ### Certificates
 
-Running the Presburger search inside the proof would be slow, so the record can instead carry its results: per point, a table of entailments with the hypotheses to keep and a cutting-plane certificate, plus the case-split paths that were taken. The Lean checker then searches nothing: an entailment holds iff its table entry passes the certificate checker on the selected hypotheses, and everything else is false. Soundness (`decideQ_sound`) covers every mode, so `Fn.check_sound` is unchanged. With certificates the proof is split into one theorem per point (or chunks of points) joined by `Fn.check_of_parts`; large files can be replayed chunk by chunk in separate Lean processes:
+Running the Presburger search inside the proof would be slow, so the record can instead carry its results: per point, a table of entailments with the hypotheses to keep and a cutting-plane certificate, plus the case-split paths that were taken. The Lean checker then searches nothing: an entailment holds iff its table entry passes the certificate checker on the selected hypotheses, and everything else is false. Soundness (`decideQ_sound`) covers every mode, so `Fn.check_sound` is unchanged. With certificates the proof is split into one theorem per point (or chunks of points) joined by `Fn.check_of_parts`; `safe prove --image LINKED.elf --export-lean OUT.lean --certs` writes the module (`OUT.lean.certs.lean`, before its own kernel check), and large files can be replayed chunk by chunk in separate Lean processes:
 
 ```sh
-python3 lean/scripts/replay_cert_chunks.py Record.lean.certs.lean replay
+nocompiler proof replay Record.lean.certs.lean replay
 ```
 
 ## How the checkers are tested

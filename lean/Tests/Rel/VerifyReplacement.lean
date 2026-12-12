@@ -2,7 +2,7 @@
 -- (DIR/*/Stage2.lean), namespaces renamed, the `#eval` and the axiom-report `run_cmd` replaced by
 -- `#print axioms`. The checked-in instance of `nocompiler equiv prove`'s replacement theorem for the
 -- statement audit (docs/audit/statements.md): `nocompiler-audit` checks that its statement is the
--- template's (crates/nocompiler-rel/src/prove.rs). Regenerate it when the template changes.
+-- template's (crates/nocompiler-rel/src/equivalence/). Regenerate it when the template changes.
 import NoCompiler.Rel.Replacement
 import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness

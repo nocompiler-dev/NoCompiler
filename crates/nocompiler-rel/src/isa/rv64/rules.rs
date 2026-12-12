@@ -24,7 +24,7 @@
 //! (`lean_check`), or nobody yet: the verdict is then conditional on it, and the tool prints the
 //! Lean statement to prove.
 
-use crate::check::{Graph, V};
+use crate::checker::straight_line::{Graph, V};
 use std::collections::HashMap;
 
 #[derive(Clone, Debug)]
@@ -354,7 +354,7 @@ fn divide(g: &mut Graph, v: V, k: u64) -> Option<V> {
     }
     let div = |c: u64| (c >> s).wrapping_mul(inv);
     let t: Vec<_> = l.t.iter().map(|&(a, c)| (a, div(c))).collect();
-    Some(g.lin(crate::check::Lin { c: div(l.c), t }))
+    Some(g.lin(crate::checker::straight_line::Lin { c: div(l.c), t }))
 }
 
 fn bind(env: &mut [Option<V>], i: usize, v: V) -> bool {
@@ -377,13 +377,15 @@ fn pmatch(g: &mut Graph, p: &E, v: V, env: &mut [Option<V>]) -> bool {
             None => false,
         },
         E::Op(name, ps) => match g.single_atom(v) {
-            Some(crate::check::Atom::Op(n, xs)) if n == *name && xs.len() == ps.len() => {
+            Some(crate::checker::straight_line::Atom::Op(n, xs))
+                if n == *name && xs.len() == ps.len() =>
+            {
                 args_match(g, name, ps, &xs, env)
             }
             _ => false,
         },
         E::OpK(name, q, k) => match g.single_atom(v) {
-            Some(crate::check::Atom::OpK(n, x, kk)) if n == *name && kk == *k => {
+            Some(crate::checker::straight_line::Atom::OpK(n, x, kk)) if n == *name && kk == *k => {
                 pmatch(g, q, x, env)
             }
             _ => false,
@@ -480,7 +482,7 @@ pub fn check_lemmas(lemmas: &mut [Lemma]) {
     for lm in lemmas.iter_mut() {
         let mut g = Graph::default();
         let mut env = Vec::new();
-        let mut vb: HashMap<crate::check::A, u128> = HashMap::new();
+        let mut vb: HashMap<crate::checker::straight_line::A, u128> = HashMap::new();
         for i in 0..lm.vars.len() {
             let v = g.var(i as u8);
             let a = g.get(v).t[0].0;
@@ -497,11 +499,11 @@ pub fn check_lemmas(lemmas: &mut [Lemma]) {
         g.var_bounds = vb.clone();
         let l = build(&mut g, &lm.lhs, &env);
         let r = build(&mut g, &lm.rhs, &env);
-        let (_, mut ba) = crate::check::bounds(&g, None);
+        let (_, mut ba) = crate::checker::straight_line::bounds(&g, None);
         for (a, b) in vb {
             ba.insert(a, b);
         }
-        lm.smt = Some(l == r || crate::check::smt_equal(&g, l, r, &ba));
+        lm.smt = Some(l == r || crate::checker::straight_line::smt_equal(&g, l, r, &ba));
     }
 }
 

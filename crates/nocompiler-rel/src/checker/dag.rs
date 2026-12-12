@@ -2,7 +2,7 @@
 
 #![allow(unused_imports)]
 
-use crate::{rules, sigpre};
+use crate::{checker::sigpre, isa::rv64::rules};
 use nocompiler_proof::{
     axioms::{AxiomPolicy, Evidence},
     lean_runtime::{self, Completion, Limits, Mode, Run},
@@ -15,7 +15,7 @@ use std::process::Command;
 use std::time::Instant;
 
 #[allow(unused_imports)]
-use crate::prove::*;
+use crate::equivalence::*;
 
 // ---------------------------------------------------------------------------------------------
 // The shared-graph checker (`ISA.RV64.Rel.Dag`)

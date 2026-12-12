@@ -33,6 +33,9 @@ pub enum ProofCommand {
     Check(CheckArgs),
     /// Report what the audit finds in a proof file: axioms, untrusted modules, violations.
     Inspect(InspectArgs),
+    /// Check a certificate module (`safe prove --certs`) in separate Lean processes: the record,
+    /// each part, then the final theorems, each compiled alone into OUTDIR.
+    Replay(ReplayArgs),
 }
 
 #[derive(Args)]
@@ -67,7 +70,7 @@ pub struct ExportArgs {
     #[arg(long, value_name = "DIR")]
     pub keep: Option<PathBuf>,
     #[command(flatten)]
-    pub replacement: nocompiler_rel::prove::ReplacementOptions,
+    pub replacement: nocompiler_rel::api::ReplacementOptions,
 }
 
 #[derive(Args)]
@@ -85,6 +88,10 @@ pub struct CheckArgs {
     /// With --for: the candidate replacement (`CAND.s[:FUNCTION]`).
     #[arg(long, value_name = "CAND", requires = "for_")]
     pub candidate: Option<PathBuf>,
+    /// With --for: the module root the statement's modules are exported under (a `lean_lib` of
+    /// the Lean project covers it; default: `Generated`).
+    #[arg(long, value_name = "ROOT", requires = "for_")]
+    pub module_root: Option<String>,
     /// The Lean project (default: the installed or source-tree lean/).
     #[arg(long, value_name = "DIR")]
     pub lean_dir: Option<PathBuf>,
@@ -113,6 +120,29 @@ pub struct InspectArgs {
     /// Emit the report as JSON (the default).
     #[arg(long)]
     pub json: bool,
+}
+
+#[derive(Args)]
+pub struct ReplayArgs {
+    /// The certificate module (`OUT.lean.certs.lean`, written by `safe prove --certs`).
+    #[arg(value_name = "CERTS.lean")]
+    pub certificate: PathBuf,
+    /// A new directory for the modules (`ProofRecord`, `ProofPart<i>`, `ProofReplay`) and
+    /// their .olean files.
+    #[arg(value_name = "OUTDIR")]
+    pub output: PathBuf,
+    /// Write the modules without running Lean.
+    #[arg(long)]
+    pub emit_only: bool,
+    /// The Lean project (default: the installed or source-tree lean/).
+    #[arg(long, value_name = "DIR")]
+    pub lean_dir: Option<PathBuf>,
+    /// Time limit for each Lean job in seconds.
+    #[arg(long, value_name = "SECONDS")]
+    pub timeout: Option<u64>,
+    /// Memory limit for each Lean job, e.g. 8G.
+    #[arg(long)]
+    pub mem: Option<String>,
 }
 
 /// Print one JSON report on stdout and its status on stderr.
@@ -171,11 +201,11 @@ impl ExportArgs {
             if self.candidate.is_none() {
                 return invalid("--modules needs the candidate".into());
             }
-            return nocompiler_rel::prove::VerifyArgs {
+            return nocompiler_rel::api::VerifyArgs {
                 left,
                 right,
                 keep: self.keep.map(|k| k.display().to_string()),
-                mode: nocompiler_rel::prove::VerificationMode::Export,
+                mode: nocompiler_rel::api::VerificationMode::Export,
                 scope: None,
                 property: None,
                 infer: None,
@@ -222,6 +252,7 @@ impl ExportArgs {
             func: func.to_owned(),
             candidate: self.candidate,
             lean_dir,
+            module_root: r.module_root.unwrap_or_default(),
             name: r.name.unwrap_or_default(),
             overwrite: r.overwrite,
         };
@@ -251,6 +282,7 @@ impl CheckArgs {
                         func,
                         self.candidate.as_deref(),
                         &lean_dir,
+                        self.module_root.as_deref().unwrap_or_default(),
                     )
                 });
                 match bound {
@@ -311,12 +343,60 @@ impl InspectArgs {
     }
 }
 
+impl ReplayArgs {
+    fn run(self) -> ExitCode {
+        let req = nocompiler_proof::replay::ReplayRequest {
+            certificate: self.certificate.clone(),
+            output: self.output.clone(),
+            lean_dir: self.lean_dir.unwrap_or_else(default_lean_dir),
+            emit_only: self.emit_only,
+            memory: self.mem,
+            timeout_secs: self.timeout,
+        };
+        let base = json!({
+            "schema_version": 2,
+            "command": "proof replay",
+            "file": self.certificate.display().to_string(),
+            "output": self.output.display().to_string(),
+        });
+        let with = |mut v: Value, extra: Value| {
+            if let (Some(v), Some(extra)) = (v.as_object_mut(), extra.as_object()) {
+                v.extend(extra.clone());
+            }
+            v
+        };
+        match nocompiler_proof::replay::replay(&req) {
+            Err(e) => finish(with(base, json!({"status": "error", "error": e})), 2),
+            Ok(runs) => {
+                let modules: Vec<Value> = runs
+                    .iter()
+                    .map(
+                        |r| json!({"module": r.name, "ok": r.ok, "secs": r.secs, "error": r.error}),
+                    )
+                    .collect();
+                let (status, code) = if self.emit_only {
+                    ("emitted", 0)
+                } else if runs.iter().all(|r| r.ok) {
+                    ("checked", 0)
+                } else {
+                    ("failed", 1)
+                };
+                finish(
+                    with(base, json!({"status": status, "modules": modules})),
+                    code,
+                )
+            }
+        }
+    }
+}
+
 impl ProofCommand {
     pub fn run(self) -> ExitCode {
         match self {
             Self::Export(args) => (*args).run(),
             Self::Check(args) => args.run(),
             Self::Inspect(args) => args.run(),
+            Self::Replay(args) => args.run(),
         }
     }
 }

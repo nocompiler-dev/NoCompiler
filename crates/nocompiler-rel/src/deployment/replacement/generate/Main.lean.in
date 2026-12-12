@@ -16,7 +16,8 @@ precheck; opt-in kernel re-scan via `--kernel-scans` in `L4GenScan`). What remai
   auxiliary vector) and the **environment assumption** `EnvLocal E linuxFoot`.
 -/
 namespace @P@.Main
-@MAIN_OPENS@ @P@.Elf
+@MAIN_OPENS@
+open @P@.Elf
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open @P@.R
 
