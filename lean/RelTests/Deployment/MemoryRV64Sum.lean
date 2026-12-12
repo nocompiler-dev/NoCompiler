@@ -30,7 +30,7 @@ private theorem rvSumPreserve (C : Rel.Cut) (cr : List (Nat × Rel.Tm))
       (ρ.cutUsing (NoCompiler.Rel.Gen.pin C cr a b) (C.memories a b)) uL uR) := by
   simp [rvSumIndependentCert, rvSumCert, RelTests.Sum.cert] at member
   subst C
-  apply NoCompiler.ISA.RV64.Rel.RegionPair.InputRead.preserve memory
+  apply NoCompiler.Rel.RegionPair.InputRead.preserve memory
   · apply NoCompiler.Rel.Gen.pin_none
     decide
   · apply NoCompiler.Rel.Gen.pin_none
@@ -81,7 +81,7 @@ theorem rvSumIndependentHardware (inputL inputR : Linux.Input) (left right : Lin
     (deploymentCodeProtected (rvSumBound true) fitsR) runR endR
   have result := NoCompiler.Rel.Gen.checkWith_sound_using (M := NoCompiler.ISA.RV64.Rel.traceMach sL.trace) (Inv := rvSumRead.Holds)
     (NoCompiler.ISA.RV64.Rel.traceSym sL.trace) rvSumDecSound rvSumCheckCertified
-    (fun _ _ _ _ hMemory hPath => NoCompiler.ISA.RV64.Rel.RegionPair.InputRead.extend_sound rvSumDecSound hMemory hPath)
+    (fun _ _ _ _ hMemory hPath => NoCompiler.Rel.RegionPair.InputRead.extend_sound rvSumDecSound hMemory hPath)
     (fun cut cr a b _ env uL uR member reads _ _ => rvSumPreserve cut cr a b env uL uR sL.trace member reads)
     ctx repL repR rfl rfl pre memory (NoCompiler.ISA.RV64.Rel.run_gen relL) (NoCompiler.ISA.RV64.Rel.run_gen relR)
   exact result.2.2.2.1 10 (by decide)

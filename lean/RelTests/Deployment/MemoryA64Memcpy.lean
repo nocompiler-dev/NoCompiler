@@ -63,7 +63,7 @@ theorem armMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxA6
     (_legalR : (LinuxA64.target testPolicy (armMemcpyElf true)).legal inputR right)
     (srcL srcR dstL dstR count linkL linkR : Word)
     {svc : Arm64.State → Arm64.State} (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc)
-    (T : Typed.TokEnv) (argsL argsR : Logic.Val × Typed.TokFp) (W : NoCompiler.ISA.RV64.Rel.RegionPair.CopyWindows) (ρ : Rel.Env) :
+    (T : Typed.TokEnv) (argsL argsR : Logic.Val × Typed.TokFp) (W : NoCompiler.Rel.RegionPair.CopyWindows) (ρ : Rel.Env) :
     let sL := armMemcpyEntry false inputL left srcL dstL count linkL
     let sR := armMemcpyEntry true inputR right srcR dstR count linkR
     let PL := (NoCompiler.ISA.AArch64.Typed.Sig.spec armMemcpyLeftTyped.sig T).perm argsL sL

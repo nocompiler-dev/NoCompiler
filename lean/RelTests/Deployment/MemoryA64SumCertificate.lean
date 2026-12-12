@@ -20,7 +20,7 @@ def armSumIndependentCert : Rel.Cert :=
       facts := [limit, countBound, .bnot (.br .beq (.var 33) (.lit 0)),
         .bnot (.br .bltu (.var 1) (.var 33))] } }
 
-def armSumRead : NoCompiler.ISA.RV64.Rel.RegionPair.InputRead :=
+def armSumRead : NoCompiler.Rel.RegionPair.InputRead :=
   { memL := 0, memR := 9, baseL := 0, baseR := 45, limit := 46, op := .ld, count := some 1 }
 
 def armSumRightStart : Rel.Side :=
@@ -46,7 +46,7 @@ private theorem armSumPreserve (C : Rel.Cut) (cr : List (Nat × Rel.Tm))
       (ρ.cutUsing (NoCompiler.Rel.Gen.pin C cr a b) (C.memories a b)) uL uR) := by
   simp [armSumIndependentCert, armSumCert, RelTests.A64Basic.X] at member
   subst C
-  apply NoCompiler.ISA.RV64.Rel.RegionPair.InputRead.preserve memory
+  apply NoCompiler.Rel.RegionPair.InputRead.preserve memory
   · apply NoCompiler.Rel.Gen.pin_none
     decide
   · apply NoCompiler.Rel.Gen.pin_none
@@ -73,7 +73,7 @@ theorem armSumCheckedIndependent {ρ : Rel.Env} {s t l r : Arm64.State}
     NoCompiler.ISA.AArch64.reg l 0 = NoCompiler.ISA.AArch64.reg r 0 := by
   have result := NoCompiler.Rel.Gen.checkWith_sound_using (M := NoCompiler.ISA.AArch64.Rel.mach)
     (Inv := armSumRead.Holds) NoCompiler.ISA.AArch64.Rel.sym_sound armSumDecSound checked
-    (fun _ _ _ _ hMemory hPath => NoCompiler.ISA.RV64.Rel.RegionPair.InputRead.extend_sound armSumDecSound hMemory hPath)
+    (fun _ _ _ _ hMemory hPath => NoCompiler.Rel.RegionPair.InputRead.extend_sound armSumDecSound hMemory hPath)
     (fun cut cr a b _ env uL uR member reads _ _ => armSumPreserve cut cr a b env uL uR member reads)
     ctx left right rfl rfl pre memory runL runR
   exact result.2.2.2.1 0 (by decide)

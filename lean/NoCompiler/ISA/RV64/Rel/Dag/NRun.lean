@@ -1,5 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.Dag.NNorm
-import NoCompiler.ISA.RV64.Rel.Composition.RegionPair
+import NoCompiler.Rel.Composition.RegionPair
 open NoCompiler.Machine
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
@@ -470,7 +470,7 @@ theorem dagN_sound_independentMemory
 
 /-- Readable input windows identified by an entry register and length.
 The two executions bind the register to their respective base addresses. -/
-abbrev ReadWindows := NoCompiler.ISA.RV64.Rel.RegionPair.ReadWindows
+abbrev ReadWindows := NoCompiler.Rel.RegionPair.ReadWindows
 
 def WindowsAgree (windows : ReadWindows) (s t : State) : Prop :=
   ∀ w ∈ windows, BytesAgree s.mem t.mem (regN s w.1) (regN t w.1) w.2
@@ -488,7 +488,7 @@ def atomAgrees (T : Tab) (scalarRegs : List Nat) (windows : ReadWindows) :
       match baseOf T addr with
       | none => false
       | some (base, offset) =>
-        NoCompiler.ISA.RV64.Rel.RegionPair.windowFits windows base offset op
+        NoCompiler.Rel.RegionPair.windowFits windows base offset op
     | some (a, _) => a.refs.all (atomAgrees T scalarRegs windows fuel)
 
 theorem atomAgrees_sound {T : Tab} {B : Inputs} (hw : wfTabN T B = true)
@@ -514,7 +514,7 @@ theorem atomAgrees_sound {T : Tab} {B : Inputs} (hw : wfTabN T B = true)
         rw [vals_spec s hw found, vals_spec t hw found]
         simp only [Atom.eval, baseOf_evalP s hw (Prefix.refl T) relative,
           baseOf_evalP t hw (Prefix.refl T) relative]
-        exact NoCompiler.ISA.RV64.Rel.RegionPair.windowFits_sound memory h
+        exact NoCompiler.Rel.RegionPair.windowFits_sound memory h
     · rename_i atom bound _ _ found
       rw [vals_spec s hw found, vals_spec t hw found]
       have refs := List.all_eq_true.mp h

@@ -54,7 +54,7 @@ set_option maxHeartbeats 0 in
 theorem rvMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxRV64.Choice)
     (_legalL : (LinuxRV64.target testPolicy (rvMemcpyElf false)).legal inputL left)
     (_legalR : (LinuxRV64.target testPolicy (rvMemcpyElf true)).legal inputR right)
-    (T : Typed.TokEnv) (argsL argsR : Logic.Val × Typed.TokFp) (W : NoCompiler.ISA.RV64.Rel.RegionPair.CopyWindows) (ρ : Rel.Env) :
+    (T : Typed.TokEnv) (argsL argsR : Logic.Val × Typed.TokFp) (W : NoCompiler.Rel.RegionPair.CopyWindows) (ρ : Rel.Env) :
     let sL := LinuxRV64.initial (rvMemcpyElf false) inputL left
     let sR := LinuxRV64.initial (rvMemcpyElf true) inputR right
     let PL := (rvMemcpyLeftTyped.sig.spec T).perm argsL sL

@@ -15,7 +15,7 @@ def rvSumIndependentCert : Rel.Cert :=
       regsR := cut.regsR.map fun (r,e) => (r, relocate e)
       facts := limit :: cut.facts } }
 
-def rvSumRead : NoCompiler.ISA.RV64.Rel.RegionPair.InputRead :=
+def rvSumRead : NoCompiler.Rel.RegionPair.InputRead :=
   { memL := 0, memR := 9, baseL := 10, baseR := 45, limit := 46, op := .ld, count := some 11 }
 
 def rvSumRightStart : Rel.Side :=

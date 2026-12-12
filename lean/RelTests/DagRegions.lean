@@ -1,5 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.Dag.NRun
-import NoCompiler.ISA.RV64.Rel.Composition.RegionPair
+import NoCompiler.Rel.Composition.RegionPair
 import NoCompiler.ISA.AArch64.Rel.DagRun
 open NoCompiler.ISA.RV64
 
@@ -173,7 +173,7 @@ private def armReadL : Code := ⟨0x1000, #[0xf9400020, 0xd65f03c0]⟩
 private def armReadR : Code := ⟨0x2000, #[0xf9400020, 0x91000000, 0xd65f03c0]⟩
 private def armReadCert : NoCompiler.ISA.AArch64.Rel.Dag.DAGCert := { outs := [0], zone := 0, regions := [], fuel := 6 }
 
-private def armReadCheck (windows : NoCompiler.ISA.RV64.Rel.RegionPair.ReadWindows) : Bool :=
+private def armReadCheck (windows : NoCompiler.Rel.RegionPair.ReadWindows) : Bool :=
   let hints := NoCompiler.ISA.AArch64.Rel.Dag.hintsOf armReadL (readDom armReadL) armReadL.base
     armReadR (readDom armReadR) armReadR.base armReadCert
   NoCompiler.ISA.AArch64.Rel.Dag.dagCheckARegions armReadL (readDom armReadL) armReadL.base
@@ -187,7 +187,7 @@ private def armReadCheck (windows : NoCompiler.ISA.RV64.Rel.RegionPair.ReadWindo
 private def pairedLoadPath (offset offsetR limit : Word) : Option Rel.Path :=
   let left := Rel.Tm.var 10
   let right := Rel.Tm.var 11
-  NoCompiler.ISA.RV64.Rel.RegionPair.extendLoadPath Rel.decArith [] 1 (.mvar 0) (.mvar 1)
+  NoCompiler.Rel.RegionPair.extendLoadPath Rel.decArith [] 1 (.mvar 0) (.mvar 1)
     (.rop .add left (.lit offset)) (.rop .add right (.lit offsetR))
     left right (.lit offset) (.lit limit) .ld
 
@@ -201,11 +201,11 @@ private def pairedLoadPath (offset offsetR limit : Word) : Option Rel.Path :=
 #guard (pairedLoadPath 9 9 8).isNone
 
 -- Soundness follows the generated path through the existing equality solver.
-example {ρ : Rel.Env} {pair : NoCompiler.ISA.RV64.Rel.RegionPair} {sigL sigR : Typed.Sig} {valL valR : Logic.Val}
+example {ρ : Rel.Env} {pair : NoCompiler.Rel.RegionPair} {sigL sigR : Typed.Sig} {valL valR : Logic.Val}
     {capL capR : Typed.BytesCap} {path : Rel.Path}
     (related : pair.Holds sigL sigR valL valR (ρ.m 0) (ρ.m 1))
-    (left : NoCompiler.ISA.RV64.Rel.byteCapAt sigL pair.left = some capL)
-    (right : NoCompiler.ISA.RV64.Rel.byteCapAt sigR pair.right = some capR)
+    (left : NoCompiler.Rel.byteCapAt sigL pair.left = some capL)
+    (right : NoCompiler.Rel.byteCapAt sigR pair.right = some capR)
     (baseL : ρ.w 10 = (capL.region valL).base)
     (baseR : ρ.w 11 = (capR.region valR).base)
     (size : 16 ≤ (capL.region valL).size)
@@ -214,7 +214,7 @@ example {ρ : Rel.Env} {pair : NoCompiler.ISA.RV64.Rel.RegionPair} {sigL sigR : 
       (.ld .ld (.mvar 0) (.rop .add (.var 10) (.lit 8)))
       (.ld .ld (.mvar 1) (.rop .add (.var 11) (.lit 8))) = true) :
     loadVal .ld (ρ.m 0) (ρ.w 10 + 8) = loadVal .ld (ρ.m 1) (ρ.w 11 + 8) := by
-  have pathSound := NoCompiler.ISA.RV64.Rel.RegionPair.extendLoadPath_sound (ρ := ρ) (valL := valL) (valR := valR)
+  have pathSound := NoCompiler.Rel.RegionPair.extendLoadPath_sound (ρ := ρ) (valL := valL) (valR := valR)
     (leftMem := .mvar 0) (rightMem := .mvar 1) (leftBase := .var 10) (rightBase := .var 11)
     (leftAddr := .rop .add (.var 10) (.lit 8)) (rightAddr := .rop .add (.var 11) (.lit 8))
     (offset := .lit 8) (limit := .lit 8) (fuel := 1) (P := [])
@@ -246,7 +246,7 @@ private def cutR := Rel.cutSide true (some splitCut.pcR) [] [] 7
 private def pairedStore (offsetL offsetR valueR : Word) : Bool :=
   let left := Rel.Tm.var 10
   let right := Rel.Tm.var 11
-  NoCompiler.ISA.RV64.Rel.RegionPair.checkStoreAccess Rel.decArith [] 1
+  NoCompiler.Rel.RegionPair.checkStoreAccess Rel.decArith [] 1
     (.rop .add left (.lit offsetL)) (.rop .add right (.lit offsetR))
     left right (.lit offsetL) (.lit 8) (.lit 42) (.lit valueR)
 
@@ -305,12 +305,12 @@ private def checkedArmRelocatedRead (withFact : Bool) : Bool :=
 #guard checkedArmRelocatedRead false = false
 
 set_option maxRecDepth 16000 in
-example {ρ : Rel.Env} {pair : NoCompiler.ISA.RV64.Rel.RegionPair} {sigL sigR : Typed.Sig}
+example {ρ : Rel.Env} {pair : NoCompiler.Rel.RegionPair} {sigL sigR : Typed.Sig}
     {valsL valsR : Logic.Val} {capL capR : Typed.BytesCap} {s t l r : State}
     (checked : checkedRelocatedRead true = true)
     (related : pair.Holds sigL sigR valsL valsR (ρ.m 0) (ρ.m 9))
-    (capAtL : NoCompiler.ISA.RV64.Rel.byteCapAt sigL pair.left = some capL)
-    (capAtR : NoCompiler.ISA.RV64.Rel.byteCapAt sigR pair.right = some capR)
+    (capAtL : NoCompiler.Rel.byteCapAt sigL pair.left = some capL)
+    (capAtR : NoCompiler.Rel.byteCapAt sigR pair.right = some capR)
     (baseL : ρ.w 11 = (capL.region valsL).base)
     (baseR : ρ.w 45 = (capR.region valsR).base)
     (width : 8 ≤ (capL.region valsL).size)
@@ -320,7 +320,7 @@ example {ρ : Rel.Env} {pair : NoCompiler.ISA.RV64.Rel.RegionPair} {sigL sigR : 
     (runL : NoCompiler.ISA.RV64.Rel.Run readLeft (readDom readLeft) s l)
     (runR : NoCompiler.ISA.RV64.Rel.Run readRight (readDom readRight) t r) :
     l.reg 13 = r.reg 13 := by
-  have fact := NoCompiler.ISA.RV64.Rel.RegionPair.load_fact (ρ := ρ) (leftMem := .mvar 0) (rightMem := .mvar 9)
+  have fact := NoCompiler.Rel.RegionPair.load_fact (ρ := ρ) (leftMem := .mvar 0) (rightMem := .mvar 9)
     (leftAddr := .var 11) (rightAddr := .var 45) (offset := 0)
     related capAtL capAtR .ld width (by simpa using baseL) (by simpa using baseR)
   have pre : (Rel.factsPath (pairedReadCert true).pre).Holds ρ := by

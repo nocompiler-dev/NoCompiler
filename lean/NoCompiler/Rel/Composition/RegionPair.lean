@@ -1,8 +1,11 @@
 import NoCompiler.Rel.Symbolic.Dag.Lin
-import NoCompiler.ISA.RV64.Rel.Checker.SigPre
+import NoCompiler.Typed.Semantics.Signature
+import NoCompiler.Rel.Checker.SigHyps
+import NoCompiler.Logic.Certificate
+import NoCompiler.Rel.Certificate
+import NoCompiler.Rel.Symbolic.Sound
 import NoCompiler.Machine.Memory.Lemmas
 open NoCompiler.Machine
-open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic hiding Cert
 
@@ -11,9 +14,8 @@ A relational entry identifies regions by their typed byte capabilities.
 The regions' addresses are evaluated separately. Only the length and
 corresponding bytes are compared.
 -/
-namespace NoCompiler.ISA.RV64.Rel
-open NoCompiler.Rel
-open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
+namespace NoCompiler.Rel
+open NoCompiler.Typed
 
 structure RegionPair where
   left : Nat
@@ -875,4 +877,4 @@ theorem advanceCut {W : CopyWindows} {ρ : Env} {dec : Path → Tm → Option Bo
 end CopyLoop
 
 end RegionPair
-end NoCompiler.ISA.RV64.Rel
+end NoCompiler.Rel
