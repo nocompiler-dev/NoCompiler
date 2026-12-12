@@ -1,4 +1,4 @@
-# Whole-program replacement with a stack zone (RelTests/ReplaceZoneCtx): main calls f in a loop;
+# Whole-program replacement with a stack zone (Tests/Rel/ReplaceZoneCtx): main calls f in a loop;
 # the candidate f spills its argument below the caller's sp (16 bytes the original leaves alone).
 #: fn main []
 #:   frame  16 slots 0, 8

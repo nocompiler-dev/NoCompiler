@@ -1,5 +1,6 @@
 import NoCompiler.Rel.Certificate.InferBase
 import NoCompiler.Rel.Certificate
+import NoCompiler.Rel.Composition.RegionPair
 import NoCompiler.Rel.Checker.Gen.Check
 import NoCompiler.Rel.Checker.Gen.InferPoints
 import NoCompiler.Rel.Checker.Gen.Sound

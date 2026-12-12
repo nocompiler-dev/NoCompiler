@@ -1,5 +1,5 @@
 # Negative case for tests/regression/negative/cases.toml: f returns 4x instead of 2x
-# Whole-program replacement test (docs/specification/replacement.md, RelTests/ReplaceRV64):
+# Whole-program replacement test (docs/specification/replacement.md, Tests/Rel/ReplaceRV64):
 # main calls f and g twice in a loop; f and g are the replaced regions (this file: the candidate).
 	.text
 	.globl	main

@@ -2,8 +2,7 @@
 
 `cases.toml` lists inputs that NoCompiler must reject, with positive controls, and the runner
 `nocompiler-negatives` (crate `crates/nocompiler-negatives`) checks them. CI runs it in the `rel-tests`
-job, part of `core` (step "Negative tests"), after `lake build RelTests`; the TypedTests
-modules are built by the `lean-tests` job.
+job, part of `core` (step "Negative tests"), after `lake build Tests` (lean/Tests).
 
 ```
 cargo build --release -p nocompiler-cli -p nocompiler-rel -p nocompiler-typed -p nocompiler-negatives
@@ -40,9 +39,9 @@ accept_json = { verdict = "accept", typed = true }   # optional; fields of the l
 timeout = 300                             # optional, seconds
 ```
 
-`{bin}` is the directory of the release binaries. A Lean case names a `RelTests`/`TypedTests`
+`{bin}` is the directory of the release binaries. A Lean case names a `Tests`
 module whose kernel `example`s state the rejections (`… = false := by decide +kernel`):
-`lean = "RelTests.CallProofNegative"`; CI's `lake build` builds it (`--lean` builds it here too).
+`lean = "Tests.Rel.CallProofNegative"`; CI's `lake build` builds it (`--lean` builds it here too).
 
 Fixtures live under `tests/regression/negative/<family>/` (small sources; a binary fixture gets a build
 script and a `SHA256SUMS` entry), or are existing examples referenced in place.
@@ -61,9 +60,9 @@ Every milestone PR of every stream adds the negatives it makes runnable:
 ## Sources of the seed cases
 
 * `identity/`: the replacement negatives of `crates/nocompiler-rel/tests/verify.sh` (same seds).
-* `zone-toy/`: `lean/RelTests/WalkZoneToy/{fl,fr,p}.s` and the typed / `prove` cases of
+* `zone-toy/`: `lean/Tests/Rel/WalkZoneToy/{fl,fr,p}.s` and the typed / `prove` cases of
   `crates/nocompiler-rel/tests/walk-neg.sh` at tag `archive/2026-12-06/person/tests-p1`; the
-  walker (`walk-gen`) and kernel (`RelTests/WalkNeg.lean`) cases are `pending` until P1-A.
+  walker (`walk-gen`) and kernel (`Tests/Rel/WalkNeg.lean`) cases are `pending` until P1-A.
 * AArch64 rel: `crates/nocompiler-rel/tests/a64.sh` pairs in `examples/equivalence/a64`.
 * Thumb image proofs: `crates/nocompiler-cli/tests/skeleton.rs` ranges of `tests/fixtures/armv7em`,
   including D's mid-instruction start (`fix/thumb-image-boundaries`).

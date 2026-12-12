@@ -1,6 +1,6 @@
 # Hand-written proofs
 
-The checkers decide memory safety and equivalence. What they do not decide — what a function *computes*, or a goal a checker cannot settle — you can prove by hand in Lean, on top of what the checker already gave you. The example is [`lean/Examples/SumCorrect.lean`](../../lean/Examples/SumCorrect.lean):
+The checkers decide memory safety and equivalence. What they do not decide — what a function *computes*, or a goal a checker cannot settle — you can prove by hand in Lean, on top of what the checker already gave you. The example is [`examples/lean/LeanExamples/SumCorrect.lean`](../../examples/lean/LeanExamples/SumCorrect.lean):
 
 - `sum_safe`: the typed checker accepts `sum`, so it meets its signature — memory safe, terminating, callee-saved registers preserved. No hand work.
 - `sum_correct`: the value `sum` returns is the sum of its `n` words modulo 2^64. Proved by hand, reusing `sum_safe`.
@@ -86,8 +86,8 @@ source type and the memory frame outside the entry write permission.
 ## 4. Check it
 
 ```sh
-cd lean && lake build Examples.SumCorrect
-nocompiler proof check lean/Examples/SumCorrect.lean --theorem Examples.SumCorrect.sum_correct
+cd lean && lake build LeanExamples.SumCorrect
+nocompiler proof check examples/lean/LeanExamples/SumCorrect.lean --theorem LeanExamples.SumCorrect.sum_correct
 ```
 
 `proof check` compiles the theorem as its own module and audits it in a separate Lean process. The report lists the axioms the theorem uses; `sorry` or a user `axiom` gives `not-established` with `reason: audit-failed`, and so does any compiler axiom under `--kernel-only` ([trust.md](../trust.md)).
@@ -263,8 +263,8 @@ paths and early summary exits require their own ordinary Lean
 postconditions. The first replay consumes a strict prefix of the actual
 run, the summary consumes its checked portion of that same run, and the
 suffix returns the remaining run with progress. See
-`Examples.PackCorrect.replay_verified_pack_call` and
-`Examples.PackCorrect.replay_pack_block`.
+`LeanExamples.PackCorrect.replay_verified_pack_call` and
+`LeanExamples.PackCorrect.replay_pack_block`.
 
 ### Generate and verify a replay bundle
 

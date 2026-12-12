@@ -233,9 +233,9 @@ fn run_lean(env: &Env, module: &str) -> Outcome {
     if !env.root.join(&rel).is_file() {
         return Outcome::Error(format!("{rel} does not exist"));
     }
-    if !(module.starts_with("RelTests.") || module.starts_with("TypedTests.")) {
+    if !module.starts_with("Tests.") {
         return Outcome::Error(format!(
-            "{module} is not in a default Lake target (RelTests, TypedTests): CI would not build it"
+            "{module} is not in a default Lake target (Tests): CI would not build it"
         ));
     }
     if !env.lean {

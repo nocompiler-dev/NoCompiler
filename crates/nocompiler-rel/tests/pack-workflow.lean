@@ -1,9 +1,9 @@
 import ReplayPlans
-import Examples.PackCorrect
+import LeanExamples.PackCorrect
 open NoCompiler.ISA.RV64.Rel
 
 namespace PackWorkflow
-open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.Typed Examples.PackCorrect
+open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.Typed LeanExamples.PackCorrect
 
 structure Params where
   tokens : TokEnv

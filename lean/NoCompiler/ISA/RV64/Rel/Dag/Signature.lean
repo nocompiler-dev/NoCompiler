@@ -390,6 +390,6 @@ theorem pairedReadWindow {pair : RegionPair} {sigL sigR : Sig} {valL valR : Val}
     unfold regN
     simp [r.isLt]
   rw [reg s, reg t]
-  exact NoCompiler.ISA.RV64.Rel.RegionPair.readWindow selectedL selectedR (inputL _ regL) (inputR _ regR) paired within
+  exact NoCompiler.Rel.RegionPair.readWindow selectedL selectedR (inputL _ regL) (inputR _ regR) paired within
 
 end NoCompiler.ISA.RV64.Rel.DagSig

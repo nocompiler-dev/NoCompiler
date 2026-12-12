@@ -1,4 +1,4 @@
-# Whole-program replacement of a function called from two sites (RelTests/ReplaceTwoCtx): main
+# Whole-program replacement of a function called from two sites (Tests/Rel/ReplaceTwoCtx): main
 # calls f twice; at f's entry ra is one of the two return addresses (CtxCert.ras).
 #: fn main []
 #:   frame  16 slots 8
