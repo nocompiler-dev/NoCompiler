@@ -1,5 +1,6 @@
 import PersonScan.HeadsDataView
 import Person.Fast.SetupShape
+open NoCompiler.Deployment.Linux.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 

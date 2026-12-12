@@ -1,11 +1,11 @@
 import RelTests.ThumbBootPrefix
-import NoCompiler.Deployment.BareMetal.Thumb.Replacement
+import NoCompiler.Deployment.BareMetal.Armv7EM.Replacement
+open NoCompiler.Deployment.BareMetal.Armv7EM.BootPrefix.Fixture
 open NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 
 namespace RelTests.ThumbTypedReplacement
 
 open NoCompiler NoCompiler.Deployment NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
-open NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture
 open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel.Gen
 
 set_option maxRecDepth 32000
@@ -26,7 +26,7 @@ def leaf : Fn :=
       types := [] }
   { template with types := (List.range template.size).map fun i => (i, template.entryTy) }
 
-def launch (right : Bool) : NoCompiler.Deployment.BareMetal.Thumb.Flash.LaunchCertificate NoCompiler.ISA.Armv7EM.Profile.base (input right) where
+def launch (right : Bool) : NoCompiler.Deployment.BareMetal.Armv7EM.Flash.LaunchCertificate NoCompiler.ISA.Armv7EM.Profile.base (input right) where
   board := board
   image := (variant right).1
   code := (variant right).2
@@ -51,7 +51,7 @@ def bootR0 : Tm := .br .beq (.var 0) (.lit 0x08000028)
 def relation : Cert :=
   { outs := [0], zone := 0, entryMemR := 1, fuel := 8, pre := [bootR0] }
 
-def certificate : NoCompiler.Deployment.BareMetal.Thumb.Flash.ReplacementCertificate profile (input false) (input true) where
+def certificate : NoCompiler.Deployment.BareMetal.Armv7EM.Flash.ReplacementCertificate profile (input false) (input true) where
   original := launch false
   candidate := launch true
   sameBoard := rfl
@@ -68,7 +68,7 @@ def certificate : NoCompiler.Deployment.BareMetal.Thumb.Flash.ReplacementCertifi
     decide +kernel
 
 def replayToLeaf (right : Bool) : Option NoCompiler.ISA.Armv7EM.State :=
-  NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.run NoCompiler.ISA.Armv7EM.Profile.base (launch right).code perm bootBody 7 (completeBoot right)
+  NoCompiler.Deployment.BareMetal.Armv7EM.BootPrefix.run NoCompiler.ISA.Armv7EM.Profile.base (launch right).code perm bootBody 7 (completeBoot right)
 
 def arrived (right : Bool) : NoCompiler.ISA.Armv7EM.State := (replayToLeaf right).getD (completeBoot right)
 

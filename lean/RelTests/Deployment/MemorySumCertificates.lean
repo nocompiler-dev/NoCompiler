@@ -1,25 +1,26 @@
 import RelTests.Deployment.Fixtures
-import NoCompiler.Deployment.Certificate
+import NoCompiler.Deployment.Replacement.Certificate
 import RelTests.Summary.Sum
 import RelTests.SumTotal
 import RelTests.A64Basic
 import TypedTests.A64Sum
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Store
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Call
+open NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF
 
 namespace NoCompiler.Deployment.Fixtures.Memory
 
 def leftBase : Word := 0x100078
 def rightBase : Word := 0x180078
 
-theorem deploymentCodeProtected {elf : Elf} {layout : Linux.Layout} {c : Code}
-    {P : NoCompiler.Perm} (bound : codeCheck elf c = true) (fits : Linux.GrantFits elf layout P) :
+theorem deploymentCodeProtected {elf : Elf} {layout : NoCompiler.Deployment.Linux.RV64.Layout} {c : Code}
+    {P : NoCompiler.Perm} (bound : codeCheck elf c = true) (fits : NoCompiler.Deployment.Linux.RV64.GrantFits elf layout P) :
     Protected c P := by
   intro x wr inCode
   have good := codeCheck_exec bound inCode
   simp only [Elf.execByte, Bool.and_eq_true] at good
   have page := fits.pageWritable wr
-  simp [Linux.pageWrite, Linux.pageExec, good.1] at page
+  simp [NoCompiler.Deployment.Linux.RV64.pageWrite, NoCompiler.Deployment.Linux.RV64.pageExec, good.1] at page
 
 def rvSumL : Code := { RelTests.Sum.sumL with base := leftBase }
 def rvSumR : Code := { RelTests.Sum.sumR with base := rightBase }

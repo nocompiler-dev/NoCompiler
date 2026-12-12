@@ -1,5 +1,6 @@
 import RelTests.ReplaceMain
-import NoCompiler.Deployment.RV64.Safe
+import NoCompiler.Deployment.Replacement.InPlace.RV64.Safe
+open NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -16,7 +17,7 @@ Negative: the candidate's image does not bind the original's code (`bindB` fails
 does not apply to a mismatched image.
 -/
 namespace RelTests.ReplaceMixedSafe
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open RelTests.ReplaceMain
 

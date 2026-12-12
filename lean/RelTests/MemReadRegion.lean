@@ -1,6 +1,7 @@
 import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness
-import NoCompiler.Deployment.RV64.MultiRegion
+import NoCompiler.Deployment.Replacement.InPlace.RV64.MultiRegion
+open NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64.Rel
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
@@ -97,8 +98,8 @@ theorem tab_ok : TableOk cert.table := trivial
 end RelTests.MemRead.R
 
 namespace RelTests.MemRead
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
-open NoCompiler.Deployment.RV64.MultiRegion RelTests.MemRead.R
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.Replacement.InPlace.RV64.MultiRegion RelTests.MemRead.R
 
 theorem region_ok : regionChecks codeL codeR fnL fnR cert = true := by decide +kernel
 theorem outs_ok : outsAll cert = true := by decide +kernel

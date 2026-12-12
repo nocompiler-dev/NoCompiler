@@ -391,7 +391,7 @@ Most loads of shared code are `sp`-relative (frames). They are discharged from o
 H-sp (`SpHyp`): at the reached shared states `sp` lies in `[slo, shi)`. A Bool check per load
 (`spLoadB`) then shows that the bytes read miss the zone `[zlo, zhi)` for every such `sp`. -/
 
-/-- The zone `[zlo, zhi)` as a Bool (`Deployment.inRegion` on the address). -/
+/-- The zone `[zlo, zhi)` as a Bool (`NoCompiler.Deployment.Replacement.InPlace.inRegion` on the address). -/
 def zoneB (zlo zhi : Nat) (x : Word) : Bool := decide (zlo ≤ x.toNat ∧ x.toNat < zhi)
 
 theorem addr_toNat {s : Word} {off : BitVec 12} {j : Nat}

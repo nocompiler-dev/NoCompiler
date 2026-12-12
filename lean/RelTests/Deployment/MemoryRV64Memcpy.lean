@@ -1,4 +1,5 @@
 import RelTests.Deployment.MemoryChecks
+open NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement
 open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Fixtures.Memory
@@ -51,16 +52,16 @@ private theorem rvMemcpyLeftSafe (T : Typed.TokEnv) :
   ISA.RV64.Typed.Fn.check_sound_leaf rvMemcpyLeftTyped rvMemcpyL T (by decide +kernel) rfl
 
 set_option maxHeartbeats 0 in
-theorem rvMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxRV64.Choice)
-    (_legalL : (LinuxRV64.target testPolicy (rvMemcpyElf false)).legal inputL left)
-    (_legalR : (LinuxRV64.target testPolicy (rvMemcpyElf true)).legal inputR right)
+theorem rvMemcpyIndependent (inputL inputR : NoCompiler.Deployment.Linux.RV64.Input) (left right : NoCompiler.Deployment.Linux.RV64.Choice)
+    (_legalL : (NoCompiler.Deployment.Linux.RV64.target testPolicy (rvMemcpyElf false)).legal inputL left)
+    (_legalR : (NoCompiler.Deployment.Linux.RV64.target testPolicy (rvMemcpyElf true)).legal inputR right)
     (T : Typed.TokEnv) (argsL argsR : Logic.Val × Typed.TokFp) (W : NoCompiler.ISA.RV64.Rel.RegionPair.CopyWindows) (ρ : Rel.Env) :
-    let sL := LinuxRV64.initial (rvMemcpyElf false) inputL left
-    let sR := LinuxRV64.initial (rvMemcpyElf true) inputR right
+    let sL := NoCompiler.Deployment.Linux.RV64.initial (rvMemcpyElf false) inputL left
+    let sR := NoCompiler.Deployment.Linux.RV64.initial (rvMemcpyElf true) inputR right
     let PL := (rvMemcpyLeftTyped.sig.spec T).perm argsL sL
     let PR := (rvMemcpyRightTyped.sig.spec T).perm argsR sR
-    Linux.GrantFits (rvMemcpyElf false) left.toLayout PL →
-    Linux.GrantFits (rvMemcpyElf true) right.toLayout PR →
+    NoCompiler.Deployment.Linux.RV64.GrantFits (rvMemcpyElf false) left.toLayout PL →
+    NoCompiler.Deployment.Linux.RV64.GrantFits (rvMemcpyElf true) right.toLayout PR →
     Entry (body rvMemcpyL) leftBase sL → rvMemcpyLeftTyped.sig.Pre T argsL.1 argsL.2 sL →
     Entry (body rvMemcpyR) rightBase sR → rvMemcpyRightTyped.sig.Pre T argsR.1 argsR.2 sR →
     NoCompiler.Rel.Gen.Ctx (M := NoCompiler.ISA.RV64.Rel.traceMach sL.trace) NoCompiler.ISA.RV64.Rel.Lowered.isa ρ sL (body rvMemcpyL) (body rvMemcpyR) 9 sR.mem →
@@ -75,10 +76,10 @@ theorem rvMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxRV6
   intro sL sR PL PR fitsL fitsR entryL preL entryR preR ctx repL repR pre stable source
     leftAlias rightAlias remaining l r runL runR endL endR
   have relL := rvRunOfHardware (rvMemcpyLeftSafe T argsL sL entryL preL)
-    (codeCheck_loaded (rvMemcpyBound false) (Linux.initialBacking inputL left.toLayout))
+    (codeCheck_loaded (rvMemcpyBound false) (NoCompiler.Deployment.Linux.RV64.initialBacking inputL left.toLayout))
     (deploymentCodeProtected (rvMemcpyBound false) fitsL) runL endL
   have relR := rvRunOfHardware (rvMemcpyRightSafe T argsR sR entryR preR)
-    (codeCheck_loaded (rvMemcpyBound true) (Linux.initialBacking inputR right.toLayout))
+    (codeCheck_loaded (rvMemcpyBound true) (NoCompiler.Deployment.Linux.RV64.initialBacking inputR right.toLayout))
     (deploymentCodeProtected (rvMemcpyBound true) fitsR) runR endR
   obtain ⟨memL, memR⟩ := ctx.entryMemory (by decide)
   have inv := rvCopyLoop.enter stable

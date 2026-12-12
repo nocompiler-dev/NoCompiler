@@ -1,5 +1,6 @@
 import Person.Generated.Scan.Cfi
-import NoCompiler.Deployment.RV64.Sys
+import NoCompiler.Deployment.Linux.RV64.Sys
+open NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Linux.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -19,7 +20,7 @@ set_option maxRecDepth 100000
 
 namespace Person.Generated.Scan.Hyps
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.Deployment.ELF.RV64
 open Person.Program.Original
 open Person.Requant.Defs (fnL)
 
@@ -59,7 +60,7 @@ theorem entry_mem : (regionDL fnL []).mem fnL.entry := by rw [region_eq]; decide
 
 theorem zero_out : ¬ (regionDL fnL []).mem 0 := by rw [region_eq]; decide
 
-theorem init_out {inL : Linux.Input} {chL : LinuxRV64.Choice} {fp : NoCompiler.Reg → Word} :
+theorem init_out {inL : NoCompiler.Deployment.Linux.RV64.Input} {chL : NoCompiler.Deployment.Linux.RV64.Choice} {fp : NoCompiler.Reg → Word} :
     EntInv (regionDL fnL []) fnL.entry (initM elfL inL chL fp) := by
   intro _ hD
   have : (initM elfL inL chL fp).integer.pc = 0x8341c := rfl

@@ -1,4 +1,5 @@
-import NoCompiler.Deployment.RV64.Liveness.DeadStack
+import NoCompiler.Deployment.Analysis.Liveness.RV64.DeadStack
+open NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -7,7 +8,7 @@ open NoCompiler.ISA.RV64.Rel
 `Person.Program.Replacement.Hot.FastEquiv` (the hot patch's fast path: with the guard true, every finished run of
 the original inside `Drc` is matched by one of the patched image) follows from an equivalence of
 the two codes on `Drc` over the integer machine (`RegionEqVZ`, with the guard in its
-precondition), as the in-place rule's segment does (`NoCompiler.Deployment.RV64.simW`, through
+precondition), as the in-place rule's segment does (`NoCompiler.Deployment.Analysis.Liveness.RV64.simW`, through
 `regionSegEqZ`): the images hold the codes (`bindB`), the dead maps are empty at the entry, and
 the scans' exit facts (`ExitHyp`, `ExitStackHyp`) turn the region's agreement into the dead maps'.
 
@@ -16,7 +17,7 @@ the region runs, `G` the guard), so `ConvHot` applies it as is.
 -/
 
 namespace Person.Conv.FastPath.Equiv
-open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.ISA.RV64.Mixed (Image)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 

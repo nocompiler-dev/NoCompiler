@@ -1,6 +1,7 @@
 import RelTests.ReplaceMainCtx
-import NoCompiler.Deployment.InPlace
-import NoCompiler.Deployment.L2
+import NoCompiler.Deployment.Replacement.InPlace.Basic
+import NoCompiler.Deployment.Replacement.InPlace.L2
+open NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -13,7 +14,7 @@ both files). Composed, all checked by the kernel:
 - L2 binding: each file's code image (`ReplaceMainCtx.cL`, `.cR`) is in the Linux loader's initial
   memory for every input and layout (`rvLinux_loaded`, no hypothesis);
 - in place: outside `f` and `g` ([0x11150, 0x11164)) the files are the same (`Elf.sameOutside`);
-- L4 entry: coupled handoffs (`Linux.Coupled`, the same auxv) start with equal registers and `pc`
+- L4 entry: coupled handoffs (`NoCompiler.Deployment.Linux.RV64.Coupled`, the same auxv) start with equal registers and `pc`
   and memories equal outside [0x11150, 0x11164) (`coupled_inplace`);
 - L3: A's whole-program `replace_main` at the left process's initial state.
 
@@ -32,16 +33,16 @@ def bytesR : ByteArray := elf_file "../../examples/deployment/rv64-main_r.elf"
 def elfL : Elf := (parseElf 243 bytesL).getD ⟨ByteArray.empty, linux4K, 0, 0, 0, 0, []⟩
 def elfR : Elf := (parseElf 243 bytesR).getD ⟨ByteArray.empty, linux4K, 0, 0, 0, 0, []⟩
 
-theorem parsedL : parseElf 243 bytesL = some elfL := Image.eq_some_getD (by decide +kernel)
-theorem parsedR : parseElf 243 bytesR = some elfR := Image.eq_some_getD (by decide +kernel)
+theorem parsedL : parseElf 243 bytesL = some elfL := NoCompiler.Deployment.Replacement.InPlace.eq_some_getD (by decide +kernel)
+theorem parsedR : parseElf 243 bytesR = some elfR := NoCompiler.Deployment.Replacement.InPlace.eq_some_getD (by decide +kernel)
 
 /-- L2: the code images of the L3 theorem are what the files deliver (Linux model). -/
-theorem loadedL (input : Linux.Input) (layout : Linux.Layout) :
-    ReplaceMainCtx.cL.Loaded (Linux.memory elfL input layout) :=
-  Image.rvLinux_loaded (by decide +kernel) input layout
-theorem loadedR (input : Linux.Input) (layout : Linux.Layout) :
-    ReplaceMainCtx.cR.Loaded (Linux.memory elfR input layout) :=
-  Image.rvLinux_loaded (by decide +kernel) input layout
+theorem loadedL (input : NoCompiler.Deployment.Linux.RV64.Input) (layout : NoCompiler.Deployment.Linux.RV64.Layout) :
+    ReplaceMainCtx.cL.Loaded (NoCompiler.Deployment.Linux.RV64.memory elfL input layout) :=
+  NoCompiler.Deployment.Binding.rvLinux_loaded (by decide +kernel) input layout
+theorem loadedR (input : NoCompiler.Deployment.Linux.RV64.Input) (layout : NoCompiler.Deployment.Linux.RV64.Layout) :
+    ReplaceMainCtx.cR.Loaded (NoCompiler.Deployment.Linux.RV64.memory elfR input layout) :=
+  NoCompiler.Deployment.Binding.rvLinux_loaded (by decide +kernel) input layout
 
 /-- In place: the files differ only in `f` and `g`. -/
 theorem same : elfL.sameOutside elfR 0x11150 0x11164 = true := by decide +kernel
@@ -56,25 +57,25 @@ example : elfL.entry = ReplaceMain.Left.fn_main.entry := by decide +kernel
     and `main`'s entry contract at the left process's initial state `sL`: both code images are
     loaded, the right process's initial state `sR` equals `sL` except in the bytes of `f` and `g`,
     and from `sL` the candidate program totally refines the original (`replace_main`). -/
-theorem l4_main {inL inR : Linux.Input} {chL chR : LinuxRV64.Choice}
-    (h : Linux.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
+theorem l4_main {inL inR : NoCompiler.Deployment.Linux.RV64.Input} {chL chR : NoCompiler.Deployment.Linux.RV64.Choice}
+    (h : NoCompiler.Deployment.Linux.RV64.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
     {T : Typed.TokEnv} {a : Logic.Val × Typed.TokFp}
-    (he : Entry C.domL ReplaceMain.Left.fn_main.entry (LinuxRV64.initial elfL inL chL))
-    (hR0 : ¬ C.domR.mem ((LinuxRV64.initial elfL inL chL).reg 1))
-    (hpre : (ReplaceMain.Left.fn_main.sig.spec T).pre a (LinuxRV64.initial elfL inL chL)) :
-    ReplaceMainCtx.cL.Loaded (LinuxRV64.initial elfL inL chL).mem ∧
-    ReplaceMainCtx.cR.Loaded (LinuxRV64.initial elfR inR chR).mem ∧
-    (LinuxRV64.initial elfR inR chR).regs = (LinuxRV64.initial elfL inL chL).regs ∧
-    (LinuxRV64.initial elfR inR chR).pc = (LinuxRV64.initial elfL inL chL).pc ∧
+    (he : Entry C.domL ReplaceMain.Left.fn_main.entry (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL))
+    (hR0 : ¬ C.domR.mem ((NoCompiler.Deployment.Linux.RV64.initial elfL inL chL).reg 1))
+    (hpre : (ReplaceMain.Left.fn_main.sig.spec T).pre a (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL)) :
+    ReplaceMainCtx.cL.Loaded (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL).mem ∧
+    ReplaceMainCtx.cR.Loaded (NoCompiler.Deployment.Linux.RV64.initial elfR inR chR).mem ∧
+    (NoCompiler.Deployment.Linux.RV64.initial elfR inR chR).regs = (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL).regs ∧
+    (NoCompiler.Deployment.Linux.RV64.initial elfR inR chR).pc = (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL).pc ∧
     (∀ x : Word, inRegion 0x11150 0x11164 x.toNat = false →
-      (LinuxRV64.initial elfR inR chR).mem x = (LinuxRV64.initial elfL inL chL).mem x) ∧
+      (NoCompiler.Deployment.Linux.RV64.initial elfR inR chR).mem x = (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL).mem x) ∧
     Core.TotalRefine (stepOf ReplaceMainCtx.cL) (stepOf ReplaceMainCtx.cR) (inDom C.domL)
       (inDom C.domR)
-      (InvT C ReplaceMainCtx.rets (deadZ 16 0 (LinuxRV64.initial elfL inL chL))
+      (InvT C ReplaceMainCtx.rets (deadZ 16 0 (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL))
         (JT C ReplaceMainCtx.cL rs [] [] 16 ReplaceMain.Left.fn_main T a
-          (LinuxRV64.initial elfL inL chL)))
-      (LinuxRV64.initial elfL inL chL) (LinuxRV64.initial elfL inL chL) := by
-  obtain ⟨hr, hpc, hm⟩ := Linux.coupled_inplace h same aux
+          (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL)))
+      (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL) (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL) := by
+  obtain ⟨hr, hpc, hm⟩ := NoCompiler.Deployment.Replacement.InPlace.Linux.coupled_inplace h same aux
   exact ⟨loadedL inL chL.toLayout, loadedR inR chR.toLayout, hr.symm, hpc.symm,
     fun x hx => (hm x hx).symm, ReplaceMainCtx.replace_main he hR0 hpre⟩
 

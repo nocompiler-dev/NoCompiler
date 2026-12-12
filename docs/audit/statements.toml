@@ -134,52 +134,52 @@ type = "NoCompiler.ISA.RV64.Rel.ZoneEntry RelTests.EntryZone.cert.entryZone RelT
 # machine adequacy theorems.
 
 [[theorem]]
-name = "NoCompiler.Deployment.LinuxRV64.ready"
-module = "NoCompiler.Deployment.LinuxRV64"
+name = "NoCompiler.Deployment.Linux.RV64.ready"
+module = "NoCompiler.Deployment.Linux.RV64.Basic"
 about = "RV64 Linux deployment: the parsed ELF's code image is loaded and executable, writable pages are not executable, the grant fits the mapped pages"
 
 [[theorem.hypothesis]]
 name = "parsed"
 category = "input-contract"
 source = "the ELF bytes: elf is what parseElfWith returns on elf.bytes (decided on the bytes, e.g. `by rfl`); handed on to the caller unchanged"
-type = "elf.ParsedFor NoCompiler.Deployment.LinuxRV64.pageRules NoCompiler.Deployment.LinuxRV64.machine"
+type = "elf.ParsedFor NoCompiler.Deployment.Linux.RV64.pageRules NoCompiler.Deployment.Linux.RV64.machine"
 passthrough = true
 
 [[theorem.hypothesis]]
 name = "ok"
 category = "certificate-check"
 source = "code-image binding: Deployment.codeCheck of the checked code against the ELF's executable bytes, by decide"
-type = "NoCompiler.Deployment.codeCheck elf c = Bool.true"
+type = "NoCompiler.Deployment.Binding.codeCheck elf c = Bool.true"
 
 [[theorem.hypothesis]]
 name = "fits"
 category = "input-contract"
 source = "caller's permission grant fits the pages Linux maps for every legal input (Linux.stackGrantFits / argcGrantFits for stack grants)"
-type = "∀ (a : NoCompiler.Deployment.Linux.Input) (w : NoCompiler.Deployment.LinuxRV64.Choice), NoCompiler.Deployment.Linux.Legal policy elf a w.toLayout → NoCompiler.Deployment.Linux.GrantFits elf w.toLayout (grant a (NoCompiler.Deployment.LinuxRV64.initial elf a w))"
+type = "∀ (a : NoCompiler.Deployment.Linux.RV64.Input) (w : NoCompiler.Deployment.Linux.RV64.Choice), NoCompiler.Deployment.Linux.RV64.Legal policy elf a w.toLayout → NoCompiler.Deployment.Linux.RV64.GrantFits elf w.toLayout (grant a (NoCompiler.Deployment.Linux.RV64.initial elf a w))"
 
 [[theorem]]
-name = "NoCompiler.Deployment.LinuxA64.ready"
-module = "NoCompiler.Deployment.LinuxA64"
+name = "NoCompiler.Deployment.Linux.AArch64.ready"
+module = "NoCompiler.Deployment.Linux.AArch64.Basic"
 about = "AArch64 Linux deployment: the parsed ELF's code image is loaded, the grant fits the mapped pages, nothing granted writable is executable"
 
 [[theorem.hypothesis]]
 name = "parsed"
 category = "input-contract"
 source = "the ELF bytes: elf is what parseElfWith returns on elf.bytes (decided on the bytes, e.g. `by rfl`); handed on to the caller unchanged"
-type = "elf.ParsedFor NoCompiler.Deployment.LinuxA64.pageRules NoCompiler.Deployment.LinuxA64.machine"
+type = "elf.ParsedFor NoCompiler.Deployment.Linux.AArch64.pageRules NoCompiler.Deployment.Linux.AArch64.machine"
 passthrough = true
 
 [[theorem.hypothesis]]
 name = "ok"
 category = "certificate-check"
 source = "code-image binding: Deployment.codeCheck of the checked code against the ELF's executable bytes, by decide"
-type = "NoCompiler.Deployment.codeCheck elf c = Bool.true"
+type = "NoCompiler.Deployment.Binding.codeCheck elf c = Bool.true"
 
 [[theorem.hypothesis]]
 name = "fits"
 category = "input-contract"
 source = "caller's permission grant fits the pages Linux maps for every legal input (Linux.stackGrantFits / argcGrantFits for stack grants)"
-type = "∀ (a : NoCompiler.Deployment.Linux.Input) (w : NoCompiler.Deployment.LinuxA64.Choice), NoCompiler.Deployment.Linux.Legal policy elf a w.toLayout → NoCompiler.Deployment.Linux.GrantFits elf w.toLayout (grant a (NoCompiler.Deployment.LinuxA64.initial elf a w))"
+type = "∀ (a : NoCompiler.Deployment.Linux.RV64.Input) (w : NoCompiler.Deployment.Linux.AArch64.Choice), NoCompiler.Deployment.Linux.RV64.Legal policy elf a w.toLayout → NoCompiler.Deployment.Linux.RV64.GrantFits elf w.toLayout (grant a (NoCompiler.Deployment.Linux.AArch64.initial elf a w))"
 
 # ---------------------------------------------------------------------------------------------
 # L2, emitted by `nocompiler equiv prove` on linked ELF files (crates/nocompiler-rel/src/deployment/image.rs);
@@ -196,13 +196,13 @@ about = "L2 (RV64 ET_EXEC): both files parse, each code image is Loaded in its m
 name = "hL"
 category = "l2-relocation"
 source = "the loader: the left file's executable bytes at their link-time addresses (proved for the Linux model by linux_loadedL)"
-type = "NoCompiler.Deployment.Image.Holds RelTests.VerifyL2.imgL 0 mL"
+type = "NoCompiler.Deployment.Binding.Holds RelTests.VerifyL2.imgL 0 mL"
 
 [[theorem.hypothesis]]
 name = "hR"
 category = "l2-relocation"
 source = "the loader: the right file's executable bytes at their link-time addresses (proved for the Linux model by linux_loadedR)"
-type = "NoCompiler.Deployment.Image.Holds RelTests.VerifyL2.imgR 0 mR"
+type = "NoCompiler.Deployment.Binding.Holds RelTests.VerifyL2.imgR 0 mR"
 
 [[theorem]]
 name = "RelTests.VerifyL2.linux_loadedL"
@@ -223,25 +223,25 @@ about = "L2 (AArch64 PIE, ET_DYN + PT_INTERP): both files parse, each code image
 name = "hL"
 category = "l2-relocation"
 source = "the dynamic loader: the left file's executable bytes at their link-time addresses, unchanged by relocation (load base 0)"
-type = "NoCompiler.Deployment.Image.Holds RelTests.VerifyL2A64.imgL 0 (NoCompiler.ISA.AArch64.Rel.view mL)"
+type = "NoCompiler.Deployment.Binding.Holds RelTests.VerifyL2A64.imgL 0 (NoCompiler.ISA.AArch64.Rel.view mL)"
 
 [[theorem.hypothesis]]
 name = "xL"
 category = "l2-relocation"
 source = "the dynamic loader: those bytes mapped executable"
-type = "NoCompiler.Deployment.Image.HoldsExec RelTests.VerifyL2A64.imgL 0 mL"
+type = "NoCompiler.Deployment.Binding.HoldsExec RelTests.VerifyL2A64.imgL 0 mL"
 
 [[theorem.hypothesis]]
 name = "hR"
 category = "l2-relocation"
 source = "the dynamic loader: the right file's executable bytes at their link-time addresses, unchanged by relocation (load base 0)"
-type = "NoCompiler.Deployment.Image.Holds RelTests.VerifyL2A64.imgR 0 (NoCompiler.ISA.AArch64.Rel.view mR)"
+type = "NoCompiler.Deployment.Binding.Holds RelTests.VerifyL2A64.imgR 0 (NoCompiler.ISA.AArch64.Rel.view mR)"
 
 [[theorem.hypothesis]]
 name = "xR"
 category = "l2-relocation"
 source = "the dynamic loader: those bytes mapped executable"
-type = "NoCompiler.Deployment.Image.HoldsExec RelTests.VerifyL2A64.imgR 0 mR"
+type = "NoCompiler.Deployment.Binding.HoldsExec RelTests.VerifyL2A64.imgR 0 mR"
 
 # ---------------------------------------------------------------------------------------------
 # L3 toy (A's P1-A): whole-program total refinement, RelTests/ReplaceRV64Total.lean.
@@ -269,36 +269,36 @@ category = "input-contract"
 source = "the RV64 psABI: a 16-byte aligned stack pointer at entry"
 type = "NoCompiler.aligned (s.reg 2) 16"
 
-# L4 entry (P1-B 3): two Linux execve handoffs from coupled inputs (Deployment/Coupled.lean).
+# L4 entry (P1-B 3): two Linux execve handoffs from coupled inputs (Deployment/Linux/RV64/Coupled.lean).
 
 [[theorem]]
-name = "NoCompiler.Deployment.Linux.coupled_initial"
-module = "NoCompiler.Deployment.Coupled"
+name = "NoCompiler.Deployment.Linux.RV64.coupled_initial"
+module = "NoCompiler.Deployment.Linux.RV64.Coupled"
 about = "L4 entry (RV64): coupled execve handoffs start with equal registers, at each ELF's entry, with memories agreeing wherever the ELF images agree except differing AT_PHDR/AT_PHNUM/AT_ENTRY value words"
 
 [[theorem.hypothesis]]
 name = "h"
 category = "environment"
 source = "the deployment: both processes get the same argv, envp, AT_RANDOM bytes, registers and layout (equal-layout scope), auxv tags in the same order, values differing only at ELF-determined tags"
-type = "NoCompiler.Deployment.Linux.Coupled inL inR cL cR"
+type = "NoCompiler.Deployment.Linux.RV64.Coupled inL inR cL cR"
 
 [[theorem]]
-name = "NoCompiler.Deployment.Linux.coupled_initial_a64"
-module = "NoCompiler.Deployment.CoupledA64"
+name = "NoCompiler.Deployment.Linux.AArch64.coupled_initial_a64"
+module = "NoCompiler.Deployment.Linux.AArch64.Coupled"
 about = "L4 entry (AArch64): coupled execve handoffs start in states equal except pc (each ELF's entry) and memory; bytes agree wherever the ELF images agree except differing auxv value words; permissions agree wherever the ELFs' page permissions agree"
 
 [[theorem.hypothesis]]
 name = "h"
 category = "environment"
 source = "the deployment: the same argv, envp, AT_RANDOM bytes, layout (equal-layout scope) and machine state outside the loader's slice; auxv values differing only at ELF-determined tags"
-type = "NoCompiler.Deployment.Linux.CoupledA64 inL inR cL cR"
+type = "NoCompiler.Deployment.Linux.AArch64.CoupledA64 inL inR cL cR"
 
 # ---------------------------------------------------------------------------------------------
-# In-place replacement (Deployment/InPlace.lean; `nocompiler equiv prove --in-place`).
+# In-place replacement (Deployment/Replacement/InPlace/Basic.lean; `nocompiler equiv prove --in-place`).
 
 [[theorem]]
-name = "NoCompiler.Deployment.Elf.sameOutside_sound"
-module = "NoCompiler.Deployment.InPlace"
+name = "NoCompiler.Deployment.ELF.Elf.sameOutside_sound"
+module = "NoCompiler.Deployment.Replacement.InPlace.Basic"
 about = "In place: two images whose sameOutside check passes have the same entry and program headers, and the same bytes and page permissions at every address outside [lo, hi)"
 
 [[theorem.hypothesis]]
@@ -308,15 +308,15 @@ source = "Elf.sameOutside on the two files' bytes; verify --in-place discharges 
 type = "L.sameOutside R lo hi = Bool.true"
 
 [[theorem]]
-name = "NoCompiler.Deployment.Linux.coupled_inplace"
-module = "NoCompiler.Deployment.InPlace"
+name = "NoCompiler.Deployment.Replacement.InPlace.Linux.coupled_inplace"
+module = "NoCompiler.Deployment.Replacement.InPlace.Basic"
 about = "In-place L4 entry (RV64): coupled handoffs of two images equal outside [lo, hi), with the same auxv, start with equal registers and pc, and memories equal outside [lo, hi)"
 
 [[theorem.hypothesis]]
 name = "h"
 category = "environment"
 source = "the deployment: coupled execve inputs (as for coupled_initial)"
-type = "NoCompiler.Deployment.Linux.Coupled inL inR cL cR"
+type = "NoCompiler.Deployment.Linux.RV64.Coupled inL inR cL cR"
 
 [[theorem.hypothesis]]
 name = "same"
@@ -344,24 +344,24 @@ about = "L2 (RV64 ET_EXEC, in place): both files parse, each code image is Loade
 name = "hL"
 category = "l2-relocation"
 source = "the loader: the left file's executable bytes at their link-time addresses (proved for the Linux model by linux_loadedL)"
-type = "NoCompiler.Deployment.Image.Holds RelTests.VerifyInPlace.imgL 0 mL"
+type = "NoCompiler.Deployment.Binding.Holds RelTests.VerifyInPlace.imgL 0 mL"
 
 [[theorem.hypothesis]]
 name = "hR"
 category = "l2-relocation"
 source = "the loader: the right file's executable bytes at their link-time addresses (proved for the Linux model by linux_loadedR)"
-type = "NoCompiler.Deployment.Image.Holds RelTests.VerifyInPlace.imgR 0 mR"
+type = "NoCompiler.Deployment.Binding.Holds RelTests.VerifyInPlace.imgR 0 mR"
 
 [[theorem]]
-name = "NoCompiler.Deployment.Linux.coupled_inplace_a64"
-module = "NoCompiler.Deployment.InPlace"
+name = "NoCompiler.Deployment.Replacement.InPlace.Linux.coupled_inplace_a64"
+module = "NoCompiler.Deployment.Replacement.InPlace.Basic"
 about = "In-place L4 entry (AArch64): coupled handoffs of two images equal outside [lo, hi), with the same auxv, start in states equal except memory, with the same bytes and permissions outside [lo, hi)"
 
 [[theorem.hypothesis]]
 name = "h"
 category = "environment"
 source = "the deployment: coupled execve inputs and machine state (as for coupled_initial_a64)"
-type = "NoCompiler.Deployment.Linux.CoupledA64 inL inR cL cR"
+type = "NoCompiler.Deployment.Linux.AArch64.CoupledA64 inL inR cL cR"
 
 [[theorem.hypothesis]]
 name = "same"
@@ -384,7 +384,7 @@ about = "Static AArch64 L4 typed refinement with code binding, candidate safety 
 name = "coupled"
 category = "environment"
 source = "the paired execve inputs, layout and initial machine choices are coupled"
-type = "NoCompiler.Deployment.Linux.CoupledA64 inL inR l r"
+type = "NoCompiler.Deployment.Linux.AArch64.CoupledA64 inL inR l r"
 
 [[theorem.hypothesis]]
 name = "aux"
@@ -396,13 +396,13 @@ type = "l.auxiliary = r.auxiliary"
 name = "legalL"
 category = "environment"
 source = "the original ELF and handoff fit the Linux target policy"
-type = "(NoCompiler.Deployment.LinuxA64.target policy (RelTests.L4MainA64.image Bool.false)).legal inL l"
+type = "(NoCompiler.Deployment.Linux.AArch64.target policy (RelTests.L4MainA64.image Bool.false)).legal inL l"
 
 [[theorem.hypothesis]]
 name = "legalR"
 category = "environment"
 source = "the candidate ELF and handoff fit the Linux target policy"
-type = "(NoCompiler.Deployment.LinuxA64.target policy (RelTests.L4MainA64.image Bool.true)).legal inR r"
+type = "(NoCompiler.Deployment.Linux.AArch64.target policy (RelTests.L4MainA64.image Bool.true)).legal inR r"
 
 [[theorem]]
 name = "RelTests.L4MainA64.candidateHw"
@@ -413,7 +413,7 @@ about = "AArch64 L4 candidate memory safety and termination on hardware steps un
 name = "legal"
 category = "environment"
 source = "the candidate ELF and handoff fit the Linux target policy"
-type = "(NoCompiler.Deployment.LinuxA64.target policy (RelTests.L4MainA64.image Bool.true)).legal input choice"
+type = "(NoCompiler.Deployment.Linux.AArch64.target policy (RelTests.L4MainA64.image Bool.true)).legal input choice"
 
 [[theorem.hypothesis]]
 name = "handler"
@@ -435,7 +435,7 @@ about = "L4 first example (RV64 ET_EXEC): both code images loaded by the Linux m
 name = "h"
 category = "environment"
 source = "the deployment: coupled execve inputs (Linux.Coupled)"
-type = "NoCompiler.Deployment.Linux.Coupled inL inR chL chR"
+type = "NoCompiler.Deployment.Linux.RV64.Coupled inL inR chL chR"
 
 [[theorem.hypothesis]]
 name = "aux"
@@ -447,19 +447,19 @@ type = "chL.auxiliary = chR.auxiliary"
 name = "he"
 category = "input-contract"
 source = "main's entry contract (pc at main, live, ra outside and aligned, sp 16-aligned) at the left process's initial state"
-type = "NoCompiler.ISA.RV64.Entry RelTests.ReplaceMainCtx.C.domL RelTests.ReplaceMain.Left.fn_main.entry (NoCompiler.Deployment.LinuxRV64.initial RelTests.L4Main.elfL inL chL)"
+type = "NoCompiler.ISA.RV64.Entry RelTests.ReplaceMainCtx.C.domL RelTests.ReplaceMain.Left.fn_main.entry (NoCompiler.Deployment.Linux.RV64.initial RelTests.L4Main.elfL inL chL)"
 
 [[theorem.hypothesis]]
 name = "hR0"
 category = "input-contract"
 source = "main returns outside the candidate program (ra), as in replace_main"
-type = "¬NoCompiler.Machine.Dom.mem RelTests.ReplaceMainCtx.C.domR ((NoCompiler.Deployment.LinuxRV64.initial RelTests.L4Main.elfL inL chL).reg 1)"
+type = "¬NoCompiler.Machine.Dom.mem RelTests.ReplaceMainCtx.C.domR ((NoCompiler.Deployment.Linux.RV64.initial RelTests.L4Main.elfL inL chL).reg 1)"
 
 [[theorem.hypothesis]]
 name = "hpre"
 category = "input-contract"
 source = "main's typed signature precondition, as in replace_main"
-type = "(RelTests.ReplaceMain.Left.fn_main.sig.spec T).pre a (NoCompiler.Deployment.LinuxRV64.initial RelTests.L4Main.elfL inL chL)"
+type = "(RelTests.ReplaceMain.Left.fn_main.sig.spec T).pre a (NoCompiler.Deployment.Linux.RV64.initial RelTests.L4Main.elfL inL chL)"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -467,7 +467,7 @@ type = "(RelTests.ReplaceMain.Left.fn_main.sig.spec T).pre a (NoCompiler.Deploym
 # `nocompiler-audit statements --file benchmarks/optimization/person/statements.toml`).
 
 [[theorem]]
-name = "NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.replacement_observations"
+name = "NoCompiler.Deployment.BareMetal.Armv7EM.BootPrefix.Fixture.replacement_observations"
 module = "RelTests.ThumbBootPrefix"
 about = "Cold-reset firmware replacement: linked ELF32 images with the same Flash/SRAM board profile and seed observe the same return PC, r0 and initialized data"
 
@@ -475,25 +475,25 @@ about = "Cold-reset firmware replacement: linked ELF32 images with the same Flas
 name = "runL"
 category = "input-contract"
 source = "the original hardware execution from the modeled reset state; its existence is proved by complete_hardware"
-type = "NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody (NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBoot Bool.false) left"
+type = "NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base NoCompiler.Deployment.BareMetal.Armv7EM.BootPrefix.Fixture.completeBody (NoCompiler.Deployment.BareMetal.Armv7EM.BootPrefix.Fixture.completeBoot Bool.false) left"
 
 [[theorem.hypothesis]]
 name = "runR"
 category = "input-contract"
 source = "the candidate hardware execution from the modeled reset state; its existence is proved by complete_hardware"
-type = "NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody (NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBoot Bool.true) right"
+type = "NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base NoCompiler.Deployment.BareMetal.Armv7EM.BootPrefix.Fixture.completeBody (NoCompiler.Deployment.BareMetal.Armv7EM.BootPrefix.Fixture.completeBoot Bool.true) right"
 
 [[theorem.hypothesis]]
 name = "exitL"
 category = "input-contract"
 source = "the original outcome is outside the checked domain"
-type = "¬NoCompiler.ISA.Armv7EM.InD NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody left"
+type = "¬NoCompiler.ISA.Armv7EM.InD NoCompiler.Deployment.BareMetal.Armv7EM.BootPrefix.Fixture.completeBody left"
 
 [[theorem.hypothesis]]
 name = "exitR"
 category = "input-contract"
 source = "the candidate outcome is outside the checked domain"
-type = "¬NoCompiler.ISA.Armv7EM.InD NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody right"
+type = "¬NoCompiler.ISA.Armv7EM.InD NoCompiler.Deployment.BareMetal.Armv7EM.BootPrefix.Fixture.completeBody right"
 
 [[theorem]]
 name = "RelTests.ThumbTypedReplacement.typed_l4"

@@ -4,6 +4,7 @@ import Person.Requant.Shared
 import Person.Conv.Arithmetic.Finish
 import Person.Conv.FastPath.Left.SpecFacts
 import Person.Generated.Typed.ConvOriginal
+open NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -23,8 +24,8 @@ only, not the entry path (the jump at `ec` and the guard at `0x10e000`). -/
 set_option maxRecDepth 100000
 
 namespace Person.Conv.FinalImage
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
-open NoCompiler.Deployment.RV64.Elf NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.ELF.RV64 NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.Conv.Code (bindB_append bindB_zeros jumpW)
 open Person.Requant.Contract (DL)
 

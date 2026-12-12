@@ -1,7 +1,8 @@
 import Person.Requant.Table
 import Person.Requant.Relation
 import Person.Requant.Goals
-import NoCompiler.Deployment.RV64.Liveness.DeadHand
+import NoCompiler.Deployment.Analysis.Liveness.RV64.DeadHand
+open NoCompiler.Deployment.Analysis.Liveness.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -22,7 +23,7 @@ set_option nocompiler.native true
 
 namespace Person.Requant.Region
 open Person.Requant.Defs Person.Requant.Relation Person.Requant.Table
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 
 theorem hg_slow_1_ok : HandGoal hg_slow_1 := @Person.Requant.Goals.slow_1
 theorem hg_goal_2_ok : HandGoal hg_goal_2 := @Person.Requant.Goals.goal_2

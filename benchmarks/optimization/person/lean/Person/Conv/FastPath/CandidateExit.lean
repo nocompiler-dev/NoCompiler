@@ -2,6 +2,7 @@ import Person.Conv.FastPath.CandidateBody
 import Person.Conv.FastPath.PatchEnd
 import Person.Conv.Guard.Read
 import Person.Conv.Code
+open NoCompiler.Deployment.Analysis.Liveness.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -13,7 +14,7 @@ and the patch's epilogue returns to conv's caller (`Person.Conv.FastPath.Candida
 
 namespace Person.Conv.FastPath.CandidateExit
 open NoCompiler NoCompiler.Machine NoCompiler.Typed NoCompiler.ISA.RV64.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
-open NoCompiler.Deployment.RV64
+
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open Person.Program.Replacement.Hot (Drc ec)
 open Person.Conv.FinalImage (cRcF)

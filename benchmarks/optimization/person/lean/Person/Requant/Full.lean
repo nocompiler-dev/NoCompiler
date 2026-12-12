@@ -1,7 +1,8 @@
 import Person.Requant.InPlace
-import NoCompiler.Deployment.RV64.ControlFlow.Cfi
-import NoCompiler.Deployment.RV64.Sys
-import NoCompiler.Deployment.RV64.Miss
+import NoCompiler.Deployment.Analysis.ControlFlow.RV64.Cfi
+import NoCompiler.Deployment.Linux.RV64.Sys
+import NoCompiler.Deployment.Analysis.Address.RV64.Miss
+open NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace NoCompiler.Deployment.Replacement.InPlace.RV64
 
 /-!
 # person L4, fast candidate, with the image checks as tool-checked hypotheses
@@ -35,7 +36,7 @@ What remains, by class:
 
 namespace Person.Requant.Full
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.Deployment.ELF.RV64
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open Person.Program.Original (elfL imgL)
 open Person.Requant.Defs (fnL)
@@ -48,7 +49,7 @@ theorem zone_below (x : Word) (h : Z x) : x.toNat < 0x8dc80 := by
   simp only [Z, inRegion, decide_eq_true_eq] at h
   omega
 
-theorem init_pc {inL : Linux.Input} {chL : LinuxRV64.Choice} {fp : NoCompiler.Reg → Word} :
+theorem init_pc {inL : NoCompiler.Deployment.Linux.RV64.Input} {chL : NoCompiler.Deployment.Linux.RV64.Choice} {fp : NoCompiler.Reg → Word} :
     ¬ (regionDL fnL []).mem (initM elfL inL chL fp).integer.pc := by
   have : (initM elfL inL chL fp).integer.pc = 0x8341c := rfl
   rw [this, Person.Requant.Image.region_mem]
@@ -58,15 +59,15 @@ theorem hzero : ¬ (regionDL fnL []).mem 0 := by rw [region_eq]; decide
 
 theorem hent : (regionDL fnL []).mem fnL.entry := by rw [region_eq]; decide
 
-theorem atEntry0 (inL : Linux.Input) (chL : LinuxRV64.Choice) (fp : NoCompiler.Reg → Word) :
+theorem atEntry0 (inL : NoCompiler.Deployment.Linux.RV64.Input) (chL : NoCompiler.Deployment.Linux.RV64.Choice) (fp : NoCompiler.Reg → Word) :
     AtEntry (regionDL fnL []) fnL.entry (initM elfL inL chL fp) :=
   fun _ h => absurd h init_pc
 
-theorem h0 {inL : Linux.Input} {chL : LinuxRV64.Choice} (fp : NoCompiler.Reg → Word) :
+theorem h0 {inL : NoCompiler.Deployment.Linux.RV64.Input} {chL : NoCompiler.Deployment.Linux.RV64.Choice} (fp : NoCompiler.Reg → Word) :
     EntInv (regionDL fnL []) fnL.entry (initM elfL inL chL fp) :=
   fun _ hD => absurd hD init_pc
 
-theorem h0r {inL : Linux.Input} {chL : LinuxRV64.Choice} (fp : NoCompiler.Reg → Word)
+theorem h0r {inL : NoCompiler.Deployment.Linux.RV64.Input} {chL : NoCompiler.Deployment.Linux.RV64.Choice} (fp : NoCompiler.Reg → Word)
     (C : List Word) : RaInv (regionDL fnL []) C (initM elfL inL chL fp) :=
   fun _ hD => absurd hD init_pc
 
@@ -151,8 +152,8 @@ theorem person_l4_fast_full (K : DeadMap) (J C : List Word)
     -- checked by the tool: the dead map's scans (original outside the region, candidate's region)
     (hdead : deadOkXE imgL.fetch (regionDL fnL []) K J = true)
     (hin : regionInOk imgR.fetch (regionDL fnL []) K obsV = true)
-    (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64.Choice}
-    (h : Linux.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
+    (E : SysEnv) {inL inR : NoCompiler.Deployment.Linux.RV64.Input} {chL chR : NoCompiler.Deployment.Linux.RV64.Choice}
+    (h : NoCompiler.Deployment.Linux.RV64.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
     (fp : NoCompiler.Reg → Word) (T : Typed.TokEnv)
     -- environment: the environment's answer depends only on the call's footprint
     (hloc : EnvLocal E linuxFoot)
@@ -218,8 +219,8 @@ theorem person_l4_fast_full_cond (K : DeadMap) (J C : List Word)
     -- checked by the tool: the dead map's scans (original outside the region, candidate's region)
     (hdead : deadOkXE imgL.fetch (regionDL fnL []) K J = true)
     (hin : regionInOk imgR.fetch (regionDL fnL []) K obsV = true)
-    (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64.Choice}
-    (h : Linux.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
+    (E : SysEnv) {inL inR : NoCompiler.Deployment.Linux.RV64.Input} {chL chR : NoCompiler.Deployment.Linux.RV64.Choice}
+    (h : NoCompiler.Deployment.Linux.RV64.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
     (fp : NoCompiler.Reg → Word) (T : Typed.TokEnv)
     -- environment: the environment's answer depends only on the call's footprint
     (hloc : EnvLocal E linuxFoot)
@@ -281,8 +282,8 @@ theorem person_l4_fast_target (K : DeadMap) (J C : List Word)
     -- checked by the tool: the dead map's scans (original outside the region, candidate's region)
     (hdead : deadOkXE imgL.fetch (regionDL fnL []) K J = true)
     (hin : regionInOk imgR.fetch (regionDL fnL []) K obsV = true)
-    (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64.Choice}
-    (h : Linux.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
+    (E : SysEnv) {inL inR : NoCompiler.Deployment.Linux.RV64.Input} {chL chR : NoCompiler.Deployment.Linux.RV64.Choice}
+    (h : NoCompiler.Deployment.Linux.RV64.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
     (fp : NoCompiler.Reg → Word) (T : Typed.TokEnv)
     -- environment: the environment's answer depends only on the call's footprint
     (hloc : EnvLocal E linuxFoot)
