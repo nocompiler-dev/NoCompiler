@@ -759,7 +759,7 @@ fn run_case(
         Stop::Returned => {
             for (r, x) in saved {
                 if m.regs[r] != x {
-                    return Err(format!("{}: {} not preserved", f.name, Reg(r as u8)));
+                    return Err(format!("{}: {} not preserved", f.name, Reg(r as u8).name()));
                 }
             }
             // Q2: some choice of the result variables (from bare out-registers, either

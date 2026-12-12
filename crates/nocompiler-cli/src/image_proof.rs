@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::Args;
-use nocompiler_rv::elf::{Elf, SHF_ALLOC, SHF_EXECINSTR, SHT_PROGBITS};
+use nocompiler_format::elf64::{Elf, SHF_ALLOC, SHF_EXECINSTR, SHT_PROGBITS};
 use nocompiler_rv::isa::{IOp, Instr, RA, decode};
 use nocompiler_typed::target::Target;
 

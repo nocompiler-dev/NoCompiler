@@ -1,4 +1,5 @@
 import L4Gen.Caller2.Elf
+open NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.ELF NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -13,7 +14,7 @@ with the coupling of the two processes.
 -/
 namespace L4Gen.Caller2.Main
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf NoCompiler.Deployment.RV64.MultiRegion
+open NoCompiler.Deployment.ELF.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64.MultiRegion
 open L4Gen.Caller2.Elf
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 
@@ -24,8 +25,8 @@ theorem noEcall_ok (pc : Word) (h : D.mem pc) : noEcall imgL.fetch pc = true := 
   · exact L4Gen.Caller2R2.Hyps.noEcall_ok pc ((L4Gen.Caller2R2.Elf.region_mem pc).mpr h)
 
 /-- **Multi-region L4 under the input contracts and environment locality.** -/
-theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64.Choice}
-    (h : Linux.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
+theorem l4_contracts (E : SysEnv) {inL inR : NoCompiler.Deployment.Linux.RV64.Input} {chL chR : NoCompiler.Deployment.Linux.RV64.Choice}
+    (h : NoCompiler.Deployment.Linux.RV64.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
     (fp : NoCompiler.Reg → Word) (T : Typed.TokEnv)
     (hsafe : FaultFreeS (stepM E imgL) (inP fullDom) (initM elfL inL chL fp))
     (hterm : TermS (stepM E imgL) (inP fullDom) (initM elfL inL chL fp))

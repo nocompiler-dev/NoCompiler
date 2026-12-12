@@ -11,9 +11,9 @@ use crate::checker::transfer::{
     Access, AccessProof, AddSub, CapabilityValidity, Indexing, Operand, capability_facts,
     equal_modulo,
 };
+use crate::language::Reg;
 use crate::language::sig::{CapKind, Sig, SigCap};
 use crate::language::syntax::Mode;
-use crate::rv64::isa::Reg;
 use crate::target::Target;
 use nocompiler_logic::integer::checked::formula::Formula;
 use nocompiler_logic::integer::checked::lin::{Lin, Names, Var};

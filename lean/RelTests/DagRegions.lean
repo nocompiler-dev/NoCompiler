@@ -224,9 +224,9 @@ example {ρ : Rel.Env} {pair : NoCompiler.ISA.RV64.Rel.RegionPair} {sigL sigR : 
 -- An output prefix can become equal even when both its address and its
 -- initial contents differ. Bytes after the newly initialized prefix remain local.
 example :
-    BytesAgree (writeLE (fun _ => 0) 0x3000 42 1)
+    Machine.BytesAgree (writeLE (fun _ => 0) 0x3000 42 1)
       (writeLE (fun _ => 99) 0x6000 42 1) 0x3000 0x6000 1 :=
-  bytesAgree_writeLE 0x3000 0x6000 42 1 (by decide)
+  Machine.bytesAgree_writeLE 0x3000 0x6000 42 1 (by decide)
 
 #guard writeLE (fun _ : Word => 0) 0x3000 42 1 0x3001 = 0
 #guard writeLE (fun _ : Word => 99) 0x6000 42 1 0x6001 = 99

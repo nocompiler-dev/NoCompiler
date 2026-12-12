@@ -680,7 +680,7 @@ import NoCompiler.ISA.RV64.Rel.Composition.Replay.Workflow
         }
         let path = serde_json::to_string(path).map_err(|e| e.to_string())?;
         let depth = size.div_ceil(8).next_power_of_two().ilog2();
-        writeln!(lean, "open NoCompiler.Deployment.RV64.Elf\nnoncomputable def imageTree : PTree {depth} := file_tree {path} {depth}\ndef imageSize : Nat := file_size {path}\nnoncomputable def imageRead (i : Nat) : Option UInt8 := if i < imageSize then getP {depth} imageTree i else none\ntheorem imageBound : replayElfBound imageSize imageRead code = true := by decide +kernel\ntheorem imageFetch {{pc w}} (h : code.fetch pc = some w) : ∃ headers, NoCompiler.Deployment.parseElfHeaders NoCompiler.Deployment.linux4K 243 imageSize (NoCompiler.Deployment.readBytesLEFrom imageRead) = some headers ∧ replayElfFetch headers imageRead pc = some (.ordinary, w) := replayElfBound_fetch imageBound h").unwrap();
+        writeln!(lean, "open NoCompiler.Deployment.ELF.RV64\nnoncomputable def imageTree : PTree {depth} := file_tree {path} {depth}\ndef imageSize : Nat := file_size {path}\nnoncomputable def imageRead (i : Nat) : Option UInt8 := if i < imageSize then getP {depth} imageTree i else none\ntheorem imageBound : replayElfBound imageSize imageRead code = true := by decide +kernel\ntheorem imageFetch {{pc w}} (h : code.fetch pc = some w) : ∃ headers, NoCompiler.Deployment.ELF.parseElfHeaders NoCompiler.Deployment.ELF.linux4K 243 imageSize (NoCompiler.Deployment.ELF.readBytesLEFrom imageRead) = some headers ∧ replayElfFetch headers imageRead pc = some (.ordinary, w) := replayElfBound_fetch imageBound h").unwrap();
     }
     let entries = cuts.iter().map(|(pc, n)| format!("(0x{pc:x}, {n})"));
     writeln!(

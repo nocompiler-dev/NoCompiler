@@ -1,9 +1,9 @@
 //! Signature preparation for both typed program checkers.
 
 use crate::checker::diagnostic::{CheckError, Rule};
+use crate::language::Reg;
 use crate::language::sig::{self, CapKind, Scope, Sig, SigCap};
 use crate::language::syntax::{FnKind, SSig};
-use crate::rv64::isa::Reg;
 use crate::target::Target;
 use nocompiler_logic::integer::checked::formula::Formula;
 use nocompiler_logic::integer::checked::lin::{Lin, Names, TWO64, Var};

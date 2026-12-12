@@ -664,7 +664,7 @@ theorem packHeadToRankZero {ρ : Env} {t : State} (ready : Ready ρ t) :
 theorem finalImageBodyToRankZero {s : State}
     (pc : s.pc = 0x10e31c) (live : s.exit = none)
     (ra : aligned (s.reg 1) 4) (layout : BodyLayout s) :
-    NoCompiler.Deployment.RV64.bindB Person.Program.Replacement.HotImage.imgR cRcF = true ∧ Prefix s Result :=
+    NoCompiler.Deployment.Replacement.InPlace.RV64.bindB Person.Program.Replacement.HotImage.imgR cRcF = true ∧ Prefix s Result :=
   ⟨Person.Conv.FinalImage.bindR, fun run => bodyToRankZero pc live ra layout run⟩
 
 #print axioms mapCheckedB

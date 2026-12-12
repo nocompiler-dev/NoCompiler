@@ -1,6 +1,7 @@
 import Person.Conv.Fallback.Basic
 import Person.Generated.Mask.Requant
 import Person.Requant.Region
+open NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -25,7 +26,7 @@ set_option maxRecDepth 100000
 
 namespace Person.Conv.Fallback.FastRequant
 open Person.Conv.Contract Person.Conv.Fallback.Basic Person.Conv.FunctionMain
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Machine NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Congr NoCompiler.Logic
 open Person.Program.Replacement.Hot (Drc ec Dq)
 open Person.Conv.FinalImage (cLc)

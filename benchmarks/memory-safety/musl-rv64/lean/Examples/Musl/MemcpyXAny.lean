@@ -6,7 +6,7 @@ open NoCompiler.ISA.RV64
 # musl `memcpy` (memcpy-x.s, the other compiled variant): functional correctness (T)
 
 The same spec as `Examples/Musl/Memcpy.lean`, on the other compiled memcpy; everything else is
-generated (`scripts/trackgen.py … memcpy MemcpyX --ns memcpy_x`). The theorem is stated for any
+generated (`benchmarks/memory-safety/musl-rv64/scripts/trackgen.py … memcpy MemcpyX --ns memcpy_x`). The theorem is stated for any
 record with this signature (`fn_memcpy` here, U's certificate-mode `fnc_memcpy` for the kernel
 check of the type check, `tabOk_certs` between them).
 -/

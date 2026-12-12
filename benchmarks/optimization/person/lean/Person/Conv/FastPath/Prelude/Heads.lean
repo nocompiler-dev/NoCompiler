@@ -67,7 +67,7 @@ theorem left_kept_of_output {s u : State} {o : Rel.Side × Path}
 theorem left_prefix {s sf : State} {n : Nat}
     (pc : s.pc = 0x8d3e8) (live : s.exit = none) (link : aligned (s.reg 1) 4)
     (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) n s sf) :
-    NoCompiler.Deployment.RV64.bindB Person.Program.Original.imgL cLc = true ∧
+    NoCompiler.Deployment.Replacement.InPlace.RV64.bindB Person.Program.Original.imgL cLc = true ∧
     ∃ u m, ((∃ cut ∈ LPrelude.cuts, u.pc = cut.1) ∧
       (∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧
       Person.Conv.FastPath.Kept.KeptL s u) ∧

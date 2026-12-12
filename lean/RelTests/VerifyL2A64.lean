@@ -2,7 +2,7 @@
 -- namespaces renamed, file paths made relative, the axiom-report `run_cmd` dropped. The checked-in
 -- instance of the level-2 theorem for the statement audit (docs/audit/statements.md).
 -- Regenerate it when crates/nocompiler-rel/src/deployment/image.rs changes.
-import NoCompiler.Deployment.L2
+import NoCompiler.Deployment.Replacement.InPlace.L2
 import Lean
 import NoCompiler.ISA.AArch64.Rel.Infer
 import NoCompiler.ISA.AArch64.Rel.SigPre
@@ -33,26 +33,26 @@ theorem partial_equiv : NoCompiler.ISA.AArch64.Rel.PartialEquiv codeL DL eL code
 -- Level 2: the code images are what the ELF files deliver.
 -- L: ../../examples/deployment/a64-pie-sum.elf (sha256 367d3d9eecdb8b0d16019b6dbf4667fe182e9b50ec53e085577d1a7a5f96e3aa)
 def bytesL : ByteArray := elf_file "../../examples/deployment/a64-pie-sum.elf"
-def imgL : NoCompiler.Deployment.Image.Image := (NoCompiler.Deployment.Image.parse bytesL).getD (NoCompiler.Deployment.Image.decode ByteArray.empty)
-theorem parsedL : NoCompiler.Deployment.Image.parse bytesL = some imgL := NoCompiler.Deployment.Image.parse_getD (by decide +kernel)
-theorem boundL : NoCompiler.Deployment.Image.rvBind imgL 0x1258 codeL = true := by decide +kernel
+def imgL : NoCompiler.Deployment.ELF.Image.Image := (NoCompiler.Deployment.ELF.Image.parse bytesL).getD (NoCompiler.Deployment.ELF.Image.decode ByteArray.empty)
+theorem parsedL : NoCompiler.Deployment.ELF.Image.parse bytesL = some imgL := NoCompiler.Deployment.Replacement.InPlace.parse_getD (by decide +kernel)
+theorem boundL : NoCompiler.Deployment.Binding.rvBind imgL 0x1258 codeL = true := by decide +kernel
 -- R: ../../examples/deployment/a64-pie-sum_idx.elf (sha256 2a87737da50c75a58ed235fc7f3ed46c278b61a9b178b7d1de42f1f85e2b947c)
 def bytesR : ByteArray := elf_file "../../examples/deployment/a64-pie-sum_idx.elf"
-def imgR : NoCompiler.Deployment.Image.Image := (NoCompiler.Deployment.Image.parse bytesR).getD (NoCompiler.Deployment.Image.decode ByteArray.empty)
-theorem parsedR : NoCompiler.Deployment.Image.parse bytesR = some imgR := NoCompiler.Deployment.Image.parse_getD (by decide +kernel)
-theorem boundR : NoCompiler.Deployment.Image.rvBind imgR 0x1258 codeR = true := by decide +kernel
+def imgR : NoCompiler.Deployment.ELF.Image.Image := (NoCompiler.Deployment.ELF.Image.parse bytesR).getD (NoCompiler.Deployment.ELF.Image.decode ByteArray.empty)
+theorem parsedR : NoCompiler.Deployment.ELF.Image.parse bytesR = some imgR := NoCompiler.Deployment.Replacement.InPlace.parse_getD (by decide +kernel)
+theorem boundR : NoCompiler.Deployment.Binding.rvBind imgR 0x1258 codeR = true := by decide +kernel
 
 /-- The equivalence of the code the two ELF files deliver: each file parses, its code image is
     in any memory that holds the file's executable bytes at their link-time addresses, and the
     two code images are equivalent. -/
 theorem deployed_equiv (mL mR : Arm64.Memory)
-    (hL : NoCompiler.Deployment.Image.Holds imgL 0 (NoCompiler.ISA.AArch64.Rel.view mL)) (xL : NoCompiler.Deployment.Image.HoldsExec imgL 0 mL)
-    (hR : NoCompiler.Deployment.Image.Holds imgR 0 (NoCompiler.ISA.AArch64.Rel.view mR)) (xR : NoCompiler.Deployment.Image.HoldsExec imgR 0 mR) :
-    NoCompiler.Deployment.Image.parse bytesL = some imgL ∧ NoCompiler.Deployment.Image.parse bytesR = some imgR ∧
+    (hL : NoCompiler.Deployment.Binding.Holds imgL 0 (NoCompiler.ISA.AArch64.Rel.view mL)) (xL : NoCompiler.Deployment.Binding.HoldsExec imgL 0 mL)
+    (hR : NoCompiler.Deployment.Binding.Holds imgR 0 (NoCompiler.ISA.AArch64.Rel.view mR)) (xR : NoCompiler.Deployment.Binding.HoldsExec imgR 0 mR) :
+    NoCompiler.Deployment.ELF.Image.parse bytesL = some imgL ∧ NoCompiler.Deployment.ELF.Image.parse bytesR = some imgR ∧
     codeL.LoadedA mL ∧ codeR.LoadedA mR ∧
     (NoCompiler.ISA.AArch64.Rel.PartialEquiv codeL DL eL codeR DR eR (NoCompiler.ISA.AArch64.Rel.Pre cert)
     (NoCompiler.ISA.AArch64.Rel.obsOf cert)) :=
-  ⟨parsedL, parsedR, NoCompiler.Deployment.Image.a64Bind_loaded boundL hL xL (by decide), NoCompiler.Deployment.Image.a64Bind_loaded boundR hR xR (by decide), partial_equiv⟩
+  ⟨parsedL, parsedR, NoCompiler.Deployment.Binding.a64Bind_loaded boundL hL xL (by decide), NoCompiler.Deployment.Binding.a64Bind_loaded boundR hR xR (by decide), partial_equiv⟩
 
 #print axioms deployed_equiv
 end RelTests.VerifyL2A64

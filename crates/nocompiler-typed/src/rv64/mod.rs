@@ -3,6 +3,7 @@
 //! object-file binding ([`object`]) and the candidate callees of register calls ([`indirect`]).
 
 pub mod asm;
+pub mod cfg;
 pub mod check;
 pub mod export;
 pub mod indirect;

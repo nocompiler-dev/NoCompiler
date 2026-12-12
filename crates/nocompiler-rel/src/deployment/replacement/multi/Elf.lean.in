@@ -130,7 +130,7 @@ theorem zone_below (x : Word) (h : Z x) : x.toNat < @HIMAX@ := by
     in the replaced bytes. Hypotheses on the original's run: H-safe, H-term, H-cfi and H-entry for
     each region, H-miss outside all regions, H-sys; `Main.l4_contracts` discharges the checkable
     ones. -/
-theorem l4 (E : SysEnv) {inL inR : Linux.Input} {chL chR : @CHOICETYPE@}
+theorem l4 (E : SysEnv) {inL inR : NoCompiler.Deployment.Linux.RV64.Input} {chL chR : @CHOICETYPE@}
     (h : @COUPLED@ inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
     @FPBINDER@(T : Typed.TokEnv)
     (hsafe : FaultFreeS (stepM E imgL) (inP fullDom) (@INITL@))

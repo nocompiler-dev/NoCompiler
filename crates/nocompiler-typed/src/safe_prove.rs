@@ -222,7 +222,8 @@ fn module(src: &str, tmp: &Path) -> Result<(String, Vec<String>, String), String
         return Ok(thumb_module(&body, &ns));
     }
     let bytes = std::fs::read(&elf).map_err(|e| e.to_string())?;
-    let e = nocompiler_rv::elf::Elf::parse(&bytes).map_err(|_| "no linked .text".to_string())?;
+    let e =
+        nocompiler_format::elf64::Elf::parse(&bytes).map_err(|_| "no linked .text".to_string())?;
     let sec = e
         .sections
         .iter()
@@ -404,7 +405,7 @@ fn ledger_entry(src: &str, results: &BTreeMap<(String, String), Map<String, Valu
         .unwrap_or(false);
         if ok {
             if let Ok(b) = std::fs::read(&obj) {
-                if let Ok(e) = nocompiler_rv::elf::Elf::parse(&b) {
+                if let Ok(e) = nocompiler_format::elf64::Elf::parse(&b) {
                     undef = e
                         .symbols
                         .iter()

@@ -621,7 +621,7 @@ impl MultiSpec {
         };
         let multi_elf_imports = if any_oop {
             format!(
-                "{}\nimport NoCompiler.Deployment.RV64.OutOfPlace.Basic",
+                "{}\nimport NoCompiler.Deployment.Replacement.OutOfPlace.Basic",
                 lean.multi_elf_imports
             )
         } else {
@@ -637,7 +637,9 @@ impl MultiSpec {
         }
         if any_oop {
             segunf.push(format!("{oop_ns}.typedSegOutOfPlace"));
-            segunf.push("NoCompiler.Deployment.RV64.OutOfPlace.Seg.ofOutOfPlace".to_owned());
+            segunf.push(
+                "NoCompiler.Deployment.Replacement.OutOfPlace.RV64.Seg.ofOutOfPlace".to_owned(),
+            );
         }
         if rs.iter().any(|r| r.proof.is_some()) {
             segunf.push("Seg.ofEq".to_owned());
@@ -906,6 +908,8 @@ mod tests {
                 .to_string(),
             regions: regions.iter().map(|s| (*s).to_owned()).collect(),
             name: name.into(),
+            // until the instances move to lean/Tests/Generated (Addendum 3)
+            module_root: "L4Gen".into(),
             lean: r.join("lean"),
             keep: None,
             build: false,
@@ -961,6 +965,7 @@ mod tests {
                 "mul5:tests/fixtures/l4gen/mul5_fast_a64.s".into(),
             ],
             name: "BadA64".into(),
+            module_root: "L4Gen".into(),
             lean: r.join("lean"),
             keep: None,
             build: false,

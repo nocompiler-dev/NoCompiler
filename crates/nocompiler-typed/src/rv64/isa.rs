@@ -2,10 +2,7 @@
 //! `lean/isa/rv64/NoCompiler/Isa.lean`, with its encoding and a reference evaluator used for
 //! constant folding.
 
-use std::fmt;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Reg(pub u8);
+pub use crate::language::Reg;
 
 pub const ZERO: Reg = Reg(0);
 pub const RA: Reg = Reg(1);
@@ -23,8 +20,25 @@ const ABI: [&str; 32] = [
     "t5", "t6",
 ];
 
-impl Reg {
-    pub fn parse(s: &str) -> Option<Reg> {
+/// The RISC-V view of a [`Reg`]: ABI names and the calling convention's register sets. In
+/// scope, `Reg::parse("a0")` and `r.name()` read as before; other ISAs name registers through
+/// `target::Target`.
+pub trait Rv64Reg: Copy {
+    /// `a0`, `x10`, `fp`, …
+    fn parse(s: &str) -> Option<Self>;
+    /// The ABI name (`zero`, `ra`, `sp`, …, `t6`).
+    fn name(self) -> &'static str;
+    /// `s0`–`s11`.
+    fn is_saved(self) -> bool;
+    /// Registers a callee must give back unchanged: `sp`, `gp`, `tp`, `s0`–`s11`.
+    /// `ra` is checked separately (it is where control returns to).
+    fn is_preserved(self) -> bool;
+    /// x0–x31.
+    fn all() -> impl Iterator<Item = Self>;
+}
+
+impl Rv64Reg for Reg {
+    fn parse(s: &str) -> Option<Reg> {
         if let Some(i) = ABI.iter().position(|n| *n == s) {
             return Some(Reg(i as u8));
         }
@@ -34,26 +48,17 @@ impl Reg {
         let n: u8 = s.strip_prefix('x')?.parse().ok()?;
         (n < 32 && !s[1..].starts_with('0') || s == "x0").then_some(Reg(n))
     }
-    pub fn name(self) -> &'static str {
+    fn name(self) -> &'static str {
         ABI[self.0 as usize]
     }
-    /// `s0`–`s11`.
-    pub fn is_saved(self) -> bool {
+    fn is_saved(self) -> bool {
         matches!(self.0, 8 | 9 | 18..=27)
     }
-    /// Registers a callee must give back unchanged: `sp`, `gp`, `tp`, `s0`–`s11`.
-    /// `ra` is checked separately (it is where control returns to).
-    pub fn is_preserved(self) -> bool {
+    fn is_preserved(self) -> bool {
         self == SP || self == GP || self == TP || self.is_saved()
     }
-    pub fn all() -> impl Iterator<Item = Reg> {
+    fn all() -> impl Iterator<Item = Reg> {
         (0..32).map(Reg)
-    }
-}
-
-impl fmt::Display for Reg {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.name())
     }
 }
 

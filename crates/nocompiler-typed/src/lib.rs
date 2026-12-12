@@ -8,9 +8,11 @@
 //! Lean ISA/<ISA>/Typed), and the drivers (`target`, `toolchain`, `prove`, `safe_prove`,
 //! `ledger`, `link`, `cli`). Integer arithmetic is `nocompiler_logic::integer::checked`.
 //!
-//! Still RV64-flavoured in the shared parts: `language::Reg` is `rv64::isa::Reg` (its names
-//! and `Display` are RISC-V ABI names; other ISAs name registers through `target::Target`), and
-//! `checker::cfg` walks RV64 `asm::Func` (Thumb uses only its generic `Step`/`check_points`).
+//! ISA-free shared parts: `language` and `checker` name no RV64 item. A register is
+//! `language::Reg`, the number each Lean model uses (Lean's shared `Reg`); names are per target
+//! (`target::Target::{parse_reg, reg_name}`, RISC-V ABI names through `rv64::isa::Rv64Reg`).
+//! `checker::cfg` works on instruction indices and successor lists; `rv64::cfg` builds them
+//! from an RV64 `asm::Func`.
 
 pub mod a64;
 mod certgen;

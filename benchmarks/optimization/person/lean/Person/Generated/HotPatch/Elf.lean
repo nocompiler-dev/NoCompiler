@@ -3,14 +3,15 @@
 -- (place only), namespace `L4Gen.ConvHotGen` renamed `Person.ConvHotGen`, the ELF path made relative
 -- to this directory.
 import Person.Generated.HotPatch.Scans
-import NoCompiler.Deployment.RV64.Elf.Multi
-import NoCompiler.Deployment.RV64.Instance
-import NoCompiler.Deployment.RV64.Sys
-import NoCompiler.Deployment.RV64.Miss
-import NoCompiler.Deployment.RV64.OutOfPlace.Basic
-import NoCompiler.Deployment.RV64.Elf.NewSegment
-import NoCompiler.Deployment.RV64.Liveness.DeadStackScan
-import NoCompiler.Deployment.RV64.Liveness.DeadRegion
+import NoCompiler.Deployment.ELF.RV64.Multi
+import NoCompiler.Deployment.Replacement.InPlace.RV64.Instance
+import NoCompiler.Deployment.Linux.RV64.Sys
+import NoCompiler.Deployment.Analysis.Address.RV64.Miss
+import NoCompiler.Deployment.Replacement.OutOfPlace.Basic
+import NoCompiler.Deployment.ELF.RV64.Segment
+import NoCompiler.Deployment.Analysis.Liveness.RV64.DeadStackScan
+import NoCompiler.Deployment.Replacement.InPlace.RV64.RegionMatch
+open NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -32,7 +33,7 @@ set_option maxRecDepth 100000
 
 namespace Person.Generated.HotPatch.Elf
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf NoCompiler.Deployment.RV64.MultiRegion
+open NoCompiler.Deployment.ELF.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64.MultiRegion
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 
 noncomputable def origTree : PTree 17 := file_tree "repo:benchmarks/optimization/person/elf/person-orig.elf" 17
@@ -166,8 +167,8 @@ abbrev Dc : Dom := [(0x8d3e8, 4), (0x10e000, 1572)]
 abbrev Drc : Dom := Dc ++ [(0x8d3ec, 0x798)] ++ [(0x8dbf4, 0x8c)]
 
 theorem dc_drc (pc : Word) (h : Dc.mem pc) : Drc.mem pc :=
-  NoCompiler.Deployment.RV64.OutOfPlace.dom_mem_append.mpr
-    (.inl (NoCompiler.Deployment.RV64.OutOfPlace.dom_mem_append.mpr (.inl h)))
+  NoCompiler.Deployment.Replacement.OutOfPlace.RV64.dom_mem_append.mpr
+    (.inl (NoCompiler.Deployment.Replacement.OutOfPlace.RV64.dom_mem_append.mpr (.inl h)))
 
 /-- Below the text's end the two readers differ only at the jump. -/
 noncomputable def getT (j : Nat) : Option Byte := if j < 0x5974c then getR j else getL j

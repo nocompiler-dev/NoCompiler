@@ -37,8 +37,8 @@ theorem retWin_ok : retWinOk stackS retSites @ZONE@ = true := by @DECIDE@
     Hypotheses on the original's run: as the dead-register L4, with H-deadstack (reads at
     `stackXr`, jumps at `stackXj`, system calls) and H-retsp (the region returns to a return
     site with `sp` restored). The results are equal but for memory in the replaced bytes and the window, and the registers still dead. -/
-theorem l4 (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64.Choice}
-    (h : Linux.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
+theorem l4 (E : SysEnv) {inL inR : NoCompiler.Deployment.Linux.RV64.Input} {chL chR : NoCompiler.Deployment.Linux.RV64.Choice}
+    (h : NoCompiler.Deployment.Linux.RV64.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
     (fp : NoCompiler.Reg → Word) (T : Typed.TokEnv)
     (hno : ∀ pc, (regionDL fnL []).mem pc → noEcall imgL.fetch pc = true)
     (hscan_deadx : deadOkX imgL.fetch (regionDL fnL []) deadK [] = true)

@@ -2,9 +2,10 @@ import Person.Requant.Image
 import Person.Conv.Guard.ImageCode
 import Person.Program.Replacement.Hot
 import Person.Requant.Shared
-import NoCompiler.Deployment.RV64.OutOfPlace.Basic
-import NoCompiler.Deployment.RV64.Elf.NewSegment
-import NoCompiler.Deployment.RV64.Elf.Multi
+import NoCompiler.Deployment.Replacement.OutOfPlace.Basic
+import NoCompiler.Deployment.ELF.RV64.Segment
+import NoCompiler.Deployment.ELF.RV64.Multi
+open NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -30,7 +31,7 @@ set_option maxRecDepth 100000
 namespace Person.Program.Replacement.HotImage
 open Person.Program.Replacement.Hot
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.Deployment.ELF.RV64
 open Person.Program.Original (origTree bytesL bytesL_size segs textSeg fo getL fetchL seg_text page_eq byteL
   imgL_size)
 open Person.Conv.Guard.ImageCode (codeI codeA)
@@ -176,9 +177,9 @@ theorem bindI : bindB imgR codeI = true := by
       bv_omega
     omega
 
-theorem bindJump : NoCompiler.Deployment.RV64.OutOfPlace.Zone.bindJumpB imgR ec
+theorem bindJump : NoCompiler.Deployment.Replacement.OutOfPlace.RV64.Zone.bindJumpB imgR ec
     Person.Conv.Guard.ImageCode.eI = true := by
-  rw [NoCompiler.Deployment.RV64.OutOfPlace.Zone.bindJumpB_eq, fetchR]; decide +kernel
+  rw [NoCompiler.Deployment.Replacement.OutOfPlace.RV64.Zone.bindJumpB_eq, fetchR]; decide +kernel
 
 theorem bindRqL : bindB imgL Person.Requant.Defs.codeL = true := Person.Requant.Image.bindL
 

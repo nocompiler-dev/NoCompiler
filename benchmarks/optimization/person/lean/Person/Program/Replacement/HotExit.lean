@@ -1,6 +1,7 @@
 import Person.Program.Replacement.Hot
 import Person.Generated.HotPatch.Scans
-import NoCompiler.Deployment.RV64.Liveness.DeadStackScan
+import NoCompiler.Deployment.Analysis.Liveness.RV64.DeadStackScan
+open NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -22,7 +23,7 @@ For `Person.Conv.FastPath.Equiv.fastEquiv_of_regionEqVZ` over `Drc` from the pat
 
 namespace Person.Program.Replacement.HotExit
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Deployment.RV64
+
 open Person.Program.Replacement.Hot
 
 /-- The typed entry facts with the entry `ra` outside the hot region. -/

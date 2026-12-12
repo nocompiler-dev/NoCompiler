@@ -1,4 +1,5 @@
 use crate::{flow::calls, target::Target};
+use nocompiler_typed::rv64::isa::Rv64Reg;
 use nocompiler_typed::{
     rv64::asm::Func,
     rv64::isa::{IOp, Instr, Reg},

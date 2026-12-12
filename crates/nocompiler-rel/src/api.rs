@@ -158,7 +158,7 @@ pub fn expected_for(
                     module_root
                 }
             ),
-            "NoCompiler.Deployment.RV64.Liveness.Dead".into(),
+            "NoCompiler.Deployment.Analysis.Liveness.RV64.Dead".into(),
         ],
         definitions: s("opens")?,
         statement: s("statement")?,

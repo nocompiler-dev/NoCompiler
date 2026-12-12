@@ -35,26 +35,26 @@ const A64_LEAN: IsaLean = IsaLean {
     init_l: "initM elfL inL chL",
     init_r: "initM elfR inR chR",
     agm_init: "agm_initial h aux entry_eq rfl rfl same_bytes",
-    region_ok_imports: "import NoCompiler.Deployment.AArch64.Scan",
-    region_ok_opens: "open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.Deployment.AArch64.Scan",
-    elf_imports: "import NoCompiler.Deployment.AArch64.Scan",
-    elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.RV64.Elf (PTree getP toByte treeBytes treeBytes_get treeBytes_size patchElf patchBytes patch_size patch_get patchElf_entry patchElf_segmentAt patchOkB byte_patch codeLeBytes)\nopen NoCompiler.Deployment.AArch64.Elf NoCompiler.Deployment.AArch64.Scan\nopen NoCompiler.Deployment.RV64 (inRegion_lt dom_mem_single freePre segmentAt_of_covers segCovers treeGet treePatchGet)",
+    region_ok_imports: "import NoCompiler.Deployment.Analysis.Scan.AArch64",
+    region_ok_opens: "open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.Deployment.Analysis.Scan.AArch64",
+    elf_imports: "import NoCompiler.Deployment.Analysis.Scan.AArch64",
+    elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.ELF.RV64 (PTree getP toByte treeBytes treeBytes_get treeBytes_size patchElf patchBytes patch_size patch_get patchElf_entry patchElf_segmentAt patchOkB byte_patch codeLeBytes)\nopen NoCompiler.Deployment.ELF.AArch64 NoCompiler.Deployment.Analysis.Scan.AArch64\nopen NoCompiler.Deployment.Replacement.InPlace.RV64 (inRegion_lt dom_mem_single segmentAt_of_covers segCovers)\nopen NoCompiler.Deployment.Analysis.ControlFlow.RV64 (freePre treeGet treePatchGet)",
     cfi_imports: "",
-    cfi_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.RV64.Elf (PTree getP toByte)\nopen NoCompiler.Deployment.AArch64.Elf NoCompiler.Deployment.AArch64.Scan\nopen NoCompiler.Deployment.RV64 (walkT treeGet)",
+    cfi_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.ELF.RV64 (PTree getP toByte)\nopen NoCompiler.Deployment.ELF.AArch64 NoCompiler.Deployment.Analysis.Scan.AArch64\nopen NoCompiler.Deployment.Analysis.ControlFlow.RV64 (walkT treeGet)",
     hyps_imports: "",
-    hyps_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.AArch64.Elf NoCompiler.Deployment.AArch64.Scan\nopen NoCompiler.Deployment.RV64 (scan4 scan4_region freePre)",
+    hyps_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.ELF.AArch64 NoCompiler.Deployment.Analysis.Scan.AArch64\nopen NoCompiler.Deployment.Analysis.ControlFlow.RV64 (scan4 freePre)\nopen NoCompiler.Deployment.Replacement.InPlace.RV64 (scan4_region)",
     addr_imports: "",
-    addr_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.RV64.Elf (PTree getP toByte)\nopen NoCompiler.Deployment.AArch64.Elf NoCompiler.Deployment.AArch64.Scan\nopen NoCompiler.Deployment.RV64 (walkT dataLeaf dataFree_of_walk le32At)",
+    addr_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.ELF.RV64 (PTree getP toByte)\nopen NoCompiler.Deployment.ELF.AArch64 NoCompiler.Deployment.Analysis.Scan.AArch64\nopen NoCompiler.Deployment.Analysis.ControlFlow.RV64 (walkT)\nopen NoCompiler.Deployment.Analysis.Address.RV64 (dataLeaf dataFree_of_walk le32At)",
     main_imports: "",
-    main_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.AArch64.Elf NoCompiler.Deployment.AArch64.Scan\nopen NoCompiler.Deployment.RV64 (inRegion_lt freePre)",
-    multi_elf_imports: "import NoCompiler.Deployment.AArch64.Scan",
-    multi_elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.RV64.Elf (PTree getP toByte treeBytes treeBytes_get treeBytes_size patchElf patchBytes patch_size patch_get patchElf_entry patchElf_segmentAt patchOkB byte_patch codeLeBytes)\nopen NoCompiler.Deployment.AArch64.Elf NoCompiler.Deployment.AArch64.Scan\nopen NoCompiler.Deployment.RV64 (inRegion_lt dom_mem_single freePre segmentAt_of_covers segCovers treeGet)",
+    main_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.ELF.AArch64 NoCompiler.Deployment.Analysis.Scan.AArch64\nopen NoCompiler.Deployment.Replacement.InPlace.RV64 (inRegion_lt)\nopen NoCompiler.Deployment.Analysis.ControlFlow.RV64 (freePre)",
+    multi_elf_imports: "import NoCompiler.Deployment.Analysis.Scan.AArch64",
+    multi_elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.ELF.RV64 (PTree getP toByte treeBytes treeBytes_get treeBytes_size patchElf patchBytes patch_size patch_get patchElf_entry patchElf_segmentAt patchOkB byte_patch codeLeBytes)\nopen NoCompiler.Deployment.ELF.AArch64 NoCompiler.Deployment.Analysis.Scan.AArch64\nopen NoCompiler.Deployment.Replacement.InPlace.RV64 (inRegion_lt dom_mem_single segmentAt_of_covers segCovers)\nopen NoCompiler.Deployment.Analysis.ControlFlow.RV64 (freePre treeGet)",
     no_sys_name: "noSvc",
     agm_pred: "NoCompiler.Rel.Replacement.MultiRegion.AgM ISA.AArch64.Lowering.isa Z l r",
     seg_of_eq_name: "Seg.ofEq",
 };
 
-/// Precheck mirror of `NoCompiler.Deployment.AArch64.Scan.addrOk` at `pc`.
+/// Precheck mirror of `NoCompiler.Deployment.Analysis.Scan.AArch64.addrOk` at `pc`.
 fn addr_ok_a64(t: &Text, e: u64, pc: u64) -> bool {
     let Some(w) = t.get(pc, 4) else {
         return true;
@@ -643,7 +643,7 @@ theorem noEcall_ok : ∀ pc, (regionDL fnL []).mem pc → noSvc imgL.fetch pc = 
   rw [region_eq] at hmem; rw [fetchL]\n  \
   by_cases hal : (pc - {lo_h}).toNat % 4 = 0\n  \
   · exact scan4_region noEcall_scan (by decide) pc hmem hal\n  \
-  · unfold noSvc fetchG NoCompiler.Deployment.Scan.fetchW4\n    \
+  · unfold noSvc fetchG NoCompiler.Deployment.Analysis.Scan.fetchW4\n    \
     have hoff : (pc - {base_h}).toNat % 4 ≠ 0 := by\n      \
       have h1 := BitVec.toNat_sub pc {lo_h}\n      \
       have h2 := BitVec.toNat_sub pc {base_h}\n      \
@@ -888,7 +888,7 @@ rcases hm with {rcases_d} <;> decide) (fun j hj => by\n\
     }
 
     fn oop_ns(&self) -> &'static str {
-        "NoCompiler.Deployment.AArch64.OutOfPlace"
+        "NoCompiler.Deployment.Replacement.OutOfPlace.AArch64"
     }
 
     fn oop_cfi_scan_ty(&self, dom: &str, fn_l: &str, sites: &str) -> String {
@@ -901,13 +901,15 @@ rcases hm with {rcases_d} <;> decide) (fun j hj => by\n\
 
     fn oop_pre_param(&self, fn_l: &str, dom: &str, binder: &str) -> String {
         format!(
-            "\n    ({binder} : NoCompiler.Deployment.AArch64.OutOfPlace.PreHypOOP E imgL fullDom (initM elfL inL chL) {fn_l} ({dom}) T)"
+            "\n    ({binder} : NoCompiler.Deployment.Replacement.OutOfPlace.AArch64.PreHypOOP E imgL fullDom (initM elfL inL chL) {fn_l} ({dom}) T)"
         )
     }
 
     fn oop_pre_arg(&self, free: bool, free_ok: &str, binder: &str) -> String {
         if free {
-            format!("(NoCompiler.Deployment.AArch64.OutOfPlace.preHypOOP_of_free {free_ok})")
+            format!(
+                "(NoCompiler.Deployment.Replacement.OutOfPlace.AArch64.preHypOOP_of_free {free_ok})"
+            )
         } else {
             binder.to_owned()
         }
@@ -929,7 +931,7 @@ rcases hm with {rcases_d} <;> decide) (fun j hj => by\n\
         reach: &str,
     ) -> String {
         format!(
-            "NoCompiler.Deployment.AArch64.OutOfPlace.entInvOOP_reached {disj} {ent_mem} {hcfi} {hscan_cfi} {hscan_reg} {hscan_calls} {entry_out} {hcall} {hcallsp} {reach}"
+            "NoCompiler.Deployment.Replacement.OutOfPlace.AArch64.entInvOOP_reached {disj} {ent_mem} {hcfi} {hscan_cfi} {hscan_reg} {hscan_calls} {entry_out} {hcall} {hcallsp} {reach}"
         )
     }
 
@@ -949,7 +951,7 @@ rcases hm with {rcases_d} <;> decide) (fun j hj => by\n\
         hcallsp: &str,
     ) -> String {
         format!(
-            "NoCompiler.Deployment.AArch64.OutOfPlace.entryHypOOP_of_scanP T {disj} {ent_mem} {hcfi} {hscan_cfi} {hscan_reg} {hscan_calls} {pre_arg} {entry_out} {hcall} {hcallsp}"
+            "NoCompiler.Deployment.Replacement.OutOfPlace.AArch64.entryHypOOP_of_scanP T {disj} {ent_mem} {hcfi} {hscan_cfi} {hscan_reg} {hscan_calls} {pre_arg} {entry_out} {hcall} {hcallsp}"
         )
     }
 

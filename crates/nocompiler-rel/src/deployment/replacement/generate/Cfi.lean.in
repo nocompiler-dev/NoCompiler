@@ -20,7 +20,7 @@ theorem regD : regionDL fnL [] = D := by decide +kernel
 @CFIBODY@
 
 /-- The start state is not in the region. -/
-theorem atEntry0 (inL : Linux.Input) (chL : @CHOICETYPE@)@FPBINDER_AT0@ :
+theorem atEntry0 (inL : NoCompiler.Deployment.Linux.RV64.Input) (chL : @CHOICETYPE@)@FPBINDER_AT0@ :
     AtEntry (regionDL fnL []) fnL.entry (@INITL@) :=
   atEntry_of_out (show ¬ (regionDL fnL []).mem elfL.entry by rw [regD]; decide +kernel)
 

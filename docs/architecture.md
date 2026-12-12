@@ -46,9 +46,36 @@ Rules the layout keeps:
 - `Machine.Word64` and `Machine.Memory.{Basic,Access}` are trusted definitions in `lean/isa/shared/`; the rest of `Machine` is proved.
 - Only `ISA/<ISA>/` and `Deployment/` import an ISA model. `Logic`, `Machine`, `Core`, `Typed` and `Rel` are ISA-independent: they reach an ISA only through `IsaLowering` ([soundness.md](implementation/soundness.md)).
 - `Core` knows a state type and a transition relation, nothing about machines or checkers.
-- A checker's soundness is proved once in `Typed` or `Rel`; an ISA instance proves its lowering and instantiates the theorems ([isa.md](implementation/isa.md)).
+- Target: a checker's soundness is proved once in `Typed` or `Rel`; an ISA instance proves its lowering and instantiates the theorems ([isa.md](implementation/isa.md)). Where the code stands today: below.
 - Concrete binaries (ELF parsing, binding, relocation, patching, process start-up) are `Deployment`; the abstract replacement theorem (function equivalence gives program equivalence) is `Rel`.
 - Namespaces follow module paths: `NoCompiler.Rel.Symbolic.MicroOp` is in `NoCompiler/Rel/Symbolic/MicroOp/`.
+
+### Target design and current state
+
+The target: each checker is defined and proved sound once, over the micro-operation lowering; an ISA
+supplies its model, its lowering proof (`IsaLowering`), its ABI and decoding adequacy, and instantiates
+the theorems. What holds today:
+
+- **ISA independence: holds.** No module of `Logic`, `Machine`, `Core`, `Typed` or `Rel` imports an
+  ISA.
+- **Relational checker: holds.** The checker is `NoCompiler.Rel.Gen.checkWith` (RV64 with the zone
+  checks, `Gen.checkWithZoneChecks`), proved once in `Rel/Checker/Gen/Sound`; the per-ISA
+  `check_sound` in `ISA/{RV64/Rel/Checker/Soundness, AArch64/Rel/Main, Armv7EM/Rel/Main}` instantiate it
+  with the lowered ISA. Per-ISA relational code beyond the instance: RV64's signature lift
+  (`ISA/RV64/Rel/Checker/SigPre`) and composition (`ISA/RV64/Rel/Composition`: replay, segments, write
+  footprints, region pairs); AArch64's shared-graph checker (`ISA/AArch64/Rel/Dag*`) and signature lift
+  (`ISA/AArch64/Rel/SigPre`).
+- **Typed checker: not yet.** Shared today: the type language and signature meaning
+  (`Typed.Interface`), point types and the transfer over micro-operations (`Typed.Point`,
+  `Machine.MOp.Transfer`), call composition (`Core.CallProof`) and the point driver (`Core.Reach`). Each
+  ISA still proves its own checker sound (`Fn.check_sound`, `Prog.check_sound`) over its own step
+  relation:
+  - RV64: `ISA/RV64/Typed/Checker/Soundness/*` (39 modules: per-instruction steps, memory, calls,
+    byte tracking, arithmetic, ranks);
+  - AArch64: `ISA/AArch64/Typed/Checker/Soundness/*` (25 modules: steps, loads and stores, pairs, SIMD,
+    calls);
+  - ARMv7E-M: `ISA/Armv7EM/Typed/Checker/Soundness/*` (4 modules; its step proof goes through the shared
+    transfer, `Soundness/Transfer`).
 
 Lake libraries: `NoCompiler` (default) and the ISA model libraries; tests (`RelTests`, `TypedTests`), `L4Gen` and the benchmark libraries (e.g. `Person`, built per target: `lake build Person.Targets.Function`) are not default targets. Person's whole-program conv theorems were removed: their per-pc dead stack window (`DeadStackJumpHyp`) is context-insensitive, so the hypothesis is false on the current scan data (benchmarks/optimization/person/README.md, "Building").
 
@@ -63,10 +90,10 @@ flowchart BT
   core["nocompiler-core: addresses, memory map, byte reader, Arch"]
   types["nocompiler-types: C types, demangling"]
   sleigh["nocompiler-sleigh: SLEIGH specs, decoder"]
-  rv["nocompiler-rv: RV64 profile (mirrors lean/isa/rv64), minimal ELF64 reader"]
+  rv["nocompiler-rv: RV64 profile (mirrors lean/isa/rv64)"]
   logic["nocompiler-logic: integer expressions, Presburger, cutting-plane certificates"]
   proof["nocompiler-proof: run Lean, axiom policy, artifact audit, proof report"]
-  format["nocompiler-format: ELF, PE, Mach-O loader"]
+  format["nocompiler-format: ELF, PE, Mach-O loader; elf64 reader"]
   arch["nocompiler-arch: x86, AArch64, A32/T32 decoders"]
   ir["nocompiler-ir: p-code IR, lifting"]
   asm["nocompiler-asm: assembler"]
@@ -100,13 +127,14 @@ flowchart BT
   ir --> api
   format --> api
   core --> typed
-  rv --> typed
+  format --> typed
   logic --> typed
   proof --> typed
   typed --> rel
   logic --> rel
   proof --> rel
   rv --> rel
+  format --> rv
   arch --> rel
   ir --> rel
   typed --> frontend
@@ -137,8 +165,18 @@ Rules the crates keep:
   (Omega test with budgets; an overflow can only reject).
 - One enum for the verified ISAs: `nocompiler_typed::target::Target` (rel's certificate parser uses it).
   `nocompiler_core::Arch` is the analysis side's (every decodable architecture, SLEIGH included).
-- One minimal ELF64 reader on the verification side: `nocompiler_rv::elf` (sections, symbols, program
-  headers). `nocompiler-format` is the full loader of the analysis side.
+- ELF: two readers in one crate, on purpose. `nocompiler_format::elf64` is the verification side's
+  (rv, typed, rel, cli): sections, symbols and program headers of a little-endian ELF64, borrowed
+  from the file, no dependencies, short enough to review against the gABI. `nocompiler_format::elf`
+  is the analysis side's full loader (relocations, dynamic linking, DWARF, the `nocompiler-types`
+  object model), which the verifier does not need. Still separate: ELF32 headers in
+  `nocompiler_rel::deployment::image` and `nocompiler_typed::toolchain` (Thumb), the object reader
+  `nocompiler_typed::rv64::object`, the CLI's `skeleton::elf`.
+- Registers in `nocompiler-typed`: `language::Reg` is a register number as each Lean model numbers
+  it (Lean's shared `Reg`), with no names. Names are per ISA (`target::Target::{parse_reg,
+  reg_name}`; RISC-V ABI names and callee-saved sets through `rv64::isa::Rv64Reg`). `language` and
+  `checker` name no RV64 item; `checker::cfg` works on instruction indices and successor lists, and
+  each ISA builds those (`rv64::cfg` from an RV64 `asm::Func`, AArch64/Thumb as closures).
 - Upward edges only as dev-dependencies (tests): `nocompiler-ir`, `-db`, `-decomp` tests load
   fixtures through `nocompiler-analysis` / `nocompiler-api`; `nocompiler-sla` tests compile specs with
   `nocompiler-sleigh`.
