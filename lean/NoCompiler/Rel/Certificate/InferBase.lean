@@ -242,4 +242,42 @@ def capTms (tm : Logic.IExpr → Option Tm) (cs : List Typed.Cap) : List (Bool �
       | _, _ => none
     | none => none
 
+/-! ## Printing a certificate as Lean -/
+
+
+def cutLean (C : Cut) : String :=
+  s!"\{ pcL := {hexW C.pcL}, pcR := {hexW C.pcR}, kL := {C.kL}, kR := {C.kR}, vars := {C.vars}, " ++
+  (match C.memRight with | none => "" | some m => s!"memRight := some {m}, ") ++
+  (if C.keepMemL then "keepMemL := true, " else "") ++
+  (if C.keepMemR then "keepMemR := true, " else "") ++
+  s!"mem := {C.mem}, regsL := {listLean (fun (q : Reg × Tm) => s!"({q.1.val}, {tmLean q.2})") C.regsL}, " ++
+  s!"      regsR := {listLean (fun (q : Reg × Tm) => s!"({q.1.val}, {tmLean q.2})") C.regsR}, " ++
+  s!"      facts := {listLean tmLean C.facts}, " ++
+  s!"slotsL := {listLean (fun (q : Tm × Nat × Tm) => s!"({tmLean q.1}, {q.2.1}, {tmLean q.2.2})") C.slotsL}, " ++
+  s!"slotsR := {listLean (fun (q : Tm × Nat × Tm) => s!"({tmLean q.1}, {q.2.1}, {tmLean q.2.2})") C.slotsR}, baseR := {C.baseR}, " ++
+  s!"baseC := {C.baseC}, retL := {C.retL}, stepL := {C.stepL}, stepR := {C.stepR}, " ++
+  s!"carry := {listLean (fun (q : Nat × Tm) => s!"({q.1}, {tmLean q.2})") C.carry}, " ++
+  s!"uniL := {listLean tmLean C.uniL}, uniR := {listLean tmLean C.uniR} }"
+
+def stepLean : Logic.CStep → String
+  | .hyp i => s!"(.hyp {i})"
+  | .comb i ki j kj => s!"(.comb {i} {ki} {j} {kj})"
+  | .tight i => s!"(.tight {i})"
+
+def tableLean (t : List (List (Tm × Bool) × List Logic.Cert)) : String :=
+  listLean (fun (e : List (Tm × Bool) × List Logic.Cert) =>
+    s!"({listLean (fun (q : Tm × Bool) => s!"({tmLean q.1}, {q.2})") e.1}, {listLean (listLean stepLean) e.2})") t
+
+def hintLean (h : Hint) : String :=
+  s!"\{ lem := {(reprStr h.lem).replace "NoCompiler.Rel.NLemma" ""}, args := {listLean tmLean h.args} }"
+
+def Cert.toLean (X : Cert) : String :=
+  s!"\{ outs := {listLean (fun (r : Reg) => toString r.val) X.outs}, zone := {X.zone}, fuel := {X.fuel}, " ++
+  s!"search := {X.search}, table := {tableLean X.table}, " ++
+  s!"  pre := {listLean tmLean X.pre}, " ++
+  (if X.entryMemR = 0 then "" else s!"entryMemR := {X.entryMemR}, ") ++
+  (if X.entryZone = 0 then "" else s!"entryZone := {X.entryZone}, ") ++
+  (if X.lemmas.isEmpty then "" else s!"lemmas := {listLean hintLean X.lemmas}, ") ++
+  s!"  cuts := {listLean cutLean X.cuts} }"
+
 end NoCompiler.Rel
