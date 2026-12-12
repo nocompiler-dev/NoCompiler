@@ -6,7 +6,6 @@ open NoCompiler.ISA.RV64
 namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast
 
 def nextPixelEnv (ρ : Env) (u : State) : Env :=
   {ρ with w := fun i => if i = 40 then ρ.w 40 + 1 else ρ.w i, m := fun _ => u.mem}
@@ -45,10 +44,10 @@ theorem next_pixel_facts {ρ : Env} {u : State}
 or values. Reuse the checked saved-slot reconstruction on actual post-memory. -/
 theorem next_pixel_memory {ρ : Env} {s u : State}
     (memory : s.mem = rightNestSpec.C.memL.M ρ)
-    (even : s.reg 23 - 1#64 = Person.ConvNest.c0R.W ρ)
-    (odd : s.reg 23 = Person.ConvNest.c1R.W ρ)
-    (cells : 2384 ≤ (Person.ConvNest.c0R.W ρ - ρ.w 2).toNat ∧
-      2384 ≤ (Person.ConvNest.c1R.W ρ - ρ.w 2).toNat)
+    (even : s.reg 23 - 1#64 = Person.Conv.FastPath.Right.VisitTable.c0R.W ρ)
+    (odd : s.reg 23 = Person.Conv.FastPath.Right.VisitTable.c1R.W ρ)
+    (cells : 2384 ≤ (Person.Conv.FastPath.Right.VisitTable.c0R.W ρ - ρ.w 2).toNat ∧
+      2384 ≤ (Person.Conv.FastPath.Right.VisitTable.c1R.W ρ - ρ.w 2).toNat)
     (visit : RightCellReplay.PairFinished s u) :
     rightNestSpec.C.memL.M (nextPixelEnv ρ u) = u.mem := by
   let slots := rightNestSpec.C.slotsL
@@ -139,19 +138,19 @@ theorem next_pixel_inv {ρ : Env} {w : Nat → Word} {N k : Nat} {s u : State}
     (count : (rightNestSpec.N.eval (Rel.regN s) s.mem ρ.w).toNat = N)
     (visit : RightCellReplay.PairFinished s u) (regs : RightCellReplay.Advance.Registers s u)
     (pc : u.pc = 0x10e4a4) (live : u.exit = none) (nonzero : u.reg 20 ≠ 0)
-    (cells : 2384 ≤ (Person.ConvNest.c0R.W ρ - ρ.w 2).toNat ∧
-      2384 ≤ (Person.ConvNest.c1R.W ρ - ρ.w 2).toNat)
-    (buffer : PairCellRightSegment.bufferInv.Holds 1 (nextPixelEnv ρ u)) :
+    (cells : 2384 ≤ (Person.Conv.FastPath.Right.VisitTable.c0R.W ρ - ρ.w 2).toNat ∧
+      2384 ≤ (Person.Conv.FastPath.Right.VisitTable.c1R.W ρ - ρ.w 2).toNat)
+    (buffer : Person.Conv.FastPath.Right.SegmentFrame.bufferInv.Holds 1 (nextPixelEnv ρ u)) :
     rightNestSpec.Inv PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N (k + 1) u := by
   let next := nextPixelEnv ρ u
   have oldRegs := cut.2.2.2.2.2.2.1
   have oldMem : s.mem = rightNestSpec.C.memL.M ρ := cut.2.2.2.2.2.2.2.2.1
   have oldFacts := cut.2.2.2.2.2.2.2.2.2.2
   have oldSP : s.reg 2 = ρ.w 2 := oldRegs (2, .var 2) (by decide +kernel)
-  have odd : s.reg 23 = Person.ConvNest.c1R.W ρ := oldRegs (23, Person.ConvNest.c1R) (by decide +kernel)
-  have even : s.reg 23 - 1#64 = Person.ConvNest.c0R.W ρ := by
+  have odd : s.reg 23 = Person.Conv.FastPath.Right.VisitTable.c1R.W ρ := oldRegs (23, Person.Conv.FastPath.Right.VisitTable.c1R) (by decide +kernel)
+  have even : s.reg 23 - 1#64 = Person.Conv.FastPath.Right.VisitTable.c0R.W ρ := by
     rw [odd]
-    simp only [Person.ConvNest.c0R, Person.ConvNest.c1R, Tm.W_rop, Tm.W_lit, evalR]
+    simp only [Person.Conv.FastPath.Right.VisitTable.c0R, Person.Conv.FastPath.Right.VisitTable.c1R, Tm.W_rop, Tm.W_lit, evalR]
     bv_omega
   have newMem := next_pixel_memory oldMem even odd cells visit
   let channelSlot : Tm := .ld .ld rightNestSpec.C.memL (.rop .add (.var 2) (.lit 128))
@@ -208,7 +207,7 @@ theorem next_pixel_inv {ρ : Env} {w : Nat → Word} {N k : Nat} {s u : State}
     rw [ite_eq_right (by omega : i ≠ 40)]
     exact shared i hi
   · intro b member
-    change b ∈ [PairCellRightSegment.bufferInv] at member
+    change b ∈ [Person.Conv.FastPath.Right.SegmentFrame.bufferInv] at member
     cases List.mem_singleton.mp member
     exact buffer
 

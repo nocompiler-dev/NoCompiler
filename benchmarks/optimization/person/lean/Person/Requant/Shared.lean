@@ -12,7 +12,8 @@ the fast requant's own contract (`rqR0_sem`) with the equality `rq_eq`. The orig
 (`rqL_sem`) has a0 = `uf 0` with no precondition, so at the two conv sides a call of requant leaves
 the same term in a0 once the candidate's call site shows `preT`.
 -/
-namespace Person.RqContract
+namespace Person.Requant.Shared
+open Person.Requant.Contract Person.Requant.ContractCandidate Person.Requant.Equal
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 /-- Boolean conjunction of two conditions. -/
@@ -53,7 +54,7 @@ def callR : CallC where
   outs := [(10, 0), (12, 112), (13, 113), (14, 114), (15, 115), (16, 116), (17, 117)]
   retB w := decide (w.toNat % 4 = 0)
 
-theorem rqR_sem : CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra Person.RqFastL4.codeR DL callR := by
+theorem rqR_sem : CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra Person.Requant.Defs.codeR DL callR := by
   refine CallC.sem_retarget rqR0_sem (fun _ _ _ _ => rfl) rfl rfl (fun _ h => h) PreW
     (fun ρ a b x h => preT_sound ρ a b x h) ?_ ?_
   · have : (List.range 32).all (fun r => callR.outs.lookup r != none || callR0.outs.lookup r == none) =
@@ -77,7 +78,7 @@ theorem rqR_sem : CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU u) NoCompiler
       exact rq_eq (fun _ => ⟨fun _ _ => True, fun _ _ _ _ _ => trivial, fun _ _ => False⟩) hp
     · exact ⟨k', h', fun _ _ _ _ => rfl⟩
 
-open Person.RqFastL4 (fnL fnR codeR) in
+open Person.Requant.Defs (fnL fnR codeR) in
 /-- The accepted typed signature supplies a terminating run for the fast requant,
     and the call contract identifies its live return state. -/
 theorem rqR_returns (T : Typed.TokEnv) {s : State}
@@ -88,7 +89,7 @@ theorem rqR_returns (T : Typed.TokEnv) {s : State}
   have sameSignature : fnR.sig = fnL.sig := by decide
   have hm : ISA.RV64.Typed.Meets codeR DL fnR.entry T fnR.sig := by
     rw [← domain]
-    exact ISA.RV64.Typed.Fn.check_sound_leaf fnR codeR T Person.RqFastL4.chkR Person.RqFastL4.calleesR
+    exact ISA.RV64.Typed.Fn.check_sound_leaf fnR codeR T Person.Requant.Region.chkR Person.Requant.Region.calleesR
   let a : Logic.Val × Typed.TokFp :=
     (fun v => if v = 0 then (s.reg 10).toInt else if v = 1 then (s.reg 11).toInt
       else (s.reg 12).toInt, fun _ => [])
@@ -113,4 +114,4 @@ theorem rqR_returns (T : Typed.TokEnv) {s : State}
     contract s f n entry.pc entry.live entry.retAligned (hP ρ _ _ _ checked) runN
   exact ⟨t, steps, pc, live⟩
 
-end Person.RqContract
+end Person.Requant.Shared

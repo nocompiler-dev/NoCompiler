@@ -29,37 +29,37 @@ about = "L4 person (TFLM person detection, static RV64GC, real 1 MB ELF): requan
 name = "hscan"
 category = "certificate-check"
 source = "checked by the tool (nocompiler equiv prove precheck; by the kernel in Person.Requant.FullKernel): the CFI scan of the text (no static successor of a 2-aligned pc lands in requant's region)"
-type = "NoCompiler.Deployment.RV64.scan2 (NoCompiler.Deployment.RV64.cfiOk Person.Program.Original.imgL.fetch (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.RqFastL4.fnL []) 0) 537628 183206 = Bool.true"
+type = "NoCompiler.Deployment.RV64.scan2 (NoCompiler.Deployment.RV64.cfiOk Person.Program.Original.imgL.fetch (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.Requant.Defs.fnL []) 0) 537628 183206 = Bool.true"
 
 [[theorem.hypothesis]]
 name = "hreg"
 category = "certificate-check"
 source = "checked by the tool (nocompiler equiv prove precheck; by the kernel in Person.Requant.FullKernel): requant's 35 words (regionOk)"
-type = "NoCompiler.Deployment.RV64.scan4 (NoCompiler.Deployment.RV64.regionOk Person.Program.Original.imgL.fetch (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.RqFastL4.fnL []) Person.RqFastL4.fnL.entry) Person.RqFastL4.fnL.entry 35 = Bool.true"
+type = "NoCompiler.Deployment.RV64.scan4 (NoCompiler.Deployment.RV64.regionOk Person.Program.Original.imgL.fetch (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.Requant.Defs.fnL []) Person.Requant.Defs.fnL.entry) Person.Requant.Defs.fnL.entry 35 = Bool.true"
 
 [[theorem.hypothesis]]
 name = "hcalls"
 category = "certificate-check"
 source = "checked by the tool (nocompiler equiv prove precheck; by the kernel in Person.Requant.FullKernel): the call sites C are auipc ra + jalr ra calls of requant's entry"
-type = "C.all (NoCompiler.Deployment.RV64.callOk Person.Program.Original.imgL.fetch (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.RqFastL4.fnL [])) = Bool.true"
+type = "C.all (NoCompiler.Deployment.RV64.callOk Person.Program.Original.imgL.fetch (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.Requant.Defs.fnL [])) = Bool.true"
 
 [[theorem.hypothesis]]
 name = "hnoEcall"
 category = "certificate-check"
 source = "checked by the tool (nocompiler equiv prove precheck; by the kernel in Person.Requant.FullKernel): no ecall in requant's region"
-type = "NoCompiler.Deployment.RV64.scan2 (NoCompiler.Deployment.RV64.noEcall Person.Program.Original.imgL.fetch) Person.RqFastL4.fnL.entry 70 = Bool.true"
+type = "NoCompiler.Deployment.RV64.scan2 (NoCompiler.Deployment.RV64.noEcall Person.Program.Original.imgL.fetch) Person.Requant.Defs.fnL.entry 70 = Bool.true"
 
 [[theorem.hypothesis]]
 name = "hexits"
 category = "certificate-check"
 source = "checked by the tool (nocompiler equiv prove precheck; by the kernel in Person.Requant.FullKernel): the region's static exits keep the registers the certificate observes (exitOk)"
-type = "NoCompiler.Deployment.RV64.scan4 (NoCompiler.Deployment.RV64.exitOk Person.Program.Original.imgL.fetch (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.RqFastL4.fnL []) K Person.RqFastL4.obsV) Person.RqFastL4.fnL.entry 35 = Bool.true"
+type = "NoCompiler.Deployment.RV64.scan4 (NoCompiler.Deployment.RV64.exitOk Person.Program.Original.imgL.fetch (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.Requant.Defs.fnL []) K Person.Requant.Region.obsV) Person.Requant.Defs.fnL.entry 35 = Bool.true"
 
 [[theorem.hypothesis]]
 name = "hret"
 category = "certificate-check"
 source = "checked by the tool (nocompiler equiv prove precheck; by the kernel in Person.Requant.FullKernel): the return sites of C keep them (retOk)"
-type = "NoCompiler.Deployment.RV64.retOk K Person.RqFastL4.obsV C = Bool.true"
+type = "NoCompiler.Deployment.RV64.retOk K Person.Requant.Region.obsV C = Bool.true"
 
 [[theorem.hypothesis]]
 name = "hdeadEc"
@@ -71,13 +71,13 @@ type = "(List.all K fun p => NoCompiler.Deployment.RV64.noEcall Person.Program.O
 name = "hdead"
 category = "certificate-check"
 source = "checked by the tool (nocompiler equiv prove precheck; by the kernel in Person.Requant.FullKernel): the dead map K's scan of the original outside the region (deadOkXE, H-deadjump at J)"
-type = "NoCompiler.Deployment.RV64.deadOkXE Person.Program.Original.imgL.fetch (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.RqFastL4.fnL []) K J = Bool.true"
+type = "NoCompiler.Deployment.RV64.deadOkXE Person.Program.Original.imgL.fetch (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.Requant.Defs.fnL []) K J = Bool.true"
 
 [[theorem.hypothesis]]
 name = "hin"
 category = "certificate-check"
 source = "checked by the tool (nocompiler equiv prove precheck; by the kernel in Person.Requant.FullKernel): the dead map K's scan of the candidate's region from its entry (regionInOk)"
-type = "NoCompiler.Deployment.RV64.regionInOk Person.L4Fast.imgR.fetch (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.RqFastL4.fnL []) K Person.RqFastL4.obsV = Bool.true"
+type = "NoCompiler.Deployment.RV64.regionInOk Person.Requant.Image.imgR.fetch (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.Requant.Defs.fnL []) K Person.Requant.Region.obsV = Bool.true"
 
 [[theorem.hypothesis]]
 name = "h"
@@ -113,13 +113,13 @@ type = "NoCompiler.Rel.Replacement.Safe.TermS (NoCompiler.Deployment.RV64.stepM 
 name = "hdyn"
 category = "input-contract"
 source = "H-dyn: the original never enters requant partway, after a jalr or an ecall (user decision 2026-12-06, replacement-notes.md §15)"
-type = "NoCompiler.Deployment.RV64.DynHyp E Person.Program.Original.imgL NoCompiler.Deployment.RV64.fullDom (NoCompiler.Deployment.RV64.Elf.initM Person.Program.Original.elfL inL chL fp) (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.RqFastL4.fnL []) Person.RqFastL4.fnL.entry"
+type = "NoCompiler.Deployment.RV64.DynHyp E Person.Program.Original.imgL NoCompiler.Deployment.RV64.fullDom (NoCompiler.Deployment.RV64.Elf.initM Person.Program.Original.elfL inL chL fp) (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.Requant.Defs.fnL []) Person.Requant.Defs.fnL.entry"
 
 [[theorem.hypothesis]]
 name = "hcall"
 category = "input-contract"
 source = "H-call: the original enters requant dynamically only from its call sites C (18 for person) (user decision 2026-12-06, replacement-notes.md §16); supported by the address-taken scan Person.Addr"
-type = "NoCompiler.Deployment.RV64.CallHyp E Person.Program.Original.imgL NoCompiler.Deployment.RV64.fullDom (NoCompiler.Deployment.RV64.Elf.initM Person.Program.Original.elfL inL chL fp) (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.RqFastL4.fnL []) Person.RqFastL4.fnL.entry C"
+type = "NoCompiler.Deployment.RV64.CallHyp E Person.Program.Original.imgL NoCompiler.Deployment.RV64.fullDom (NoCompiler.Deployment.RV64.Elf.initM Person.Program.Original.elfL inL chL fp) (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.Requant.Defs.fnL []) Person.Requant.Defs.fnL.entry C"
 
 [[theorem.hypothesis]]
 name = "hcallsp"
@@ -131,25 +131,25 @@ type = "NoCompiler.Deployment.RV64.CallSpHyp E Person.Program.Original.imgL NoCo
 name = "hpre"
 category = "input-contract"
 source = "H-pre: at every entry of requant, x and m in int32, s in [-31, 31] (the fast candidate's signature ranges)"
-type = "NoCompiler.Deployment.RV64.PreHyp E Person.Program.Original.imgL NoCompiler.Deployment.RV64.fullDom (NoCompiler.Deployment.RV64.Elf.initM Person.Program.Original.elfL inL chL fp) Person.RqFastL4.fnL T"
+type = "NoCompiler.Deployment.RV64.PreHyp E Person.Program.Original.imgL NoCompiler.Deployment.RV64.fullDom (NoCompiler.Deployment.RV64.Elf.initM Person.Program.Original.elfL inL chL fp) Person.Requant.Defs.fnL T"
 
 [[theorem.hypothesis]]
 name = "hsp"
 category = "input-contract"
 source = "H-sp: the original's stack stays above requant's code (replacement-notes.md §15)"
-type = "NoCompiler.Deployment.RV64.SpHypM E Person.Program.Original.imgL NoCompiler.Deployment.RV64.fullDom (NoCompiler.Deployment.RV64.Elf.initM Person.Program.Original.elfL inL chL fp) (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.RqFastL4.fnL []) 580736"
+type = "NoCompiler.Deployment.RV64.SpHypM E Person.Program.Original.imgL NoCompiler.Deployment.RV64.fullDom (NoCompiler.Deployment.RV64.Elf.initM Person.Program.Original.elfL inL chL fp) (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.Requant.Defs.fnL []) 580736"
 
 [[theorem.hypothesis]]
 name = "hrest"
 category = "input-contract"
 source = "H-miss-rest: the original never reads requant's code as data (user decision 2026-12-06, replacement-notes.md §15)"
-type = "NoCompiler.Deployment.RV64.MissRestM E Person.Program.Original.imgL NoCompiler.Deployment.RV64.fullDom (NoCompiler.Deployment.RV64.Elf.initM Person.Program.Original.elfL inL chL fp) (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.RqFastL4.fnL []) Person.L4Fast.Z"
+type = "NoCompiler.Deployment.RV64.MissRestM E Person.Program.Original.imgL NoCompiler.Deployment.RV64.fullDom (NoCompiler.Deployment.RV64.Elf.initM Person.Program.Original.elfL inL chL fp) (NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL Person.Requant.Defs.fnL []) Person.Requant.Image.Z"
 
 [[theorem.hypothesis]]
 name = "hsysmiss"
 category = "input-contract"
 source = "H-sysmiss: no system call of the original reads requant's code (user decision 2026-12-06, replacement-notes.md §16)"
-type = "NoCompiler.Deployment.RV64.SysMissHyp E Person.Program.Original.imgL NoCompiler.Deployment.RV64.fullDom (NoCompiler.Deployment.RV64.Elf.initM Person.Program.Original.elfL inL chL fp) NoCompiler.Deployment.RV64.linuxFoot Person.L4Fast.Z"
+type = "NoCompiler.Deployment.RV64.SysMissHyp E Person.Program.Original.imgL NoCompiler.Deployment.RV64.fullDom (NoCompiler.Deployment.RV64.Elf.initM Person.Program.Original.elfL inL chL fp) NoCompiler.Deployment.RV64.linuxFoot Person.Requant.Image.Z"
 
 [[theorem.hypothesis]]
 name = "hjump"

@@ -5,9 +5,8 @@ open NoCompiler.ISA.RV64
 namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast
 open Person.Conv.FinalImage (cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 private abbrev M := PairCellReorder.mach
 private abbrev R := rightNestSpec
@@ -71,7 +70,7 @@ theorem right_pair_remaining_of_rank {ρ : Env} {s : State} {k N : Nat}
     (even : (1#64 &&& ρ.w 30) = 0) :
     RightCellReplay.NextPair.pairRemains s = decide (k + 1 < N) := by
   have even' : ρ.w 30 &&& 1#64 = 0#64 := (BitVec.and_comm _ _).trans even
-  obtain ⟨halfBound, half⟩ := Person.NestArith.srlw_half (ρ.w 30) channels even'
+  obtain ⟨halfBound, half⟩ := Person.Conv.Arithmetic.RightVisit.srlw_half (ρ.w 30) channels even'
   let p := (ρ.w 39).toNat
   let d := (ρ.w 30).toNat
   let z := (ρ.w 41).toNat
@@ -119,8 +118,8 @@ theorem right_pair_guard_from_cut {ρ : Env} {N k : Nat} {s u : State}
     (visit : RightCellReplay.PairFinished s u)
     (regs : RightCellReplay.Advance.Registers s u)
     (countdown : u.reg 20 = 0#64)
-    (cells : 2384 ≤ (Person.ConvNest.c0R.W ρ - ρ.w 2).toNat ∧
-      2384 ≤ (Person.ConvNest.c1R.W ρ - ρ.w 2).toNat) :
+    (cells : 2384 ≤ (Person.Conv.FastPath.Right.VisitTable.c0R.W ρ - ρ.w 2).toNat ∧
+      2384 ≤ (Person.Conv.FastPath.Right.VisitTable.c1R.W ρ - ρ.w 2).toNat) :
     RightCellReplay.NextPair.pairRemains u = decide (k + 1 < N) := by
   have cut := atCut.cut
   have oldRegs := cut.2.2.2.2.2.2.1
@@ -128,10 +127,10 @@ theorem right_pair_guard_from_cut {ρ : Env} {N k : Nat} {s u : State}
   have facts := cut.2.2.2.2.2.2.2.2.2.2
   have sp : s.reg 2 = ρ.w 2 := oldRegs (2, .var 2) (by decide +kernel)
   have newSP : u.reg 2 = ρ.w 2 := (regs.1 2 (by decide)).trans sp
-  have odd : s.reg 23 = Person.ConvNest.c1R.W ρ := oldRegs (23, Person.ConvNest.c1R) (by decide +kernel)
-  have even : s.reg 23 - 1#64 = Person.ConvNest.c0R.W ρ := by
+  have odd : s.reg 23 = Person.Conv.FastPath.Right.VisitTable.c1R.W ρ := oldRegs (23, Person.Conv.FastPath.Right.VisitTable.c1R) (by decide +kernel)
+  have even : s.reg 23 - 1#64 = Person.Conv.FastPath.Right.VisitTable.c0R.W ρ := by
     rw [odd]
-    simp only [Person.ConvNest.c0R, Person.ConvNest.c1R, Tm.W_rop, Tm.W_lit, evalR]
+    simp only [Person.Conv.FastPath.Right.VisitTable.c0R, Person.Conv.FastPath.Right.VisitTable.c1R, Tm.W_rop, Tm.W_lit, evalR]
     bv_omega
   let next := {ρ with m := fun _ => u.mem}
   have mem : R.C.memL.M next = u.mem := right_visit_cut_memory oldMem even odd cells visit

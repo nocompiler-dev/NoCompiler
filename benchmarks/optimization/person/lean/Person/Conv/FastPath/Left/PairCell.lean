@@ -7,7 +7,7 @@ open NoCompiler.ISA.RV64.Rel
 /-! Value checking on the left's existing explored ends. The value decider
 can use the output/stack frame without changing symbolic exploration. -/
 
-namespace Person.Fast.PairCellLeft
+namespace Person.Conv.FastPath.Left.PairCell
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Conv.FastPath.Left.Check (certSpec)
@@ -42,7 +42,7 @@ theorem checkedSegmentDec_sound : DecSound checkedSegmentDec := by
 Compute the symbolic paths once. -/
 private def endsChecked : Bool :=
   certSpec.pre NoCompiler.ISA.RV64.Rel.Lowered.isa &&
-    match certSpec.runs NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc with
+    match certSpec.runs NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec replayCode Person.Program.Replacement.Hot.Drc with
     | some outs =>
       (outs.all (certSpec.endOk NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec)) &&
         certSpec.valAt valueDec replayValues outs
@@ -52,13 +52,13 @@ private theorem ends_checked : endsChecked = true := by
   native_decide
 
 private theorem checked_parts :
-    certSpec.check NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc = true ∧
+    certSpec.check NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec replayCode Person.Program.Replacement.Hot.Drc = true ∧
       certSpec.valAt valueDec replayValues
-        (certSpec.endsJ NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc) = true := by
+        (certSpec.endsJ NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec replayCode Person.Program.Replacement.Hot.Drc) = true := by
   have combined := ends_checked
   unfold endsChecked at combined
   obtain ⟨pre, ends⟩ := Bool.and_eq_true_iff.mp combined
-  cases run : certSpec.runs NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc with
+  cases run : certSpec.runs NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec replayCode Person.Program.Replacement.Hot.Drc with
   | none => simp [run] at ends
   | some outs =>
     rw [run] at ends
@@ -68,12 +68,12 @@ private theorem checked_parts :
       exact checked
     · simpa only [Spec.endsJ, run, Option.getD_some] using values
 
-theorem check : certSpec.check NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc = true :=
+theorem check : certSpec.check NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec replayCode Person.Program.Replacement.Hot.Drc = true :=
   checked_parts.1
 
 theorem checked_values :
     certSpec.valAt valueDec replayValues
-      (certSpec.endsJ NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc) = true :=
+      (certSpec.endsJ NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec replayCode Person.Program.Replacement.Hot.Drc) = true :=
   checked_parts.2
 
-end Person.Fast.PairCellLeft
+end Person.Conv.FastPath.Left.PairCell

@@ -11,11 +11,10 @@ A visit consumes one output pair (`RightPair.pair_branch_from_head`) and then:
 - or repacks the next channel pair (pc 0x10e3b4, countdown zero, rank `< N - 1`). -/
 namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast
-open Person.ConvNest (c0R c1R)
+open Person.Conv.FastPath.Right.VisitTable (c0R c1R)
 open Person.Conv.FastPath.Right.OutputZoneRows (coordinateFacts gapFacts)
 open Person.Conv.FinalImage (cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 private abbrev M := PairCellReorder.mach
 private abbrev R := rightNestSpec
@@ -55,7 +54,7 @@ theorem right_rank_lt {w : Nat → Word} {N j : Nat} {u : State}
     exact area
   have channels : (ρ.w 30).toNat ≤ 256 := Nat.le_of_not_gt (of_decide_eq_false ch)
   have even' : ρ.w 30 &&& 1#64 = 0#64 := evenChan
-  obtain ⟨_, half⟩ := Person.NestArith.srlw_half (ρ.w 30) channels even'
+  obtain ⟨_, half⟩ := Person.Conv.Arithmetic.RightVisit.srlw_half (ρ.w 30) channels even'
   have hp : (ρ.w 39).toNat < 128 := of_decide_eq_true pair
   have hx : (ρ.w 40).toNat < (ρ.w 41).toNat := of_decide_eq_true pixel
   have hl := of_decide_eq_true lane
@@ -117,7 +116,7 @@ theorem right_pair_branch {w : Nat → Word} {N k : Nat} {s : State}
 theorem right_visit_branch {entry s : State} {N k : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
     (inv : R.Inv M NoCompiler.ISA.RV64.Rel.Lowered.isa (FirstCellInputs.blockWords entry) N k s)
-    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.Conv.Guard.Basic.Guard entry)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entry 2384).mem x)
     (ra : aligned (s.reg 1) 4) (sp : aligned (s.reg 2) 16) :
@@ -129,7 +128,7 @@ theorem right_visit_branch {entry s : State} {N k : Nat}
         ∀ next : Env, next.m 1 = u.mem →
           next.w 2 = ρ.w 2 → next.w 16 = ρ.w 16 →
           next.w 31 = ρ.w 31 → next.w 39 = ρ.w 39 →
-          PairCellRightSegment.bufferInv.Holds 1 next) := by
+          Person.Conv.FastPath.Right.SegmentFrame.bufferInv.Holds 1 next) := by
   have replay : RightCellReplay.Prefix s (fun u => (RightCellReplay.PairFinished s u ∧
       RightCellReplay.Advance.Registers s u) ∧ RightPair.Branch u) := right_pair_branch inv ra sp
   obtain ⟨ρ, shared, coords, gaps, cells, depth, even, odd, memory, holds, _, _, _, _, atCut⟩ :=
@@ -144,7 +143,7 @@ theorem right_visit_branch {entry s : State} {N k : Nat}
       (show coordinateFacts.all (Tm.pure 64) = true by decide +kernel) f member
     unfold Tm.B
     rw [← pure_eval (ρ := ρ) (ρ' := active) (fun _ _ => rfl) f pure]
-    exact Person.ConvNest.fact_of coords member
+    exact Person.Conv.FastPath.Left.VisitTable.fact_of coords member
   have actualGaps := OperandGapFacts.stable (a := ρ) (b := active) (fun _ _ => rfl) gaps
   have actualCells : 2384 ≤ (c0R.W active - active.w 2).toNat ∧
       2384 ≤ (c1R.W active - active.w 2).toNat := by
@@ -176,7 +175,7 @@ def RightNextPairStep (w : Nat → Word) (N : Nat) : Prop :=
 /-- **visitsR** (all but the repack step, which is the hypothesis `next`). -/
 theorem right_visitsP {entry : State} {N : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
-    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.Conv.Guard.Basic.Guard entry)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entry 2384).mem x)
     (entrySP : aligned (entry.reg 2) 16)
@@ -201,7 +200,7 @@ theorem right_visitsP {entry : State} {N : Nat}
       have := branch.mpr z
       rw [atPixel] at this
       exact absurd this (by decide)
-    have packed : PairCellRightSegment.bufferInv.Holds 1 (nextPixelEnv ρ u) :=
+    have packed : Person.Conv.FastPath.Right.SegmentFrame.bufferInv.Holds 1 (nextPixelEnv ρ u) :=
       buffer (nextPixelEnv ρ u) rfl rfl rfl rfl rfl
     have nextInv := next_pixel_inv atCut.cut atCut.link atCut.uf shared atCut.rank atCut.count
       pair regs atPixel regs.2.2.2.1 nonzero cells packed

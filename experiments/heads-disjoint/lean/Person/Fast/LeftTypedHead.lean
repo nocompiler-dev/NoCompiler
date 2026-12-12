@@ -44,7 +44,7 @@ private theorem word_of_hasInt {ι : Val} {v : Word} {j : Nat}
 set_option maxHeartbeats 1000000 in
 private theorem output_shape {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σL.Pre T ι F s) :
-    Person.ConvGuard.oshP s = BitVec.ofInt 64 (ι 9) := by
+    Person.Conv.Guard.Spec.oshP s = BitVec.ofInt 64 (ι 9) := by
   obtain ⟨regs, _, values, _⟩ := pre
   have slot := values _ Person.Conv.FastPath.CandidatePre.cSA_mem
   rw [Person.Conv.FastPath.CandidatePre.cSA_eq] at slot
@@ -56,14 +56,14 @@ private theorem output_shape {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     rw [sp, BitVec.ofInt_add]
     rfl
   rw [addr] at pointer
-  unfold Person.ConvGuard.oshP Person.ConvGuard.stk
+  unfold Person.Conv.Guard.Spec.oshP Person.Conv.Guard.Spec.stk
   exact word_of_hasInt pointer
 
 /-- The three shape descriptors are 24-byte capabilities, so their
 field addresses cannot wrap around the address space. -/
 theorem shape_no_wrap {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σL.Pre T ι F s) :
-    (Person.ConvGuard.oshP s).toNat + 24 ≤ 2 ^ 64 ∧
+    (Person.Conv.Guard.Spec.oshP s).toNat + 24 ≤ 2 ^ 64 ∧
     (s.reg 13).toNat + 24 ≤ 2 ^ 64 ∧ (s.reg 15).toNat + 24 ≤ 2 ^ 64 := by
   have bounds {j : Nat} {c : Cap} {fields}
       (member : c ∈ σL.entryCaps)
@@ -91,7 +91,7 @@ theorem shape_no_wrap {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
 original cell. The original typed frame already excludes these bytes. -/
 theorem shape_bytes_outside {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σL.Pre T ι F s) (off i : Nat) (fits : off + i < 24) :
-    ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem (Person.ConvGuard.oshP s + BitVec.ofNat 64 off + BitVec.ofNat 64 i) ∧
+    ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem (Person.Conv.Guard.Spec.oshP s + BitVec.ofNat 64 off + BitVec.ofNat 64 i) ∧
     ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem (s.reg 13 + BitVec.ofNat 64 off + BitVec.ofNat 64 i) ∧
     ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem (s.reg 15 + BitVec.ofNat 64 off + BitVec.ofNat 64 i) := by
   have out := output_shape pre
@@ -139,7 +139,7 @@ theorem shape_separated {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σL.Pre T ι F s) :
     let separated := fun ptr : Word =>
       ptr.toNat + 24 ≤ (s.reg 2).toNat - 352 ∨ (s.reg 2).toNat ≤ ptr.toNat
-    separated (Person.ConvGuard.oshP s) ∧ separated (s.reg 13) ∧ separated (s.reg 15) := by
+    separated (Person.Conv.Guard.Spec.oshP s) ∧ separated (s.reg 13) ∧ separated (s.reg 15) := by
   have stack : 352 ≤ (s.reg 2).toNat := pre.2.2.2.2.2
   have stackBase : (s.reg 2 - 352#64).toNat = (s.reg 2).toNat - 352 :=
     BitVec.toNat_sub_of_le (BitVec.le_def.mpr stack)
@@ -160,8 +160,8 @@ shape descriptor, independently of their relative addresses. -/
 theorem shape_bytes_outside_output {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σL.Pre T ι F s) (j : Nat) (fits : j < 24) :
     let output : Region :=
-      ⟨Person.ConvGuard.outP s, Person.ConvGuard.H s * Person.ConvGuard.W s * Person.ConvGuard.OD s⟩
-    ¬ output.mem (Person.ConvGuard.oshP s + BitVec.ofNat 64 j) ∧
+      ⟨Person.Conv.Guard.Spec.outP s, Person.Conv.Guard.Spec.H s * Person.Conv.Guard.Spec.W s * Person.Conv.Guard.Spec.OD s⟩
+    ¬ output.mem (Person.Conv.Guard.Spec.oshP s + BitVec.ofNat 64 j) ∧
     ¬ output.mem (s.reg 13 + BitVec.ofNat 64 j) ∧
     ¬ output.mem (s.reg 15 + BitVec.ofNat 64 j) := by
   have input : s.reg 13 = BitVec.ofInt 64 (ι 3) :=
@@ -188,13 +188,13 @@ theorem shape_bytes_outside_output {s : State} {T : TokEnv} {ι : Val} {F : TokF
 both address orders and at the address-space boundary. -/
 theorem shape_output_gaps {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σL.Pre T ι F s)
-    (positive : 0 < Person.ConvGuard.H s * Person.ConvGuard.W s * Person.ConvGuard.OD s) :
-    let out := Person.ConvGuard.outP s
-    let count := Person.ConvGuard.H s * Person.ConvGuard.W s * Person.ConvGuard.OD s
+    (positive : 0 < Person.Conv.Guard.Spec.H s * Person.Conv.Guard.Spec.W s * Person.Conv.Guard.Spec.OD s) :
+    let out := Person.Conv.Guard.Spec.outP s
+    let count := Person.Conv.Guard.Spec.H s * Person.Conv.Guard.Spec.W s * Person.Conv.Guard.Spec.OD s
     let gaps := fun ptr : Word => 24 ≤ (out - ptr).toNat ∧ count ≤ (ptr - out).toNat
-    gaps (Person.ConvGuard.oshP s) ∧ gaps (s.reg 13) ∧ gaps (s.reg 15) := by
-  let out := Person.ConvGuard.outP s
-  let count := Person.ConvGuard.H s * Person.ConvGuard.W s * Person.ConvGuard.OD s
+    gaps (Person.Conv.Guard.Spec.oshP s) ∧ gaps (s.reg 13) ∧ gaps (s.reg 15) := by
+  let out := Person.Conv.Guard.Spec.outP s
+  let count := Person.Conv.Guard.Spec.H s * Person.Conv.Guard.Spec.W s * Person.Conv.Guard.Spec.OD s
   have gaps {ptr : Word} (outside : ∀ i < 24, ¬ (⟨out, count⟩ : Region).mem
       (ptr + BitVec.ofNat 64 i)) : 24 ≤ (out - ptr).toNat ∧ count ≤ (ptr - out).toNat := by
     constructor
@@ -222,10 +222,10 @@ successful cut with rank zero. Every read used to rule out an alternate
 is outside the actual 352-byte prologue frame. -/
 theorem typed_guarded_rank_zero {s finish : State} {n : Nat} {ι : Val} {F : TokFp}
     (T : TokEnv)
-    (entry : Entry Person.ConvHot.Drc Person.ConvHot.ec s)
-    (pre : σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
+    (entry : Entry Person.Program.Replacement.Hot.Drc Person.Program.Replacement.Hot.ec s)
+    (pre : σL.Pre T ι F s) (guard : Person.Conv.Guard.Basic.Guard s)
     (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc)
-      (inDom Person.ConvHot.Drc) n s finish) :
+      (inDom Person.Program.Replacement.Hot.Drc) n s finish) :
     ∃ u m, ((u.pc = 0x8d69c ∧
         ∀ w : Nat → Word, Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0) ∧
       (∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧ Person.ConvE2E.KeptL s u ∧
@@ -233,9 +233,9 @@ theorem typed_guarded_rank_zero {s finish : State} {n : Nat} {ι : Val} {F : Tok
         LeftGuardReplay.InputShapeRegisters s u ∧ LeftGuardReplay.SavedShape s u ∧
         LeftGuardReplay.RemainingPins s u) ∧
       Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc)
-        (inDom Person.ConvHot.Drc) s u ∧
+        (inDom Person.Program.Replacement.Hot.Drc) s u ∧
       Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc)
-        (inDom Person.ConvHot.Drc) m u finish ∧ m < n := by
+        (inDom Person.Program.Replacement.Hot.Drc) m u finish ∧ m < n := by
   have output := output_shape pre
   have preSaved := pre
   obtain ⟨regs, _, _, _, stack, _⟩ := pre

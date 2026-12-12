@@ -13,12 +13,12 @@ there.
 
 set_option maxRecDepth 100000
 
-namespace Person.L4Fast
+namespace Person.Requant.Image
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Program.Original (origTree bytesL bytesL_size elfL segs textSeg fo imgL getL fetchL seg_text
   page_eq byteL imgL_size patch_ok)
-open Person.RqFastL4 (codeL codeR fnL fnR)
+open Person.Requant.Defs (codeL codeR fnL fnR)
 
 /-- The candidate's 140 bytes: `codeR`'s words, little-endian. -/
 def candBytes : List UInt8 :=
@@ -57,7 +57,7 @@ theorem bindL : bindB imgL codeL = true := by
 theorem bindR : bindB imgR codeR = true := by
   rw [bindB_eq, fetchR]; decide +kernel
 
-theorem region_eq : Person.RqFastL4.fnL.domIn (ISA.RV64.Typed.Prog.env [] []) = [(0x8dbf4, 140)] := by
+theorem region_eq : Person.Requant.Defs.fnL.domIn (ISA.RV64.Typed.Prog.env [] []) = [(0x8dbf4, 140)] := by
   decide +kernel
 
 theorem region_mem (pc : Word) :
@@ -144,4 +144,4 @@ example : bindB imgL codeR = false := by
     first words agree (`max a3, a2, zero`), the second do not (`sllw` vs `lui`). -/
 example : fetchG getL 0x8341c 0x8dbf8 ≠ fetchG getR 0x8341c 0x8dbf8 := by decide +kernel
 
-end Person.L4Fast
+end Person.Requant.Image

@@ -7,7 +7,6 @@ open NoCompiler.ISA.RV64
 namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast
 
 /-- Saved input words at the actual entry to the repeated map. The
 next pair's channel and output slots have already advanced. -/
@@ -153,18 +152,18 @@ Its cut value survives because the output misses the stack. -/
 theorem pair_saved_word {ρ : Env} {N k : Nat} {s u : State}
     (atCut : RightCutAt ρ N k s) (visit : RightCellReplay.PairFinished s u)
     (regs : RightCellReplay.Advance.Registers s u)
-    (cells : 2384 ≤ (Person.ConvNest.c0R.W ρ - ρ.w 2).toNat ∧
-      2384 ≤ (Person.ConvNest.c1R.W ρ - ρ.w 2).toNat)
+    (cells : 2384 ≤ (Person.Conv.FastPath.Right.VisitTable.c0R.W ρ - ρ.w 2).toNat ∧
+      2384 ≤ (Person.Conv.FastPath.Right.VisitTable.c1R.W ρ - ρ.w 2).toNat)
     {q : Word × Tm} (member : q ∈ oldSlots) :
     loadVal .ld u.mem (u.reg 2 + q.1) = q.2.W ρ := by
   have oldRegs := atCut.cut.2.2.2.2.2.2.1
   have sp : s.reg 2 = ρ.w 2 := oldRegs (2, .var 2) (by decide +kernel)
   have keptSP : u.reg 2 = s.reg 2 := regs.1 2 (by decide)
-  have odd : s.reg 23 = Person.ConvNest.c1R.W ρ :=
-    oldRegs (23, Person.ConvNest.c1R) (by decide +kernel)
-  have even : s.reg 23 - 1#64 = Person.ConvNest.c0R.W ρ := by
+  have odd : s.reg 23 = Person.Conv.FastPath.Right.VisitTable.c1R.W ρ :=
+    oldRegs (23, Person.Conv.FastPath.Right.VisitTable.c1R) (by decide +kernel)
+  have even : s.reg 23 - 1#64 = Person.Conv.FastPath.Right.VisitTable.c0R.W ρ := by
     rw [odd]
-    simp only [Person.ConvNest.c0R, Person.ConvNest.c1R, Tm.W_rop, Tm.W_lit, evalR]
+    simp only [Person.Conv.FastPath.Right.VisitTable.c0R, Person.Conv.FastPath.Right.VisitTable.c1R, Tm.W_rop, Tm.W_lit, evalR]
     bv_omega
   have pins := List.all_eq_true.mp oldSlotChecks q member
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at pins

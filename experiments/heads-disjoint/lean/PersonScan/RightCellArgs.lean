@@ -5,9 +5,9 @@ open NoCompiler.ISA.RV64
 replay outcomes of `EvenArgs` / `OddArgs` (term pins, `decide +kernel`; no search). -/
 namespace Person.Fast.RightCellReplay
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
-open PersonFullUse PersonEndpointUse
+open Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse Person.Conv.FastPath.Prelude.ReplayEndpoints.PersonEndpointUse
 open Person.Conv.FinalImage (cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 def lane0T : Tm := .rop .sra (.rop .sll (.var 10) (.lit 40)) (.lit 40)
 def multET : Tm := .ld .lw (.mvar 0)

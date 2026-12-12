@@ -9,8 +9,9 @@ import Person.Conv.FastPath.LoadDecision
 /-! The candidate's scratch and output footprints at the explored segment ends (the cell's
     addresses and the pair's offsets, as `Person.Conv.FastPath.Right.Segment` uses them). -/
 
-namespace Person.Fast.PairCellRightFrame
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.ConvNest
+namespace Person.Conv.FastPath.Right.SegmentFootprints
+open Person.Conv.FastPath.Right.Frame
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.Conv.FastPath.Right.VisitTable
 
 private def pixel := Tm.var 40
 private def pixels := Tm.var 41
@@ -29,8 +30,8 @@ private theorem rankBound {ρ : Env} (hp : path.Holds ρ) {k p : Nat}
     (hk : k < (evalRW .srlw (ρ.w 30) 1#64).toNat) (hx : p < (ρ.w 41).toNat) :
     (ρ.w 41 * BitVec.ofNat 64 k + BitVec.ofNat 64 p).ult
       (ρ.w 41 * evalRW .srlw (ρ.w 30) 1#64) = true := by
-  have hf : P0R.Holds ρ := by
-    have sub : P0R.all (fun q => path.contains q) = true := by native_decide
+  have hf : Person.Conv.FastPath.Right.VisitCheck.P0R.Holds ρ := by
+    have sub : Person.Conv.FastPath.Right.VisitCheck.P0R.all (fun q => path.contains q) = true := by native_decide
     intro q hq
     exact hp q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
   obtain ⟨_, _, _, he, dim, hH, hW, hOD, _, _⟩ := headR hf
@@ -38,12 +39,12 @@ private theorem rankBound {ρ : Env} (hp : path.Holds ρ) {k p : Nat}
     rw [dim, BitVec.toNat_mul]
     have := Nat.mul_le_mul hH hW
     omega
-  have halves := (Person.NestArith.srlw_half _ hOD he).2
+  have halves := (Person.Conv.Arithmetic.RightVisit.srlw_half _ hOD he).2
   have N := Nat.mul_le_mul P (show (evalRW .srlw (ρ.w 30) 1#64).toNat ≤ 128 by omega)
   have kMul := Nat.mul_le_mul_left (ρ.w 41).toNat (Nat.le_of_lt hk)
   have rank' : k * (ρ.w 41).toNat + p <
       (ρ.w 41).toNat * (evalRW .srlw (ρ.w 30) 1#64).toNat := by
-    have r := Person.NestArith.rowR (p := k) (P := (evalRW .srlw (ρ.w 30) 1#64).toNat) hk hx
+    have r := Person.Conv.Arithmetic.RightVisit.rowR (p := k) (P := (evalRW .srlw (ρ.w 30) 1#64).toNat) hk hx
     simpa only [Nat.mul_comm (evalRW .srlw (ρ.w 30) 1#64).toNat] using r
   simp only [BitVec.ult, decide_eq_true_eq, BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofNat]
   rw [Nat.mod_eq_of_lt (a := k) (by omega), Nat.mod_eq_of_lt (a := p) (by omega),
@@ -59,8 +60,8 @@ theorem boundRows_sound : TabNOk boundRows := by
   intro row hr ρ hp
   have hbase (q : Path) (h : (path ++ q).Holds ρ) : path.Holds ρ :=
     fun l hl => h l (List.mem_append_left _ hl)
-  have heads (q : Path) (h : (path ++ q).Holds ρ) : P0R.Holds ρ := by
-    have sub : P0R.all (fun q => path.contains q) = true := by native_decide
+  have heads (q : Path) (h : (path ++ q).Holds ρ) : Person.Conv.FastPath.Right.VisitCheck.P0R.Holds ρ := by
+    have sub : Person.Conv.FastPath.Right.VisitCheck.P0R.all (fun q => path.contains q) = true := by native_decide
     intro l hl
     exact hbase q h l (List.contains_iff_mem.mp (List.all_eq_true.mp sub l hl))
   simp only [boundRows, List.mem_cons, List.not_mem_nil, or_false] at hr
@@ -89,7 +90,7 @@ theorem boundRows_sound : TabNOk boundRows := by
       rw [BitVec.toNat_add, BitVec.toNat_mul] at this
       simpa [Nat.mod_eq_of_lt (show 2 * (ρ.w 39).toNat < 2^64 by omega),
         Nat.mod_eq_of_lt (show 2 * (ρ.w 39).toNat + 2 < 2^64 by omega)] using this
-    have half := (Person.NestArith.srlw_half _ od even).2
+    have half := (Person.Conv.Arithmetic.RightVisit.srlw_half _ od even).2
     have b := rankBound (hbase _ hp) (k := (ρ.w 39).toNat + 1) (p := 0)
       (by omega) (by omega)
     rw [norm_B]
@@ -118,7 +119,7 @@ theorem boundRows_sound : TabNOk boundRows := by
         change ρ.w 40 + (0xffffffffffffffff#64 * ρ.w 41) + 1#64 = 0#64
         rw [algebra, e', BitVec.sub_self]
       omega
-    have half := (Person.NestArith.srlw_half _ od even).2
+    have half := (Person.Conv.Arithmetic.RightVisit.srlw_half _ od even).2
     have b := rankBound (hbase _ hp) (k := (ρ.w 39).toNat) (p := (ρ.w 40).toNat + 1)
       (by omega) px
     rw [norm_B]
@@ -130,4 +131,4 @@ theorem boundRows_sound : TabNOk boundRows := by
     rw [BitVec.add_comm (ρ.w 40) (ρ.w 39 * ρ.w 41), BitVec.add_assoc]
     exact b
 
-end Person.Fast.PairCellRightFrame
+end Person.Conv.FastPath.Right.SegmentFootprints

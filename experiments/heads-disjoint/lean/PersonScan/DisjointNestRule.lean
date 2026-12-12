@@ -6,9 +6,8 @@ The visit geometry checks are discharged here. The recurrent execution
 and matching cell values are separate proof obligations. -/
 namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast
 open Person.Conv.FinalImage (cLc cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 private abbrev M := PairCellReorder.mach
 private abbrev L := DisjointLeftVisit.spec
@@ -46,9 +45,9 @@ theorem disjoint_nest_of_visits {w : Nat → Word} {NL NR : Nat}
       Core.Steps (M.step cLc) (M.inD Drc) l u ∧ Core.Steps (M.step cRcF) (M.inD Drc) r v ∧
       (∀ x, ¬ L.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w x → u.mem x = v.mem x) ∧
       Core.Run (M.step cLc) (M.inD Drc) u finishL ∧ Core.Run (M.step cRcF) (M.inD Drc) v finishR := by
-  have okL := spec_ok_at (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) DisjointLeftVisit.dec_sound
+  have okL := spec_ok_at (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u) DisjointLeftVisit.dec_sound
     (by decide +kernel) DisjointLeftVisit.visit_checked w NL startL visitsL
-  have okR := spec_ok_at (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) DisjointVisit.dec_sound
+  have okR := spec_ok_at (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u) DisjointVisit.dec_sound
     (by decide +kernel) right_nest_visit w NR startR visitsR
   have zone : R.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w = L.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w := rfl
   rw [zone] at okR
@@ -81,7 +80,7 @@ theorem right_pair_visit {entry s finish : State} {N k n : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
     (inv : R.Inv M NoCompiler.ISA.RV64.Rel.Lowered.isa (FirstCellInputs.blockWords entry) N k s)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry)
-    (guard : Person.ConvGuard.Guard entry)
+    (guard : Person.Conv.Guard.Basic.Guard entry)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entry 2384).mem x)
     (ra : aligned (s.reg 1) 4) (sp : aligned (s.reg 2) 16)
@@ -96,7 +95,7 @@ theorem right_pair_visit {entry s finish : State} {N k n : Nat}
         ∀ next : Env, next.m 1 = u.mem →
           next.w 2 = ρ.w 2 → next.w 16 = ρ.w 16 →
           next.w 31 = ρ.w 31 → next.w 39 = ρ.w 39 →
-          PairCellRightSegment.bufferInv.Holds 1 next := by
+          Person.Conv.FastPath.Right.SegmentFrame.bufferInv.Holds 1 next := by
   obtain ⟨ρ, shared, _, _, replayVisit⟩ := right_visit_preserves_buffer inv pre guard layout ra sp
   obtain ⟨u, m, ⟨pair, registers, buffer⟩, steps, less, tail⟩ := replayVisit run
   exact ⟨u, m, less, tail, right_pair_segment steps pair, registers, right_same_pair_rank inv pair,

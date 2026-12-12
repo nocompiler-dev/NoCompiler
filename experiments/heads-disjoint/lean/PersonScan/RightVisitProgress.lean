@@ -5,9 +5,8 @@ open NoCompiler.ISA.RV64
 namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast
 open Person.Conv.FinalImage (cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 private abbrev M := PairCellReorder.mach
 private abbrev R := rightNestSpec
@@ -18,7 +17,7 @@ theorem right_visit_next_pixel {entry s finish : State} {N k n : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
     (inv : R.Inv M NoCompiler.ISA.RV64.Rel.Lowered.isa (FirstCellInputs.blockWords entry) N k s)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry)
-    (guard : Person.ConvGuard.Guard entry)
+    (guard : Person.Conv.Guard.Basic.Guard entry)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entry 2384).mem x)
     (ra : aligned (s.reg 1) 4) (sp : aligned (s.reg 2) 16)
@@ -32,7 +31,7 @@ theorem right_visit_next_pixel {entry s finish : State} {N k n : Nat}
   obtain ⟨u, m, ⟨pair, regs, buffer⟩, steps, less, tail⟩ := replay run
   refine ⟨u, m, less, tail, right_pair_segment steps pair, ?_⟩
   intro pc nonzero
-  have packed : PairCellRightSegment.bufferInv.Holds 1 (nextPixelEnv ρ u) :=
+  have packed : Person.Conv.FastPath.Right.SegmentFrame.bufferInv.Holds 1 (nextPixelEnv ρ u) :=
     buffer (nextPixelEnv ρ u) rfl rfl rfl rfl rfl
   exact next_pixel_inv atCut.cut atCut.link atCut.uf shared atCut.rank atCut.count pair regs
     pc regs.2.2.2.1 nonzero cells packed

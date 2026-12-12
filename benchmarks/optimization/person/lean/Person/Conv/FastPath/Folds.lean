@@ -131,10 +131,10 @@ theorem pair_dot_accR {c : Code} {entry input weights : Word} {n : Nat}
 
 /-- The pair-dot instruction sequence starts at its entry in the hot-patch code. -/
 theorem pair_dot_codeI :
-    Person.Conv.Run.HasI Person.ConvGuard.codeI 0x10e558#64 Person.Conv.FastPath.PairDot.instrs := by
+    Person.Conv.Run.HasI Person.Conv.Guard.ImageCode.codeI 0x10e558#64 Person.Conv.FastPath.PairDot.instrs := by
   apply Person.Conv.Run.HasI.of _ Person.Conv.FastPath.PairDot.decodes
   have words : ∀ k : Fin Person.Conv.FastPath.PairDot.words.length,
-      Person.ConvGuard.codeI.fetch (0x10e558#64 + BitVec.ofNat 64 (4 * k.val)) =
+      Person.Conv.Guard.ImageCode.codeI.fetch (0x10e558#64 + BitVec.ofNat 64 (4 * k.val)) =
         some Person.Conv.FastPath.PairDot.words[k.val] := by decide +kernel
   intro k hk
   exact words ⟨k, hk⟩

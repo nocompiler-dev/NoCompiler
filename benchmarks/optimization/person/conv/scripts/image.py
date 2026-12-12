@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The ConvHot image: the tool's hot-patched ELF (`verify ... conv_cand.s:nc_conv_patch
 --stack-zone 2400 --no-build --keep DIR`, DIR/cand.elf) with the requantization replaced in place
-by the verified candidate's 140 bytes (`Person.RqFastL4.codeR`, the words `L4FastImg` patches in).
+by the verified candidate's 140 bytes (`Person.Requant.Defs.codeR`, the words `L4FastImg` patches in).
 
 usage: image.py DIR/cand.elf OUT.elf
 """

@@ -23,7 +23,7 @@ set_option maxHeartbeats 0
 namespace Person.Generated.Scan.Dead
 open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64.Elf
-open Person.L4Fast (getR)
+open Person.Requant.Image (getR)
 
 /-- The dead registers in the candidate's region (pcs not listed: none dead). -/
 def deadIn : DeadMap :=
@@ -336,7 +336,7 @@ theorem dead_scan : deadOkXE (fetchG Person.Program.Original.getL 0x8341c) [(0x8
   simp only [List.all_append, scanIn, scan0, scan1, scan2, scan3, scan4, scan5, scan6, scan7, scan8, scan9, scan10, Bool.and_self]
 
 /-- The scan of the candidate's region (its image). -/
-theorem in_scan : regionInOk (fetchG getR 0x8341c) [(0x8dbf4, 140)] deadK Person.RqFastL4.obsV = true := by
+theorem in_scan : regionInOk (fetchG getR 0x8341c) [(0x8dbf4, 140)] deadK Person.Requant.Region.obsV = true := by
   decide +kernel
 
 end Person.Generated.Scan.Dead

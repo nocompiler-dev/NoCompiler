@@ -1,7 +1,8 @@
 import Person.Conv.FastPath.Left.VisitTable
 
 /-! L's head facts as words (the ones the out byte's value reads). -/
-namespace Person.ConvNest
+namespace Person.Conv.FastPath.Left.HeadWords
+open Person.Conv.FastPath.Left.VisitCheck Person.Conv.FastPath.Left.VisitTable
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 theorem le_of_fact {ρ : Env} {a b : Tm} (h : (Tm.bnot (.br .bltu b a)).B ρ = true) : a.W ρ ≤ b.W ρ := by
@@ -68,4 +69,4 @@ theorem headW {ρ : Env} (hP : P0L.Holds ρ) : HeadW ρ := by
     SH1 := le_of_fact (g _ (memL (.bnot (.br .bltu (.rop .add (.var 12) (.rop .mul (.lit 0x4#64) (.var 30))) (.var 12)))))
     BI1 := le_of_fact (g _ (memL (.bnot (.br .bltu (.rop .add (.var 17) (.rop .mul (.lit 0x4#64) (.var 30))) (.var 17))))) }
 
-end Person.ConvNest
+end Person.Conv.FastPath.Left.HeadWords

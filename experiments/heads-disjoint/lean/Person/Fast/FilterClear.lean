@@ -35,7 +35,7 @@ private theorem fp6 {ι : Val} {F : TokFp} {x : Word}
 /-- conv's precondition at `l` (with the guard, the caps outside its 2384-byte window) and the
     body's at `b`, 96 bytes lower, give `FilterClear b`. -/
 theorem filter_clear {T : TokEnv} {ι ιB : Val} {F : TokFp} {l b : State}
-    (preL : σL.Pre T ι F l) (guard : Person.ConvGuard.Guard l)
+    (preL : σL.Pre T ι F l) (guard : Person.Conv.Guard.Basic.Guard l)
     (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l 2384).mem x)
     (stackLo : 2384 ≤ (l.reg 2).toNat) (stackHi : (l.reg 2).toNat ≤ 0x1000000000000000)
     (preB : σB.Pre T ιB F b) (same : ∀ x, x ≠ 7 → ιB x = ι x)
@@ -71,14 +71,14 @@ theorem filter_clear {T : TokEnv} {ι ιB : Val} {F : TokFp} {l b : State}
   have r16 := regs (16, ⟨0, [(1, 6)]⟩)
     (by rw [Person.Conv.FastPath.CandidatePre.regs_eq, Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide)
   simp [HasInt, IExpr.eval] at r13 r16
-  have eD : ((Person.ConvGuard.r32 b.mem (b.reg 13 + 16)).toNat : Int) = ιB 13 :=
+  have eD : ((Person.Conv.Guard.Spec.r32 b.mem (b.reg 13 + 16)).toNat : Int) = ιB 13 :=
     Person.Conv.FastPath.CandidatePre.field32 (r := 13) (by decide) r13 a0 a24 (by decide) hf13 (by omega) hhi13
   have depth : ((loadVal .lw b.mem (b.reg 13 + 16)).toNat : Int) = ι 13 := by
-    rw [Person.ConvGuard.lw_eq]
-    have msb : (Person.ConvGuard.r32 b.mem (b.reg 13 + 16)).msb = false :=
+    rw [Person.Conv.Guard.Spec.lw_eq]
+    have msb : (Person.Conv.Guard.Spec.r32 b.mem (b.reg 13 + 16)).msb = false :=
       BitVec.msb_eq_false_iff_two_mul_lt.mpr (by omega)
     rw [BitVec.signExtend_eq_setWidth_of_msb_false msb, BitVec.toNat_setWidth,
-      Nat.mod_eq_of_lt (by have := (Person.ConvGuard.r32 b.mem (b.reg 13 + 16)).isLt; omega)]
+      Nat.mod_eq_of_lt (by have := (Person.Conv.Guard.Spec.r32 b.mem (b.reg 13 + 16)).isLt; omega)]
     exact eD.trans e13
   have base : ((b.reg 16).toNat : Int) = ι 6 := by
     have := (b.reg 16).isLt

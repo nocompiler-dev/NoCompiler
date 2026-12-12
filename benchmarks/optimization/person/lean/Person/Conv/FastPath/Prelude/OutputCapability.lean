@@ -8,7 +8,7 @@ convolution entry contract. -/
 namespace Person.Conv.FastPath.Prelude.OutputCapability
 open NoCompiler NoCompiler.Rel NoCompiler.Machine NoCompiler.Typed NoCompiler.ISA.RV64.Typed NoCompiler.Logic
 open Person.Conv.FastPath.CandidatePre (σL)
-open Person.ConvGuard (H W OD outP)
+open Person.Conv.Guard.Spec (H W OD outP)
 
 private def output : Cap := σL.entryCaps[10]'(by decide)
 

@@ -35,7 +35,7 @@ private theorem saved_stack_argument {s u : State}
 pack cut come from the actual patch and setup on the final ELF. -/
 theorem candidate_saved_pointers {s entry v : State}
     (origin : CandidateBodyOrigin entry v) (pc : v.pc = 0x10e4a4#64)
-    (patch : Person.ConvGuard.EndFacts s entry) :
+    (patch : Person.Conv.FastPath.PatchEnd.EndFacts s entry) :
     ∃ ρ t, Person.Conv.FastPath.Prelude.InitialMap.Ready ρ t ∧ Person.Conv.FastPath.Prelude.InitialMap.RankZero ρ t v ∧
       t.reg 2 = blockWords s 2 ∧
       loadVal .ld t.mem (t.reg 2 + 32) = blockWords s 11 ∧
@@ -54,7 +54,7 @@ theorem candidate_saved_pointers {s entry v : State}
     have output := saved_stack_argument setupSP frame
     have patchOutput := patch.stackArgs 16 (by decide)
     change loadVal .ld entry.mem (s.reg 2 + (0#64 - 96#64) + 16#64) =
-      Person.ConvGuard.outP s at patchOutput
+      Person.Conv.Guard.Spec.outP s at patchOutput
     rw [← patchSP] at patchOutput
     refine ⟨ρ, t, ready, rank, stack, values.multiplier.trans multiplier,
       values.shift.trans shifts, values.input.trans input, ?_⟩
@@ -69,7 +69,7 @@ theorem candidate_saved_pointers {s entry v : State}
 call arguments, as certified by the body, map, and suffix replays. -/
 theorem candidate_parameter_pins {s entry v : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (origin : CandidateBodyOrigin entry v) (pc : v.pc = 0x10e4a4#64)
-    (patch : Person.ConvGuard.EndFacts s entry)
+    (patch : Person.Conv.FastPath.PatchEnd.EndFacts s entry)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
@@ -164,8 +164,8 @@ private theorem chunk_eval (a : BitVec 32) (ρ : Rel.Env) (ha : a ≤ 256#32) :
 binding for the right rank-zero cut. -/
 theorem candidate_entry_values {s entry v : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (origin : CandidateBodyOrigin entry v) (pc : v.pc = 0x10e4a4#64)
-    (patch : Person.ConvGuard.EndFacts s entry)
-    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
+    (patch : Person.Conv.FastPath.PatchEnd.EndFacts s entry)
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.Conv.Guard.Basic.Guard s)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (stackLo : 2384 ≤ (s.reg 2).toNat)
@@ -173,7 +173,7 @@ theorem candidate_entry_values {s entry v : State} {T : TokEnv} {ι : Val} {F : 
     ∃ ρ t, Person.Conv.FastPath.Prelude.InitialMap.Ready ρ t ∧ Person.Conv.FastPath.Prelude.InitialMap.RankZero ρ t v ∧
       Person.Fast.FirstCellEnv.EntryValues (blockWords s) t v ρ ∧
       v.reg 20 = blockWords s 3 * blockWords s 4 ∧
-      loadVal .ld v.mem (v.reg 2 + 112#64) = BitVec.ofNat 64 (Person.ConvGuard.D s / 8) := by
+      loadVal .ld v.mem (v.reg 2 + 112#64) = BitVec.ofNat 64 (Person.Conv.Guard.Spec.D s / 8) := by
   obtain ⟨bias, param1, param2, param3⟩ :=
     candidate_parameter_pins origin pc patch pre layout stackLo stackHi
   rcases origin with ⟨u, ρ, t, ready, rank, setupSP, packSP, args, frame, values⟩ | alternate
@@ -235,18 +235,18 @@ theorem candidate_entry_values {s entry v : State} {T : TokEnv} {ι : Val} {F : 
       intro i hi
       exact atEntry _ ((Person.Fast.FirstCellInputs.argument_bytes_outside pre layout 4 i).2.2
         (by have : i < 4 := hi; omega))
-    have ⟨_, hBound, _, wBound, _, d, _, _, od, _⟩ := (Person.ConvGuard.spec_of_guard s guard).bounds
+    have ⟨_, hBound, _, wBound, _, d, _, _, od, _⟩ := (Person.Conv.Guard.Spec.spec_of_guard s guard).bounds
     have depth : t.reg 26 = blockWords s 31 := by
-      change t.reg 26 = BitVec.ofNat 64 (Person.ConvGuard.D s)
+      change t.reg 26 = BitVec.ofNat 64 (Person.Conv.Guard.Spec.D s)
       change t.reg 26 = loadVal .lw u.mem (u.reg 13 + 16#64) at savedDepth
-      rw [savedDepth, depthRead, Person.ConvGuard.lw_eq]
-      exact signed_word_of_small _ (by change Person.ConvGuard.D s < 2 ^ 31; omega)
+      rw [savedDepth, depthRead, Person.Conv.Guard.Spec.lw_eq]
+      exact signed_word_of_small _ (by change Person.Conv.Guard.Spec.D s < 2 ^ 31; omega)
     have channels : loadVal .ld t.mem (t.reg 2 + 128#64) = blockWords s 30 := by
-      change loadVal .ld t.mem (t.reg 2 + 128#64) = BitVec.ofNat 64 (Person.ConvGuard.OD s)
+      change loadVal .ld t.mem (t.reg 2 + 128#64) = BitVec.ofNat 64 (Person.Conv.Guard.Spec.OD s)
       have h : loadVal .ld t.mem (t.reg 2 + 128#64) =
           loadVal .lw u.mem (u.reg 15 + 4#64) := values.channels
-      rw [h, chanRead, Person.ConvGuard.lw_eq]
-      exact signed_word_of_small _ (by change Person.ConvGuard.OD s < 2 ^ 31; omega)
+      rw [h, chanRead, Person.Conv.Guard.Spec.lw_eq]
+      exact signed_word_of_small _ (by change Person.Conv.Guard.Spec.OD s < 2 ^ 31; omega)
     have readShape (off : Nat) (fits : off + 4 ≤ 24) (op : LdOp) (width : op.width = 4) :
         loadVal op u.mem (u.reg 13 + BitVec.ofNat 64 off) =
           loadVal op s.mem (s.reg 13 + BitVec.ofNat 64 off) := by
@@ -262,10 +262,10 @@ theorem candidate_entry_values {s entry v : State} {T : TokEnv} {ι : Val} {F : 
       rw [rank.remainingPixels, values.pixels, savedPixels]
       change evalRW .mulw (loadVal .lw u.mem (u.reg 13 + BitVec.ofNat 64 12))
         (loadVal .lw u.mem (u.reg 13 + BitVec.ofNat 64 8)) =
-        BitVec.ofNat 64 (Person.ConvGuard.H s) * BitVec.ofNat 64 (Person.ConvGuard.W s)
-      rw [ww, hw, Person.ConvGuard.lw_eq, Person.ConvGuard.lw_eq]
-      let a := Person.ConvGuard.r32 s.mem (s.reg 13 + 8#64)
-      let b := Person.ConvGuard.r32 s.mem (s.reg 13 + 12#64)
+        BitVec.ofNat 64 (Person.Conv.Guard.Spec.H s) * BitVec.ofNat 64 (Person.Conv.Guard.Spec.W s)
+      rw [ww, hw, Person.Conv.Guard.Spec.lw_eq, Person.Conv.Guard.Spec.lw_eq]
+      let a := Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 8#64)
+      let b := Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 12#64)
       change evalRW .mulw (b.signExtend 64) (a.signExtend 64) =
         BitVec.ofNat 64 a.toNat * BitVec.ofNat 64 b.toNat
       have ha : a.toNat ≤ 128 := hBound
@@ -277,7 +277,7 @@ theorem candidate_entry_values {s entry v : State} {T : TokEnv} {ι : Val} {F : 
         simp only [evalRW, w32, Rel.Reorder.setWidth_signExtend32]
       rw [extension, signed_word_of_small _ (by rw [natAB]; omega), natAB, BitVec.ofNat_mul]
     have chunks : loadVal .ld v.mem (v.reg 2 + 112#64) =
-        BitVec.ofNat 64 (Person.ConvGuard.D s / 8) := by
+        BitVec.ofNat 64 (Person.Conv.Guard.Spec.D s / 8) := by
       have chunk := rank.chunks
       change loadVal .ld v.mem (v.reg 2 + 112#64) =
         loadVal .ld t.mem (t.reg 2 + 112#64) at chunk
@@ -285,8 +285,8 @@ theorem candidate_entry_values {s entry v : State} {T : TokEnv} {ι : Val} {F : 
       rw [chunk, savedChunks]
       change (Person.Fast.PackEntryInputs.chunkTerm
         (.lit (loadVal .lwu u.mem (u.reg 13 + BitVec.ofNat 64 16)))).W (entryEnv u) = _
-      rw [dw, Person.ConvGuard.lwu_eq]
-      let a := Person.ConvGuard.r32 s.mem (s.reg 13 + 16#64)
+      rw [dw, Person.Conv.Guard.Spec.lwu_eq]
+      let a := Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 16#64)
       change (Person.Fast.PackEntryInputs.chunkTerm (.lit (a.setWidth 64))).W (entryEnv u) =
         BitVec.ofNat 64 (a.toNat / 8)
       have ha : a ≤ 256#32 := BitVec.le_def.mpr d
@@ -299,7 +299,7 @@ theorem candidate_entry_values {s entry v : State} {T : TokEnv} {ι : Val} {F : 
     have out := saved_stack_argument setupSP frame
     have arg := patch.stackArgs 16 (by decide)
     change loadVal .ld entry.mem (s.reg 2 + (0#64 - 96#64) + 16#64) =
-      Person.ConvGuard.outP s at arg
+      Person.Conv.Guard.Spec.outP s at arg
     rw [← patchSP] at arg
     exact ⟨ρ, t, ready, rank, ⟨st.symm.trans rank.sp.symm,
       values.input.trans input,

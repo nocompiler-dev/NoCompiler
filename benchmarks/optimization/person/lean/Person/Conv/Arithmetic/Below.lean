@@ -1,7 +1,7 @@
 import Person.Conv.FastPath.Folds
 
 /-! An array `[A, A + n)` that does not wrap and ends at or below `O`: its bytes lie below `O`. -/
-namespace Person.NestArith
+namespace Person.Conv.Arithmetic.Below
 open NoCompiler
 
 theorem nowrap {A n : Word} (h : A ≤ A + n) : A.toNat + n.toNat < 2 ^ 64 := by
@@ -19,4 +19,4 @@ theorem below {A O n : Word} (hnw : A ≤ A + n) (hle : A + n ≤ O) {k : Nat} (
   rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (a := k) (by omega), Nat.mod_eq_of_lt (by omega)]
   omega
 
-end Person.NestArith
+end Person.Conv.Arithmetic.Below

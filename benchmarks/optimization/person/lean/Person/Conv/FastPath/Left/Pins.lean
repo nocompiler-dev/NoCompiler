@@ -6,7 +6,8 @@ import Person.Conv.FastPath.Left.Accumulator
 values are `tgL` (counter and accumulator 0, bound `D`, input offset 128, input row
 `IN + (y·W + x)·D`, filter row `FL + oc·D`) and whose memory is the head's with stores into the
 frame only. Its run is `PinL`. -/
-namespace Person.ConvNest
+namespace Person.Conv.FastPath.Left.Pins
+open Person.Conv.FastPath.Left.Accumulator Person.Conv.FastPath.Left.VisitCheck Person.Internal.LeftLoopObligations
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 def pinsWith (dc : Path → Tm → Option Bool) : Bool :=
@@ -18,4 +19,4 @@ def pinsWith (dc : Path → Tm → Option Bool) : Bool :=
 
 def pinsL : Bool := pinsWith dL
 
-end Person.ConvNest
+end Person.Conv.FastPath.Left.Pins

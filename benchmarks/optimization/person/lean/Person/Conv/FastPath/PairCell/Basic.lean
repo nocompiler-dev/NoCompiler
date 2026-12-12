@@ -6,13 +6,13 @@ open NoCompiler.ISA.RV64
 /-! Local comparison for one pair at the final image's machine-code addresses. -/
 
 namespace Person.Conv.FastPath.PairCell.Basic
-open Person.Fast
+open Person.Conv.Arithmetic.Finish
 
 set_option maxRecDepth 10000
 
 open NoCompiler NoCompiler.Machine NoCompiler.Rel Person.Conv.FastPath.Compare
 open Person.Conv.FinalImage (cLc cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 private abbrev body := Person.Conv.FastPath.Body.instrs 0xfff7f#20 0x77c#12 0xfff7f#20 0x708#12
 
@@ -190,7 +190,7 @@ requant function, offset and clamp. The writable address is unchanged by the cal
 theorem candidate_call_store {s sf : State} {n : Nat} (e : Fin 2)
     (pc : s.pc = 0x8dbf4#64) (live : s.exit = none)
     (ret : s.reg 1 = pairStore e - 12)
-    (args : Person.RqContract.PreW (s.reg 10) (s.reg 11) (s.reg 12))
+    (args : Person.Requant.Equal.PreW (s.reg 10) (s.reg 11) (s.reg 12))
     (run : Core.Run.N (Step cRcF Perm.top) (NoCompiler.ISA.RV64.Rel.inDom Drc) n s sf) :
     ∃ t k, Core.Steps (Step cRcF Perm.top) (NoCompiler.ISA.RV64.Rel.inDom Drc) s t ∧
       Core.Run.N (Step cRcF Perm.top) (NoCompiler.ISA.RV64.Rel.inDom Drc) k t sf ∧ k < n ∧
@@ -200,16 +200,16 @@ theorem candidate_call_store {s sf : State} {n : Nat} (e : Fin 2)
             (s.reg 27)) (s.reg 9)).setWidth 8 := by
   obtain ⟨Pre, pre, retOk, call⟩ := Person.Conv.FinalImage.callR
   let ρ : Env := ⟨Rel.regN s, fun _ _ => 0, fun _ => s.mem, uq⟩
-  have checked : (Person.RqContract.callR.pre (.var 10) (.var 11) (.var 12)).B ρ = true :=
-    (Person.RqContract.preT_iff ρ (.var 10) (.var 11) (.var 12)).mpr args
-  have alignedRet : Person.RqContract.callR.retB (s.reg 1) = true := by
+  have checked : (Person.Requant.Shared.callR.pre (.var 10) (.var 11) (.var 12)).B ρ = true :=
+    (Person.Requant.Shared.preT_iff ρ (.var 10) (.var 11) (.var 12)).mpr args
+  have alignedRet : Person.Requant.Shared.callR.retB (s.reg 1) = true := by
     rw [ret]
     rcases e with ⟨e, he⟩
     have h : e = 0 ∨ e = 1 := by omega
     rcases h with rfl | rfl
-    · change Person.RqContract.callR.retB (pairStore 0 - 12) = true
+    · change Person.Requant.Shared.callR.retB (pairStore 0 - 12) = true
       decide
-    · change Person.RqContract.callR.retB (pairStore 1 - 12) = true
+    · change Person.Requant.Shared.callR.retB (pairStore 1 - 12) = true
       decide
   obtain ⟨u, m, rest, lt, steps, upc, ulive, regs, _⟩ :=
     call s sf n pc live (retOk _ alignedRet) (pre ρ _ _ _ checked) run
@@ -277,7 +277,7 @@ theorem scalar_store_matches_candidate_call
     (siteL : l.pc ∈ scalarStores) (stepL : Step cLc P l l')
     (pc : s.pc = 0x8dbf4#64) (live : s.exit = none)
     (ret : s.reg 1 = pairStore e - 12)
-    (args : Person.RqContract.PreW (s.reg 10) (s.reg 11) (s.reg 12))
+    (args : Person.Requant.Equal.PreW (s.reg 10) (s.reg 11) (s.reg 12))
     (run : Core.Run.N (Step cRcF Perm.top) (NoCompiler.ISA.RV64.Rel.inDom Drc) n s sf)
     (addr : ea l 11 0 = ea s 23 (pairOffset e))
     (valueL : l.reg 10 = finTU.W ρ) (contract : ρ.u = uq)

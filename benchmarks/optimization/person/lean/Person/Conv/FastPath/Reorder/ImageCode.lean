@@ -4,14 +4,14 @@ import Person.Conv.FastPath.Reorder.Code
 # ConvPerChannel's reorder at the image's addresses: the right code
 
 `cRI` holds what the patched image runs on the right: requant's original words at `0x8dbf4` (the
-fast requant is a nested region of its own, `Person.RqFastL4`) and the new segment at `0x10e000`
-as placed in the ConvHot image (`Person.ConvGuard.codeI`, `0x624` bytes: `nc_conv_patch`,
+fast requant is a nested region of its own, `Person.Requant`) and the new segment at `0x10e000`
+as placed in the ConvHot image (`Person.Conv.Guard.ImageCode.codeI`, `0x624` bytes: `nc_conv_patch`,
 `nc_conv_guard` at `0x10e094`, `nc_conv_body` at `0x10e2e0`, `nc_pair_dot` at `0x10e558`, the
 trampoline at `0x10e61c`), with unused words (`0`, which decodes to nothing) between them. Against
 `cR` (linked at `0x8dc80`) every word moves by `0x80414` except the two requant calls' `auipc`/`jalr`
 pairs. The left code is `cL`: the original's text is the left image's.
 -/
-namespace Person.ConvReorder
+namespace Person.Conv.FastPath.Reorder.ImageCode
 open NoCompiler
 
 /-- Requant's original words at `0x8dbf4`, `131296` unused words, then the new segment. -/
@@ -21,4 +21,4 @@ def cRI : Code := ⟨0x8dbf4#64, #[0x0a0666b3#32, 0x00d5153b#32, 0x800006b7#32, 
 /-- Requant, `nc_conv_body`, `nc_pair_dot` at the image's addresses. -/
 def DRI : Dom := [(0x8dbf4, 0x8c), (0x10e2e0, 0x278), (0x10e558, 0xbc)]
 
-end Person.ConvReorder
+end Person.Conv.FastPath.Reorder.ImageCode

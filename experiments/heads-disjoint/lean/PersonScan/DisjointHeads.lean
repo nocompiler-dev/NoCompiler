@@ -16,7 +16,7 @@ typed contract. -/
 namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 open Person.Conv.FinalImage (cLc cRcF)
-open Person.ConvHot (Drc ec)
+open Person.Program.Replacement.Hot (Drc ec)
 
 theorem agz_self (s : State) : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ (fun _ => False) s s :=
   ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
@@ -37,7 +37,7 @@ private theorem within_setup {s : State} {off count : Nat} {x : Word}
 /-- **The original's head**: the prelude to the disjoint cut at rank 0. -/
 theorem left_head_plain (T : Typed.TokEnv) {ι : Typed.Val} {F : Typed.TokFp} {s finish : State}
     (entry : Entry Drc ec s) (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s)
-    (guard : Person.ConvGuard.Guard s)
+    (guard : Person.Conv.Guard.Basic.Guard s)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (stackLo : 2384 ≤ (s.reg 2).toNat) (stackHi : (s.reg 2).toNat ≤ 2 ^ 60)
@@ -60,13 +60,13 @@ theorem left_head_plain (T : Typed.TokEnv) {ι : Typed.Val} {F : Typed.TokFp} {s
 /-- **The candidate's head**: the jump, the patch and the guard, the body's setup and pack to
     the disjoint cut at rank 0 (`0x10e4a4`). -/
 theorem right_head_plain (T : Typed.TokEnv) {ι : Typed.Val} {F : Typed.TokFp} {s finish : State}
-    (entry : Entry Drc ec s) (hh : Person.ConvGuard.Hyp s) (guard : Person.ConvGuard.Guard s)
+    (entry : Entry Drc ec s) (hh : Person.Conv.Guard.Basic.Hyp s) (guard : Person.Conv.Guard.Basic.Guard s)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (stackLo : 2384 ≤ (s.reg 2).toNat) (stackHi : (s.reg 2).toNat ≤ 2 ^ 60)
     (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) s finish) :
-    ∃ body v, Person.ConvGuard.EndFacts s body ∧
+    ∃ body v, Person.Conv.FastPath.PatchEnd.EndFacts s body ∧
       NoCompiler.Machine.MemoryFrame [NoCompiler.ISA.RV64.Spec.stackRegion body 2288] body.mem v.mem ∧
       Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) s v ∧
       Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) v finish ∧ aligned (v.reg 1) 4 ∧

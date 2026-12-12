@@ -15,7 +15,7 @@ namespace Person.Conv.Original.Exit
 open NoCompiler NoCompiler.Machine NoCompiler.Typed NoCompiler.ISA.RV64.Typed NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Deployment.RV64
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
-open Person.ConvHot (Drc ec)
+open Person.Program.Replacement.Hot (Drc ec)
 
 abbrev σL : Sig := Person.Conv.FinalImage.σL
 abbrev cLc : Code := Person.Conv.FinalImage.cLc

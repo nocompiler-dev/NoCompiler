@@ -11,7 +11,7 @@ The original requant (`codeL`, 0x8dbf4) executed symbolically once, from its ent
 uninterpreted functions are `uL` (`NoCompiler.ISA.RV64.Rel.Lowered.machU uL`): a call of 0x8dbf4 is one step, a0–a5 set
 to `uf k a0 a1 a2`. The code is never executed again at a call.
 -/
-namespace Person.RqContract
+namespace Person.Requant.Contract
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 /-- requant's bytes. -/
@@ -19,7 +19,7 @@ def DL : Dom := [(0x8dbf4, 140)]
 
 /-- requant from its entry to its return, once. -/
 def runL : Option Side :=
-  summ NoCompiler.ISA.RV64.Rel.Lowered.isa Person.RqFastL4.codeL DL (fun op m a => .ld op m a) none 200 (CallC.entry 0x8dbf4)
+  summ NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Requant.Defs.codeL DL (fun op m a => .ld op m a) none 200 (CallC.entry 0x8dbf4)
 
 def tL : Side := runL.getD (CallC.entry 0)
 
@@ -60,7 +60,7 @@ theorem tL_pure : (List.range 6).all (fun k => (tL.regs (10 + k)).pure' &&
   native_decide
 
 theorem rqL_sem (u : Nat → Word → Word → Word → Word) (hu : ∀ k, k < 6 → u k = uL k) :
-    CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra Person.RqFastL4.codeL DL callL := by
+    CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra Person.Requant.Defs.codeL DL callL := by
   refine CallC.sem_of_summ (NoCompiler.ISA.RV64.Rel.Lowered.symU u) rfl (fun _ => rfl) (fun _ _ _ => trivial)
     (fuel := 200) runL_eq (fun _ _ _ => True) (fun _ _ _ _ _ => trivial)
     (fun w h => by simp only [callL, decide_eq_true_eq] at h; exact h) tL_pc tL_mem tL_keep ?_
@@ -83,4 +83,4 @@ theorem rqL_sem (u : Nat → Word → Word → Word → Word) (hu : ∀ k, k < 6
   simp only [Bool.or_eq_true, beq_iff_eq] at this
   rcases this with (rfl | rfl) | rfl <;> simp [envA]
 
-end Person.RqContract
+end Person.Requant.Contract

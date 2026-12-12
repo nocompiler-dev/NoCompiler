@@ -5,7 +5,7 @@
 #   relaxation (`-mno-relax`, `.option norelax`): the assembler resolves every branch and `jal`
 #   inside the section, and the only relocations are six R_RISCV_CALL auipc+jalr pairs
 #   (lean/NoCompiler/Rel/ObjLink.lean; this object: Person.Conv.Object). The bytes are the words
-#   the Lean proofs read (Person.ConvGuard.codeI) but for those pairs' immediates;
+#   the Lean proofs read (Person.Conv.Guard.ImageCode.codeI) but for those pairs' immediates;
 # - two undefined symbols:
 #     nc_fallback                                     the original ConvPerChannel (guard false)
 #     _ZN6tflite5micro29MultiplyByQuantizedMultiplierEiii   requant (called twice by nc_conv_body)

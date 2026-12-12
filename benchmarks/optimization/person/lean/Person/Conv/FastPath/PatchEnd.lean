@@ -16,7 +16,8 @@ state (`runsWith_end`). -/
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
-namespace Person.ConvGuard
+namespace Person.Conv.FastPath.PatchEnd
+open Person.Conv.FastPath.PatchRun Person.Conv.Guard.ImageCode
 open NoCompiler NoCompiler.Rel
 
 /-- The end `sp`. -/
@@ -114,4 +115,4 @@ theorem patch_end {s : State} (hpc : s.pc = eI) (hlive : s.exit = none)
     runTrI.search)) hx hexits hpc hlive hret hra hpre
   exact ⟨u, run, endFull_sound (List.all_eq_true.mp hall o ho) hp hr⟩
 
-end Person.ConvGuard
+end Person.Conv.FastPath.PatchEnd

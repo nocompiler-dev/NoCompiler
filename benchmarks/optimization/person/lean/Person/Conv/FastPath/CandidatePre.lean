@@ -236,7 +236,7 @@ theorem field32 {ι : Val} {s : State} {r : Nat} {v : Nat} {off : Nat} (hr : r <
     (hlen : ι v + 24 ≤ 2 ^ 64) (hoff : off ≤ 20)
     {t : Nat} (hf : ((readLE s.mem (BitVec.ofInt 64 (ι v + off)) 4 : Nat) : Int) % 2 ^ 32 = ι t % 2 ^ 32)
     (ht0 : 0 ≤ ι t) (ht : ι t < 2 ^ 31) :
-    ((Person.ConvGuard.r32 s.mem (Rel.regN s r + BitVec.ofNat 64 off)).toNat : Int) = ι t := by
+    ((Person.Conv.Guard.Spec.r32 s.mem (Rel.regN s r + BitVec.ofNat 64 off)).toNat : Int) = ι t := by
   have hl := (s.reg ⟨r, hr⟩).isLt
   have ha : BitVec.ofInt 64 (ι v + off) = Rel.regN s r + BitVec.ofNat 64 off := by
     apply BitVec.eq_of_toNat_eq
@@ -244,16 +244,16 @@ theorem field32 {ι : Val} {s : State} {r : Nat} {v : Nat} {off : Nat} (hr : r <
     rw [BitVec.toNat_ofInt, BitVec.toNat_add, BitVec.toNat_ofNat]
     omega
   rw [ha] at hf
-  simp only [Person.ConvGuard.r32, BitVec.toNat_ofNat]
+  simp only [Person.Conv.Guard.Spec.r32, BitVec.toNat_ofNat]
   omega
 
 /-- **The guard's facts in conv's valuation**: `D` (v13) a positive multiple of 8, `OD` (v14) of
     2. -/
 theorem guard_iota (T : TokEnv) {ι : Val} {F : TokFp} {s : State} (hpre : σL.Pre T ι F s)
-    (hg : Person.ConvGuard.Guard s) :
+    (hg : Person.Conv.Guard.Basic.Guard s) :
     8 ≤ ι 13 ∧ ι 13 % 8 = 0 ∧ ι 14 % 2 = 0 ∧ 2 ≤ ι 14 := by
   obtain ⟨hregs, hw, hval, -⟩ := hpre
-  have sp := (Person.ConvGuard.spec_of_guard s hg).bounds
+  have sp := (Person.Conv.Guard.Spec.spec_of_guard s hg).bounds
   simp [σL, Person.Conv.FinalImage.σL, Export.conv_orig_rq_typed.sig_conv_orig, Constr.holds,
     Constr.eval, IExpr.eval] at hw
   obtain ⟨-, -, -, -, -, -, -, -, -, ⟨h13a, h13b⟩, ⟨h14a, h14b⟩, -⟩ := hw
@@ -268,9 +268,9 @@ theorem guard_iota (T : TokEnv) {ι : Val} {F : TokFp} {s : State} (hpre : σL.P
   simp [HasInt, IExpr.eval] at r13 r15
   obtain ⟨a0, a24, -, -, -, -, hlo13, hhi13, hf13⟩ := h3
   obtain ⟨b0, b24, ⟨-, hlo14, hhi14, hf14⟩, -⟩ := h5
-  have eD : (Person.ConvGuard.D s : Int) = ι 13 :=
+  have eD : (Person.Conv.Guard.Spec.D s : Int) = ι 13 :=
     field32 (r := 13) (by decide) r13 a0 a24 (by decide) hf13 (by omega) hhi13
-  have eOD : (Person.ConvGuard.OD s : Int) = ι 14 :=
+  have eOD : (Person.Conv.Guard.Spec.OD s : Int) = ι 14 :=
     field32 (r := 15) (by decide) r15 b0 b24 (by decide) hf14 (by omega) hhi14
   obtain ⟨-, -, -, -, d1, -, d8, o1, -, o2⟩ := sp
   omega

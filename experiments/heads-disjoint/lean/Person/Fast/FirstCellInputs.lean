@@ -7,7 +7,7 @@ open NoCompiler.ISA.RV64
 spans read by the preludes are used to transport this valuation. -/
 namespace Person.Fast.FirstCellInputs
 open NoCompiler NoCompiler.Rel NoCompiler.Machine NoCompiler.Typed
-open Person.ConvGuard (H W D OD outP biasP r32)
+open Person.Conv.Guard.Spec (H W D OD outP biasP r32)
 open Person.Conv.FastPath.CandidatePre (σL)
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 
@@ -36,9 +36,9 @@ theorem bound (s : State) : Person.ConvReorder.WB s (blockWords s) := by
 
 theorem output (s : State) : blockWords s 29 = outP s := rfl
 
-theorem count {s : State} (guard : Person.ConvGuard.Guard s) :
+theorem count {s : State} (guard : Person.Conv.Guard.Basic.Guard s) :
     (blockWords s 3 * blockWords s 4 * blockWords s 30).toNat = H s * W s * OD s := by
-  obtain ⟨_, h, _, w, _, _, _, _, d, _⟩ := (Person.ConvGuard.spec_of_guard s guard).bounds
+  obtain ⟨_, h, _, w, _, _, _, _, d, _⟩ := (Person.Conv.Guard.Spec.spec_of_guard s guard).bounds
   have area := Nat.mul_le_mul h w
   have volume := Nat.mul_le_mul area d
   change (BitVec.ofNat 64 (H s) * BitVec.ofNat 64 (W s) *
@@ -170,7 +170,7 @@ theorem agree {l r : State} {Z : Word → Prop} {T : TokEnv} {ι : Val} {F : Tok
     rw [← regs 10] at read ⊢
     exact NoCompiler.Rel.loadVal_congr .lw read
   have out : outP l = outP r := by
-    unfold outP Person.ConvGuard.stk
+    unfold outP Person.Conv.Guard.Spec.stk
     have read := arg 16 (by decide)
     rw [← regs 2] at read ⊢
     exact NoCompiler.Rel.loadVal_congr .ld read

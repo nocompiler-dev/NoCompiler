@@ -8,7 +8,7 @@ open NoCompiler.ISA.RV64.Rel
 
 The image (`conv/scripts/image.py` over the tool's `cand.elf`, `verify person-orig.elf:ConvPerChannel
 conv_cand.s:nc_conv_patch --stack-zone 2400 --no-build`):
-- requant (`0x8dbf4`, 140 bytes) replaced in place by the verified candidate (`Person.RqFastL4`);
+- requant (`0x8dbf4`, 140 bytes) replaced in place by the verified candidate (`Person.Requant`);
 - ConvPerChannel (`0x8d3e8`): its first instruction a jump to the candidate in a new segment at
   `0x10e000` (code `0x61c` bytes, then the trampoline at `0x10e61c`: the displaced
   `addi sp, sp, -352`, a jump to `0x8d3ec`). The candidate calls requant at `0x8dbf4`.
@@ -19,17 +19,18 @@ hot patch entered at `0x8d3e8` (`Dc`: the jump and the new segment), run inside 
 behaviour:
 - `FastEquiv`: with the guard true, the patch's run matches the original's (P/V's `fast_equiv`);
 - `GuardFalseM`: with the guard false, the patch reaches the trampoline and the original's body
-  runs from there (`Person.ConvGuard.guard_false_img`).
+  runs from there (`Person.Conv.Guard.Image.guard_false_img`).
 
 `Hyp` (the structures the guard reads lie above its frame: the call site's layout) is part of the
 hot region's entry precondition `Prc`, so it is among the entry obligations (`hentryc`).
 -/
 
-namespace Person.ConvHot
+namespace Person.Program.Replacement.Hot
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
-open Person.RqFastL4 (fnL obsV)
+open Person.Requant.Defs (fnL)
+open Person.Requant.Region (obsV)
 
 /-- ConvPerChannel's entry. -/
 def ec : Word := 0x8d3e8
@@ -43,12 +44,12 @@ def Dq : Dom := regionDL fnL []
 /-- Where the hot region runs: the patch, ConvPerChannel's body (the fallback) and requant. -/
 def Drc : Dom := Dc ++ [(0x8d3ec, 0x8db84 - 0x8d3ec)] ++ Dq
 
-/-- The hot region's guard over the machine state (`Person.ConvGuard.Guard`). -/
-def GuardM (l : NoCompiler.ISA.RV64.Mixed.State) : Prop := Person.ConvGuard.Guard l.integer
+/-- The hot region's guard over the machine state (`Person.Conv.Guard.Basic.Guard`). -/
+def GuardM (l : NoCompiler.ISA.RV64.Mixed.State) : Prop := Person.Conv.Guard.Basic.Guard l.integer
 
 /-- The hot region's entry precondition: `Hyp` and the typed entry facts `Pt`. -/
 def Prc (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop :=
-  fun Z s => Person.ConvGuard.Hyp s ∧ Pt Z s
+  fun Z s => Person.Conv.Guard.Basic.Hyp s ∧ Pt Z s
 
 section
 variable (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
@@ -96,7 +97,7 @@ theorem conv_hot (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image) (s0 
     (Z : Word → Prop) (K : DeadMap) (S : StackMap) (T : Typed.TokEnv)
     (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop)
     -- requant in place (as in `Person.Requant.InPlace`)
-    (hbL : bindB imgL Person.RqFastL4.codeL = true) (hbR : bindB imgR Person.RqFastL4.codeR = true)
+    (hbL : bindB imgL Person.Requant.Defs.codeL = true) (hbR : bindB imgR Person.Requant.Defs.codeR = true)
     (hinq : regionInOk imgR.fetch Dq K obsV = true) (heq : Dq.mem fnL.entry)
     (hSq : S.lookup fnL.entry = none)
     (hexitq : ExitHyp E imgL fullDom s0 Dq K obsV)
@@ -109,15 +110,15 @@ theorem conv_hot (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image) (s0 
     (hsafe : FaultFreeS (stepM E imgL) (inP fullDom) s0) (hterm : TermS (stepM E imgL) (inP fullDom) s0)
     -- checked by the tool (the image scans)
     (hcfiq : CfiHyp E imgL fullDom s0 Dq fnL.entry) (hcfic : CfiHyp E imgL fullDom s0 Dc ec)
-    (hentryq : EntryHypE E imgL fullDom s0 Dq fnL.entry (sigPreRdV fnL Person.RqFastL4.fnR T) Z)
+    (hentryq : EntryHypE E imgL fullDom s0 Dq fnL.entry (sigPreRdV fnL Person.Requant.Defs.fnR T) Z)
     (hentryc : EntryHypE E imgL fullDom s0 Dc ec (Prc Pt) Z)
     (hmiss : MissHypM E imgL fullDom s0 Dq Z) (hstep : DeadWStepHyp E imgL fullDom s0 Z K S)
     (hsys : SysHypW E imgL imgR fullDom s0 Z K S) :
     ∃ gs : List (SegW E imgL imgR fullDom s0 Z K S),
       Core.TotalRefine (stepM E imgL) (stepM E imgR) (inP fullDom) (inP fullDom)
         (InvMW E imgL fullDom s0 Z K S gs) s0 r0 :=
-  refine_inPlace_hotPatch (Person.RqFastL4.region_equiv T) hbL hbR hinq heq hSq hexitq
+  refine_inPlace_hotPatch (Person.Requant.Region.region_equiv T) hbL hbR hinq heq hSq hexitq
     GuardM dc_drc dq_drc hdisj (fun _ _ => fullDom_mem _) hfast hfalse hfetch ag0 hsafe hterm
     hcfiq hcfic hentryq hentryc hmiss hstep hsys
 
-end Person.ConvHot
+end Person.Program.Replacement.Hot

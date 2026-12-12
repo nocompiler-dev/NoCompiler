@@ -5,7 +5,6 @@ open NoCompiler.ISA.RV64
 namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast
 
 def nextPairEnv (ρ : Env) (u : State) : Env :=
   ⟨fun i => if i = 39 then ρ.w 39 + 1#64 else if i = 40 then 0#64 else ρ.w i, ρ.h,

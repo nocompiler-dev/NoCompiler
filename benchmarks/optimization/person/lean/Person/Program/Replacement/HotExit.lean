@@ -23,7 +23,7 @@ For `Person.Conv.FastPath.Equiv.fastEquiv_of_regionEqVZ` over `Drc` from the pat
 namespace Person.Program.Replacement.HotExit
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64
-open Person.ConvHot
+open Person.Program.Replacement.Hot
 
 /-- The typed entry facts with the entry `ra` outside the hot region. -/
 def PtRa (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop :=

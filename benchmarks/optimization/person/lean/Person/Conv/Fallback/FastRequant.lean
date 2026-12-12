@@ -8,7 +8,7 @@ open NoCompiler.ISA.RV64.Rel
 
 The original's body runs in lockstep with the candidate's as in `Person.Conv.Fallback.Lockstep.lockstep`
 (the same instructions there); at each requant call the candidate runs the fast requant
-(`Person.RqFastL4.codeR`) where the original runs its own. That segment: `region_equiv` from the
+(`Person.Requant.Defs.codeR`) where the original runs its own. That segment: `region_equiv` from the
 original's state at the call (both sides from the same state) relates the original's requant run
 to a fast one, and a lockstep of the fast requant (`codeR` reads none of `t0..t6`, `a4..a7` before
 writing them: the table `Person.Generated.Mask.Requant`, `nocompiler equiv dev fn-mask` over
@@ -23,16 +23,19 @@ the shift in `[-31, 31]`, the sign-extended arguments) at each call reached on t
 
 set_option maxRecDepth 100000
 
-namespace Person.ConvFn
+namespace Person.Conv.Fallback.FastRequant
+open Person.Conv.Contract Person.Conv.Fallback.Basic Person.Conv.FunctionMain
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
 open NoCompiler.Machine NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Congr NoCompiler.Logic
-open Person.ConvHot (Drc ec Dq)
+open Person.Program.Replacement.Hot (Drc ec Dq)
 open Person.Conv.FinalImage (cLc)
-open Person.ConvGuard (codeI eI certAlI stepA stepA_pc)
+open Person.Conv.Guard.ImageCode (codeI eI certAlI)
+open Person.Conv.Guard.Image (stepA stepA_pc)
 open Person.Conv.Fallback.Lockstep (Inv M Zof inRD inPro inRQ vLeR vLeR_sound pcs succs exec_succ
   exec_jalr step_rel)
 open Person.Generated.Mask.Conv (calls exits)
-open Person.RqFastL4 (codeL codeR fnL fnR obsV region_equiv)
+open Person.Requant.Defs (codeL codeR fnL fnR)
+open Person.Requant.Region (obsV region_equiv)
 
 /-! ## Runs -/
 
@@ -64,7 +67,7 @@ theorem run_code {c1 c2 : Code} {D : Dom} (hag : Person.Conv.Code.instrEqDomB c1
   | step hin st _ ih =>
     exact .step hin (Person.Conv.Compose.step_code (Person.Conv.Code.instrEqDom_sound hag _ hin) st) ih
 
-theorem dq_sub : ∀ u, inDom Dq u → inDom Drc u := fun _ h => ⟨Person.ConvHot.dq_drc _ h.1, h.2⟩
+theorem dq_sub : ∀ u, inDom Dq u → inDom Drc u := fun _ h => ⟨Person.Program.Replacement.Hot.dq_drc _ h.1, h.2⟩
 
 /-! ## The tables -/
 
@@ -361,7 +364,7 @@ theorem segment (T : Typed.TokEnv) {x1 y1 x' : State} (hi : Inv x1) (hq : x1.pc 
     · rw [hq] at h ⊢; exact vLeR_sound hmr r h
     · intro hz; have h1 := hz.1; rw [hq, hpro] at h1; cases h1
   obtain ⟨yr, hyr, agY⟩ := lockR hr' y1 (hq ▸ hinq) hraD hraA hi.live ag1
-  refine ⟨xr, yr, hq1, Person.ConvFn.steps_lift eq_dqR Person.ConvHot.dq_drc hyr,
+  refine ⟨xr, yr, hq1, Person.Conv.FunctionMain.steps_lift eq_dqR Person.Program.Replacement.Hot.dq_drc hyr,
     ⟨hinvr, (ret_facts hretr).2.2.1, hspr, ?_⟩⟩
   have hv := (ret_facts hretr).2.2.2.2
   refine ⟨fun r h => ?_, fun _ _ => rfl, fun p _ => (agR.mem p id).trans (agY.mem p id),
@@ -429,7 +432,7 @@ theorem lockstepB (T : Typed.TokEnv) {x x' : State}
           · obtain ⟨xr, yr, hq', hsy, hnr⟩ :=
               segment T hinv1 hpc1 hsp1 (hpre1 x1 (.refl _) hpc1) hr1 rest
             obtain ⟨y', hy', ag⟩ := ih yr (.inr ⟨xr, hq', hnr⟩) hx1 hpre1
-            exact ⟨y', .step hiny sty (Person.ConvFn.run_of_steps hsy hy'), ag⟩
+            exact ⟨y', .step hiny sty (Person.Conv.FunctionMain.run_of_steps hsy hy'), ag⟩
       · have hout := hexit hc
         have hn1 : ¬ inDom Drc x1 := fun h => hx x x1 (.refl _) hc st h.1
         have hx' : x' = x1 := by
@@ -489,4 +492,4 @@ theorem fallback_fast (T : Typed.TokEnv) :
 
 #print axioms fallback_fast
 
-end Person.ConvFn
+end Person.Conv.Fallback.FastRequant

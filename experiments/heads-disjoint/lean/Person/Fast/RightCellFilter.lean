@@ -16,7 +16,7 @@ theorem row_byte {ρ : Env} {channel i : Word}
     (channels : (ρ.w 30).toNat ≤ 256) (depth : (ρ.w 31).toNat ≤ 256)
     (row : channel.toNat < (ρ.w 30).toNat) (byte : i.toNat < (ρ.w 31).toNat) :
     (filterRegion ρ).mem (ρ.w 16 + channel * ρ.w 31 + i) := by
-  have index := Person.NestArith.rowR row byte
+  have index := Person.Conv.Arithmetic.RightVisit.rowR row byte
   have full := Nat.mul_le_mul channels depth
   change (ρ.w 16 + channel * ρ.w 31 + i - ρ.w 16).toNat < (ρ.w 30 * ρ.w 31).toNat
   have difference : ρ.w 16 + channel * ρ.w 31 + i - ρ.w 16 = channel * ρ.w 31 + i := by
@@ -38,7 +38,7 @@ theorem outside_cell_writes {ρ : Env} {channel i : Word}
     (row : channel.toNat < (ρ.w 30).toNat) (byte : i.toNat < (ρ.w 31).toNat) :
     let x := ρ.w 16 + channel * ρ.w 31 + i
     ¬ (zoneR (ρ.w 2) 0 136).mem x ∧
-      ∀ c ∈ [Person.ConvNest.c0R, Person.ConvNest.c1R], c.W ρ ≠ x := by
+      ∀ c ∈ [Person.Conv.FastPath.Right.VisitTable.c0R, Person.Conv.FastPath.Right.VisitTable.c1R], c.W ρ ≠ x := by
   have inside := row_byte channels depth row byte
   apply DisjointVisit.read_misses_stores coords inside
   · intro x member
@@ -52,17 +52,17 @@ theorem outside_cell_writes {ρ : Env} {channel i : Word}
 typed filter capability and the same block words used at rank zero. -/
 theorem frame_of_entry {s : State} {ρ : Env} {T : Typed.TokEnv}
     {ι : Typed.Val} {F : Typed.TokFp}
-    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.Conv.Guard.Basic.Guard s)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (shared : ∀ j, j < 32 → ρ.w j = FirstCellInputs.blockWords s j) :
     ∀ x, (filterRegion ρ).mem x → ¬ (zoneR (ρ.w 2) 0 2384).mem x := by
-  obtain ⟨_, _, _, _, _, d, _, _, od, _⟩ := (Person.ConvGuard.spec_of_guard s guard).bounds
+  obtain ⟨_, _, _, _, _, d, _, _, od, _⟩ := (Person.Conv.Guard.Spec.spec_of_guard s guard).bounds
   intro x inFilter hit
   change (x - ρ.w 16).toNat < (ρ.w 30 * ρ.w 31).toNat at inFilter
   rw [shared 16 (by decide), shared 30 (by decide), shared 31 (by decide)] at inFilter
   change (x - OperandRanges.address s 6).toNat <
-    (BitVec.ofNat 64 (Person.ConvGuard.OD s) * BitVec.ofNat 64 (Person.ConvGuard.D s)).toNat at inFilter
+    (BitVec.ofNat 64 (Person.Conv.Guard.Spec.OD s) * BitVec.ofNat 64 (Person.Conv.Guard.Spec.D s)).toNat at inFilter
   have small := Nat.mul_le_mul od d
   rw [← BitVec.ofNat_mul, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at inFilter
   have member : (6 : Nat) ∈ OperandRanges.arrays := by decide
@@ -81,13 +81,13 @@ theorem lane_outside_cell_writes {ρ : Env} {i : Word} (lane : Fin 2)
     (depth : (ρ.w 31).toNat ≤ 256) (byte : i.toNat < (ρ.w 31).toNat) :
     let x := ρ.w 16 + (2#64 * ρ.w 39 + BitVec.ofNat 64 lane.val) * ρ.w 31 + i
     ¬ (zoneR (ρ.w 2) 0 136).mem x ∧
-      ∀ c ∈ [Person.ConvNest.c0R, Person.ConvNest.c1R], c.W ρ ≠ x := by
-  have channels := Person.ConvNest.fact_of coords
+      ∀ c ∈ [Person.Conv.FastPath.Right.VisitTable.c0R, Person.Conv.FastPath.Right.VisitTable.c1R], c.W ρ ≠ x := by
+  have channels := Person.Conv.FastPath.Left.VisitTable.fact_of coords
     (show NLemma.leT (.var 30) (.lit 256) ∈ coordinateFacts by decide)
-  have odd := Person.ConvNest.fact_of coords
+  have odd := Person.Conv.FastPath.Left.VisitTable.fact_of coords
     (show .br .bltu (.rop .add (.rop .mul (.lit 2) (.var 39)) (.lit 1)) (.var 30)
       ∈ coordinateFacts by decide)
-  have pair := Person.ConvNest.fact_of coords
+  have pair := Person.Conv.FastPath.Left.VisitTable.fact_of coords
     (show .br .bltu (.var 39) (.lit 128) ∈ coordinateFacts by decide)
   simp only [NLemma.leT_B, Tm.W_var, Tm.W_lit] at channels
   simp only [Tm.B_br, Tm.W_var, Tm.W_lit, Tm.W_rop, evalBr, evalR, BitVec.ult] at odd pair
@@ -107,7 +107,7 @@ theorem lane_outside_cell_writes {ρ : Env} {i : Word} (lane : Fin 2)
   omega
 
 
-open Person.ConvNest (c0R c1R)
+open Person.Conv.FastPath.Right.VisitTable (c0R c1R)
 
 /-- The concrete two-lane replay preserves the packed word and the source
 bytes for its current pair. This works for a pixel continuation, where
@@ -162,8 +162,8 @@ theorem preserve_buffer {s u : State} {ρ next : Env}
     (memBefore : ρ.m 1 = s.mem) (memAfter : next.m 1 = u.mem)
     (sp : next.w 2 = ρ.w 2) (filter : next.w 16 = ρ.w 16)
     (count : next.w 31 = ρ.w 31) (pair : next.w 39 = ρ.w 39)
-    (old : PairCellRightSegment.bufferInv.Holds 1 ρ) :
-    PairCellRightSegment.bufferInv.Holds 1 next := by
+    (old : Person.Conv.FastPath.Right.SegmentFrame.bufferInv.Holds 1 ρ) :
+    Person.Conv.FastPath.Right.SegmentFrame.bufferInv.Holds 1 next := by
   intro i hi
   change i < next.w 31 at hi
   rw [count] at hi

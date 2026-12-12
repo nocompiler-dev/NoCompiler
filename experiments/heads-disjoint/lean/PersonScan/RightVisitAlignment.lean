@@ -4,7 +4,6 @@ open NoCompiler.ISA.RV64
 namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast
 
 /-- Stack alignment comes from the fixed entry valuation and the exact
 frame size. Every recovered right cut uses that same pointer. -/

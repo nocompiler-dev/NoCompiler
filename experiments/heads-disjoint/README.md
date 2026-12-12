@@ -1,6 +1,6 @@
 # Heads by the disjoint route (work in progress, not built)
 
-`Person.ConvFn.conv_fn` (benchmarks/optimization/person) proves ConvPerChannel's function-level
+`Person.Conv.Function.conv_fn` (benchmarks/optimization/person) proves ConvPerChannel's function-level
 equivalence under the named hypothesis `Heads T`: both preludes reach the loop nests' rank-zero
 heads with matching block words. This directory holds the unfinished material for discharging it.
 Nothing here is a lake target. The imports follow the person library's reorganization (module paths

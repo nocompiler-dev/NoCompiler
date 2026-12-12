@@ -4,9 +4,9 @@ import Person.Conv.Arithmetic.Below
 
 /-! The odd lane's requant parameters are outside the preceding even store. -/
 
-namespace Person.Fast.PairCellRightFrame
+namespace Person.Conv.FastPath.Right.Frame
 
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.ConvNest
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.Conv.FastPath.Left.VisitTable Person.Conv.FastPath.Right.VisitTable
 
 /-- Cut facts needed independently of the requant shift precondition. -/
 def cutFacts : List Tm :=
@@ -29,8 +29,8 @@ private def arrayEnd (k : Nat) : Tm := .rop .add (.var k) (.rop .mul (.lit 4) (.
 theorem read_separated {ρ : Env} (hp : path.Holds ρ) {k : Nat}
     (hk : k ∈ ([11, 12, 17] : List Nat)) (readLane writeLane : Fin 2) :
     (disjT (parameterAddr k readLane) (storeAddr writeLane) 4 1).B ρ = true := by
-  have hf : P0R.Holds ρ := by
-    have sub : P0R.all (fun q => path.contains q) = true := by native_decide
+  have hf : Person.Conv.FastPath.Right.VisitCheck.P0R.Holds ρ := by
+    have sub : Person.Conv.FastPath.Right.VisitCheck.P0R.all (fun q => path.contains q) = true := by native_decide
     intro q hq
     exact hp q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
   have h := headR hf
@@ -53,8 +53,8 @@ theorem read_separated {ρ : Env} (hp : path.Holds ρ) {k : Nat}
     BitVec.le_def.mpr (Nat.le_of_not_gt (of_decide_eq_false po))
   have on : ρ.w 29 ≤ ρ.w 29 + ρ.w 3 * ρ.w 4 * ρ.w 30 :=
     BitVec.le_def.mpr (Nat.le_of_not_gt (of_decide_eq_false ow))
-  have outLimit := Person.NestArith.nowrap on
-  have parameter := Person.NestArith.nowrap n1
+  have outLimit := Person.Conv.Arithmetic.Below.nowrap on
+  have parameter := Person.Conv.Arithmetic.Below.nowrap n1
   have scaled : (4#64 * ρ.w 30).toNat = 4 * (ρ.w 30).toNat := by
     rw [BitVec.toNat_mul]
     exact Nat.mod_eq_of_lt (by change 4 * (ρ.w 30).toNat < 2 ^ 64; omega)
@@ -119,8 +119,8 @@ theorem storeAddr_output_range {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
     (ρ.w 29).toNat ≤ ((storeAddr lane).W ρ).toNat ∧
       ((storeAddr lane).W ρ).toNat <
         (ρ.w 29).toNat + (ρ.w 3).toNat * (ρ.w 4).toNat * (ρ.w 30).toNat := by
-  have hf : P0R.Holds ρ := by
-    have sub : P0R.all (fun q => path.contains q) = true := by native_decide
+  have hf : Person.Conv.FastPath.Right.VisitCheck.P0R.Holds ρ := by
+    have sub : Person.Conv.FastPath.Right.VisitCheck.P0R.all (fun q => path.contains q) = true := by native_decide
     intro q hq
     exact hp q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
   obtain ⟨_, hj, _, _, _, _, _, _, _, _⟩ := headR hf
@@ -131,7 +131,7 @@ theorem storeAddr_output_range {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
       (.var 29)) ∈ cutFacts)
   simp only [Tm.B_bnot, Tm.B_br, evalBr, Tm.W_var, Tm.W_rop, evalR,
     Bool.not_eq_true', BitVec.ult] at ordered
-  have nowrap := Person.NestArith.nowrap (BitVec.le_def.mpr
+  have nowrap := Person.Conv.Arithmetic.Below.nowrap (BitVec.le_def.mpr
     (Nat.le_of_not_gt (of_decide_eq_false ordered)))
   rw [hSize] at nowrap
   let a := (storeAddr lane).W ρ
@@ -156,8 +156,8 @@ below-stack corollary used by its existing decision rows. -/
 theorem storeAddr_bounds {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
     (ρ.w 29).toNat ≤ ((storeAddr lane).W ρ).toNat ∧
       ((storeAddr lane).W ρ).toNat < (ρ.w 2).toNat := by
-  have hf : P0R.Holds ρ := by
-    have sub : P0R.all (fun q => path.contains q) = true := by native_decide
+  have hf : Person.Conv.FastPath.Right.VisitCheck.P0R.Holds ρ := by
+    have sub : Person.Conv.FastPath.Right.VisitCheck.P0R.all (fun q => path.contains q) = true := by native_decide
     intro q hq
     exact hp q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
   obtain ⟨_, _, _, _, _, _, _, _, below, _⟩ := headR hf
@@ -167,7 +167,7 @@ theorem storeAddr_bounds {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
       (.var 29)) ∈ cutFacts)
   simp only [Tm.B_bnot, Tm.B_br, evalBr, Tm.W_var, Tm.W_rop, evalR,
     Bool.not_eq_true', BitVec.ult] at ordered
-  have nowrap := Person.NestArith.nowrap (BitVec.le_def.mpr
+  have nowrap := Person.Conv.Arithmetic.Below.nowrap (BitVec.le_def.mpr
     (Nat.le_of_not_gt (of_decide_eq_false ordered)))
   rw [(offR hf).2.2.1] at nowrap
   rw [Nat.mod_eq_of_lt nowrap] at below
@@ -232,8 +232,8 @@ theorem rankSlot_separated_of_disjoint {ρ : Env} (lane : Fin 2)
 
 private theorem rankSlot_separated {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
     (disjT rankSlot (storeAddr lane) 8 1).B ρ = true := by
-  have hf : P0R.Holds ρ := by
-    have sub : P0R.all (fun q => path.contains q) = true := by native_decide
+  have hf : Person.Conv.FastPath.Right.VisitCheck.P0R.Holds ρ := by
+    have sub : Person.Conv.FastPath.Right.VisitCheck.P0R.all (fun q => path.contains q) = true := by native_decide
     intro q hq
     exact hp q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
   have sp := (headR hf).2.2.2.2.2.2.2.2.2
@@ -269,4 +269,4 @@ theorem pointerRows_sound : TabNOk pointerRows := by
   generalize ρ.w k = base, ρ.w 39 = j
   bv_decide
 
-end Person.Fast.PairCellRightFrame
+end Person.Conv.FastPath.Right.Frame

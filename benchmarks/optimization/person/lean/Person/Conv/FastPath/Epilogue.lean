@@ -12,7 +12,8 @@ observes at the return site (`keepE`: ra, sp, s0–s11; gp/tp neither side write
 zone below the entry `sp`.
 -/
 
-namespace Person.ConvReorder
+namespace Person.Conv.FastPath.Epilogue
+open Person.Conv.FastPath.Block Person.Conv.FastPath.Reorder.Block Person.Conv.FastPath.Reorder.Code Person.Conv.FastPath.Reorder.Image
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Conv.Code (cLc cRc)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
@@ -156,4 +157,4 @@ theorem epi_final {cR : Code} (hck : epiCheckFor cR = true) {s uE vE l r : State
       exact final_obs NoCompiler.ISA.RV64.Rel.Lowered.sym hdec path rfl regs memory ctx left right pcL)
     (fun C hC => by simp [XE] at hC) pL pR runL runR
 
-end Person.ConvReorder
+end Person.Conv.FastPath.Epilogue

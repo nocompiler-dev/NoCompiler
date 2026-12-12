@@ -4,7 +4,6 @@ open NoCompiler.ISA.RV64
 namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast
 
 /-- Both concrete output stores miss the scratch slots even when the
 output region lies above the stack pointer. -/

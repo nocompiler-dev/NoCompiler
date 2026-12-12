@@ -16,7 +16,7 @@ equal but for memory in the 140 replaced bytes and the registers a1–a7 where t
 The statement compares the original with the candidate (never with a functional specification).
 
 It is built from:
-- the region: `Person.RqFastL4.region_equiv` (module `Person.Requant.Region`), the standard pipeline (`nocompiler-rel prove
+- the region: `Person.Requant.Region.region_equiv` (module `Person.Requant.Region`), the standard pipeline (`nocompiler-rel prove
   … --kernel`, Stage2 split into `Person.Requant.{Defs,Table,Relation}`) with the 12 goals the path checker leaves
   proved by `bv_decide` (`Person.Requant.Goals`, one tactic `rq_bv` in `Person.Requant.Bv` for all twelve,
   toolkit `Person.Requant.Tokens`;
@@ -90,7 +90,7 @@ Besides the standard ones (`propext`, `Classical.choice`, `Quot.sound`), the the
 compiler. On Lean v4.35 this shows as per-call axioms, which replace `Lean.ofReduceBool`:
 - `bv_decide` in the 12 requant goals (`Person.Requant.Goals.<goal>._native.bv_decide.ax_…`): the SAT
   certificates are checked by compiled code;
-- `native_decide` in the region's checks (`Person.RqFastL4.<check>._native.native_decide.ax_…`:
+- `native_decide` in the region's checks (`Person.Requant.Relation.<check>._native.native_decide.ax_…`:
   the path check `rel_ok`, the table `tab_ok`, the typed checks and the certificate checks of
   `Person.Requant.Region`, under `nocompiler.native`).
 

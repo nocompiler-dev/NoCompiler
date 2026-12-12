@@ -3,7 +3,7 @@ import Std.Tactic.BVDecide
 import NoCompiler.Rel.Symbolic.Term
 
 /-! Hand arithmetic for R's visit facts. -/
-namespace Person.NestArith
+namespace Person.Conv.Arithmetic.RightVisit
 open NoCompiler NoCompiler.Rel
 
 /-- Two row-major positions with in-row offsets below `OD` agree only when both parts do. -/
@@ -60,4 +60,4 @@ theorem blk2 {p p' j j' c d OD : Nat} (hc : c ≤ 1) (hd : d ≤ 1) (h1 : 2 * j 
 theorem c0form (x : BitVec 64) : x + 1#64 + 0xffffffffffffffff#64 * 1#64 = x + 0#64 := by bv_decide
 theorem c1form (x : BitVec 64) : x + 1#64 = x + 1#64 := rfl
 
-end Person.NestArith
+end Person.Conv.Arithmetic.RightVisit

@@ -10,7 +10,8 @@ registers and stack arguments by the block's variables and states the entry fact
 the call site's layout, and what the prologue computes from them); its exit cut is the head's at
 rank 0.
 -/
-namespace Person.ConvReorder
+namespace Person.Conv.FastPath.Prelude.Left
+open Person.Conv.FastPath.Reorder.Image
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 
 /-- conv/cert/pre-l.cert, `nocompiler-rel cert convert --to lean` (only `left` is used). -/
@@ -20,5 +21,5 @@ def XL : ReorderCert :=
 /-- The original's prelude: entry to the oc head. -/
 def preL : Spec := RCI.left.asPre XL.left
 
-end Person.ConvReorder
+end Person.Conv.FastPath.Prelude.Left
 

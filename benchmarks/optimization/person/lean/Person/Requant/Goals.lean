@@ -15,7 +15,7 @@ Axioms: besides the standard ones, `bv_decide`'s native axioms (`<theorem>._nati
 the SAT certificate is checked by compiled code, i.e. the Lean compiler is trusted).
 -/
 
-open NoCompiler NoCompiler.Rel Person.RqFastL4
+open NoCompiler NoCompiler.Rel Person.Requant.Defs
 
 set_option maxRecDepth 100000
 

@@ -5,7 +5,6 @@ open NoCompiler.ISA.RV64
 within the current channel pair. -/
 namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast
 
 theorem right_same_pair_rank_at {ρ : Env} {k : Nat} {s u : State}
     (cut : Gen.CutHolds (M := PairCellReorder.mach) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra

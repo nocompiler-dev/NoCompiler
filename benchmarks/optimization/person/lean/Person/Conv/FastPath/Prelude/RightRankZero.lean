@@ -6,9 +6,9 @@ open NoCompiler.ISA.RV64
 cut's saved slots and buffer contents are identified by the replay. -/
 namespace Person.Conv.FastPath.Prelude.RightRankZero
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
-open Person.Fast.PairCellRightSegment
+open Person.Conv.FastPath.Right.SegmentFrame
 
-abbrev mach := NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u
+abbrev mach := NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u
 
 /-- Rank arithmetic at the first cell uses only counts and the four
 arithmetic cut facts. Output placement is independent of the rank. -/
@@ -34,7 +34,7 @@ theorem first_rank {ρ : Env} {v : State}
   simp only [Tm.B_br, Tm.W_var, Tm.W_rop, Tm.W_lit, evalBr, evalR, beq_iff_eq] at even
   have lo : 2 ≤ (ρ.w 30).toNat := BitVec.le_def.mp channels
   have hi : (ρ.w 30).toNat ≤ 256 := BitVec.le_def.mp channelsMax
-  have twice := (Person.NestArith.srlw_half (ρ.w 30) hi even).2
+  have twice := (Person.Conv.Arithmetic.RightVisit.srlw_half (ρ.w 30) hi even).2
   have half : 0 < (evalRW .srlw (ρ.w 30) 1#64).toNat := by omega
   have positive : 0 < N := by
     have p : 0 < (ρ.w 41).toNat := BitVec.lt_def.mp pixels
@@ -83,7 +83,7 @@ end Person.Conv.FastPath.Prelude.RightRankZero
 
 namespace Person.Conv.FastPath.Prelude.RightRankZero
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
-open Person.Fast.PairCellRightSegment
+open Person.Conv.FastPath.Right.SegmentFrame
 open Person.Conv.FastPath.Prelude.InitialMap (Ready RankZero MapEntry RepackedHead Packed J)
 
 private theorem pack_source {p : Env} {t : State} (entry : MapEntry p t) :

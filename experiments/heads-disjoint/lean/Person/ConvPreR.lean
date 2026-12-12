@@ -46,11 +46,11 @@ def renG : Tm → Tm
 
 /-- The guard's condition (Hyp and Guard) as entry facts of this cut. -/
 def guardFacts : List Tm :=
-  (Person.ConvGuard.hypT ++ [Person.ConvGuard.alignedT, .bnot Person.ConvGuard.okZeroT]).map renG
+  (Person.Conv.Guard.Basic.hypT ++ [Person.Conv.Guard.Basic.alignedT, .bnot Person.Conv.Guard.Basic.okZeroT]).map renG
 
 /-- The candidate prelude establishes its packed buffer on the first visit to the loop. -/
 def preRS : Spec :=
-  Person.Fast.PairCellRightSegment.spec.asPre { (BCI.preR.getD BCI.R.right) with bufs := [] }
+  Person.Conv.FastPath.Right.SegmentFrame.spec.asPre { (BCI.preR.getD BCI.R.right) with bufs := [] }
 
 /-- R's entry segment: pre-r.cert's start with the guard facts, the prelude's start cut as exit. -/
 def startR : Cut := { XR.left.C with facts := XR.left.C.facts ++ guardFacts }

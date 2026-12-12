@@ -6,7 +6,7 @@ open NoCompiler.ISA.RV64
 output-cell addresses at any visited cut. -/
 namespace Person.Conv.FastPath.PairCell.DisjointFrame
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.ConvNest
+open Person.Conv.FastPath.Left.VisitCheck Person.Conv.FastPath.Right.VisitTable
 open Person.Conv.FastPath.CandidatePre (σL)
 open Person.Conv.FastPath.Prelude.FirstCellLayout (cut coordinates_of_cut)
 
@@ -17,8 +17,8 @@ theorem typed_read_misses_stores {s : State} {ρ : Env} {T : Typed.TokEnv}
     (pre : σL.Pre T ι F s)
     (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (facts : ∀ f ∈ cut.facts, f.B ρ = true)
-    (output : ρ.w 29 = Person.ConvGuard.outP s) (stack : ρ.w 2 = s.reg 2 - 2384#64)
-    (count : (lT.W ρ).toNat = Person.ConvGuard.H s * Person.ConvGuard.W s * Person.ConvGuard.OD s)
+    (output : ρ.w 29 = Person.Conv.Guard.Spec.outP s) (stack : ρ.w 2 = s.reg 2 - 2384#64)
+    (count : (lT.W ρ).toNat = Person.Conv.Guard.Spec.H s * Person.Conv.Guard.Spec.W s * Person.Conv.Guard.Spec.OD s)
     (cap : i < σL.entryCaps.length) (different : i ≠ 10)
     (read : (σL.entryCaps[i]'cap).fp ι F x) :
     ¬ (zoneR (ρ.w 2) 0 136).mem x ∧ ∀ c ∈ [c0R, c1R], c.W ρ ≠ x := by
@@ -45,8 +45,8 @@ theorem typed_load_of_cell_frame {s : State} {ρ : Env} {T : Typed.TokEnv}
     (pre : σL.Pre T ι F s)
     (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (facts : ∀ f ∈ cut.facts, f.B ρ = true)
-    (output : ρ.w 29 = Person.ConvGuard.outP s) (stack : ρ.w 2 = s.reg 2 - 2384#64)
-    (count : (lT.W ρ).toNat = Person.ConvGuard.H s * Person.ConvGuard.W s * Person.ConvGuard.OD s)
+    (output : ρ.w 29 = Person.Conv.Guard.Spec.outP s) (stack : ρ.w 2 = s.reg 2 - 2384#64)
+    (count : (lT.W ρ).toNat = Person.Conv.Guard.Spec.H s * Person.Conv.Guard.Spec.W s * Person.Conv.Guard.Spec.OD s)
     (cap : i < σL.entryCaps.length) (different : i ≠ 10)
     (read : ∀ byte < op.width, (σL.entryCaps[i]'cap).fp ι F (addr + BitVec.ofNat 64 byte))
     (frame : ∀ x, ¬ (zoneR (ρ.w 2) 0 136).mem x →

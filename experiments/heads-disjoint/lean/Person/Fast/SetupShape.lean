@@ -6,9 +6,9 @@ open NoCompiler.ISA.RV64.Rel
 /-! Transport the input-shape fields across the checked candidate setup. -/
 namespace Person.Fast.SetupShape
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Typed
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse Person.Conv.FastPath.Prelude.ReplayEndpoints.PersonEndpointUse
 open Person.Conv.FinalImage (cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 open Person.Conv.FastPath.CandidatePre (σL σB)
 
 private theorem setupFrame :
@@ -59,7 +59,7 @@ theorem setup_input_frame {s finish : State} {n : Nat}
       have h := hu.2.2.1 (10 + i) (by omega)
       rw [beq_iff_eq.mp (List.all_eq_true.mp pins i (List.mem_range.mpr hi))] at h
       simpa only [Tm.W_var, Gen.entryEnv, Gen.regN, if_pos (show 10 + i < 32 by omega),
-        Person.Fast.PersonFullUse.mach, NoCompiler.ISA.RV64.Rel.Lowered.machU, NoCompiler.ISA.RV64.Rel.Lowered.mach] using h
+        Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse.mach, NoCompiler.ISA.RV64.Rel.Lowered.machU, NoCompiler.ISA.RV64.Rel.Lowered.mach] using h
     · intro x outside
       let ρ := Gen.entryEnv (M := mach cRcF) s
       have mem : u.mem = o.1.mem.M ρ := hu.2.2.2.2.1
@@ -111,9 +111,9 @@ theorem shape_field_outside {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
 shape capability at the actual body entry. -/
 theorem shape_dimensions {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σB.Pre T ι F s) :
-    let h := (Person.ConvGuard.r32 s.mem (s.reg 13 + 8)).toNat
-    let w := (Person.ConvGuard.r32 s.mem (s.reg 13 + 12)).toNat
-    let d := (Person.ConvGuard.r32 s.mem (s.reg 13 + 16)).toNat
+    let h := (Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 8)).toNat
+    let w := (Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 12)).toNat
+    let d := (Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 16)).toNat
     1 ≤ h ∧ h ≤ 128 ∧ 1 ≤ w ∧ w ≤ 128 ∧ 8 ≤ d ∧ d ≤ 256 := by
   obtain ⟨regs, hw, valid, _⟩ := pre
   simp [σB, Export.conv_body_rq_typed.sig_nc_conv_body, Constr.holds,
@@ -133,9 +133,9 @@ theorem shape_dimensions {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     r13 a0 a24 (by decide) fw (by omega) (by omega)
   have d := Person.Conv.FastPath.CandidatePre.field32 (r := 13) (v := 3) (off := 16) (by decide)
     r13 a0 a24 (by decide) fd (by omega) (by omega)
-  change ((Person.ConvGuard.r32 s.mem (s.reg 13 + 8)).toNat : Int) = ι 11 at h
-  change ((Person.ConvGuard.r32 s.mem (s.reg 13 + 12)).toNat : Int) = ι 12 at w
-  change ((Person.ConvGuard.r32 s.mem (s.reg 13 + 16)).toNat : Int) = ι 13 at d
+  change ((Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 8)).toNat : Int) = ι 11 at h
+  change ((Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 12)).toNat : Int) = ι 12 at w
+  change ((Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 16)).toNat : Int) = ι 13 at d
   change (1 ≤ _ ∧ _ ≤ 128 ∧ 1 ≤ _ ∧ _ ≤ 128 ∧ 8 ≤ _ ∧ _ ≤ 256)
   exact ⟨by omega, by omega, by omega, by omega, by omega, by omega⟩
 
@@ -149,8 +149,8 @@ theorem shape_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (off : Nat) (offBound : off ≤ 20) :
     (∀ i < 4, let x := u.reg 13 + BitVec.ofNat 64 off + BitVec.ofNat 64 i
       x.toNat < (u.reg 2).toNat ∨ (u.reg 2).toNat + 136 ≤ x.toNat) ∧
-    Person.ConvGuard.r32 u.mem (u.reg 13 + BitVec.ofNat 64 off) =
-      Person.ConvGuard.r32 s.mem (s.reg 13 + BitVec.ofNat 64 off) := by
+    Person.Conv.Guard.Spec.r32 u.mem (u.reg 13 + BitVec.ofNat 64 off) =
+      Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + BitVec.ofNat 64 off) := by
   have outside (i : Nat) (hi : i < 4) :
       ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2288).mem
         (u.reg 13 + BitVec.ofNat 64 off + BitVec.ofNat 64 i) := by
@@ -172,7 +172,7 @@ theorem shape_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : TokFp}
         2 ^ 64 + (x.toNat - (u.reg 2).toNat) by omega, Nat.add_mod, Nat.mod_self, Nat.zero_add,
         Nat.mod_mod, Nat.mod_eq_of_lt (by omega)]
       omega
-  · unfold Person.ConvGuard.r32
+  · unfold Person.Conv.Guard.Spec.r32
     apply congrArg (BitVec.ofNat 32)
     rw [← shape]
     apply Machine.readLE_congr
@@ -215,12 +215,12 @@ theorem pack_bounds_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : TokFp
   obtain ⟨hApart, hEq⟩ := shape_after_setup pre shape sp frame 8 (by decide)
   obtain ⟨wApart, wEq⟩ := shape_after_setup pre shape sp frame 12 (by decide)
   obtain ⟨dApart, dEq⟩ := shape_after_setup pre shape sp frame 16 (by decide)
-  change Person.ConvGuard.r32 u.mem (u.reg 13 + 8) = _ at hEq
-  change Person.ConvGuard.r32 u.mem (u.reg 13 + 12) = _ at wEq
-  change Person.ConvGuard.r32 u.mem (u.reg 13 + 16) = _ at dEq
+  change Person.Conv.Guard.Spec.r32 u.mem (u.reg 13 + 8) = _ at hEq
+  change Person.Conv.Guard.Spec.r32 u.mem (u.reg 13 + 12) = _ at wEq
+  change Person.Conv.Guard.Spec.r32 u.mem (u.reg 13 + 16) = _ at dEq
   have depthEq : NoCompiler.loadVal .lw u.mem (u.reg 13 + 16) =
       NoCompiler.loadVal .lw s.mem (s.reg 13 + 16) := by
-    rw [Person.ConvGuard.lw_eq, Person.ConvGuard.lw_eq, dEq]
+    rw [Person.Conv.Guard.Spec.lw_eq, Person.Conv.Guard.Spec.lw_eq, dEq]
     rfl
   obtain ⟨side, noWrap⟩ := clear
   have filterSide : u.reg 16 + 2 * NoCompiler.loadVal .lw u.mem (u.reg 13 + 16) ≤ u.reg 2 ∨
@@ -236,15 +236,15 @@ theorem pack_bounds_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : TokFp
     · exact hApart i hi
     · exact wApart i hi
     · exact dApart i hi
-  · rw [Person.ConvGuard.lw_eq, dEq]
-    have hi : (Person.ConvGuard.r32 s.mem (s.reg 13 + 16#64)).toNat ≤ 256 := d1
-    have msb : (Person.ConvGuard.r32 s.mem (s.reg 13 + 16#64)).msb = false :=
+  · rw [Person.Conv.Guard.Spec.lw_eq, dEq]
+    have hi : (Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 16#64)).toNat ≤ 256 := d1
+    have msb : (Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 16#64)).msb = false :=
       BitVec.msb_eq_false_iff_two_mul_lt.mpr (by omega)
     rw [BitVec.signExtend_eq_setWidth_of_msb_false msb]
     apply BitVec.le_def.mpr
     rw [BitVec.toNat_setWidth, Nat.mod_eq_of_lt (by omega)]
     exact hi
-  · rw [Person.ConvGuard.lw_eq, Person.ConvGuard.lw_eq, wEq, hEq]
+  · rw [Person.Conv.Guard.Spec.lw_eq, Person.Conv.Guard.Spec.lw_eq, wEq, hEq]
     exact pixels_nonzero _ _ h0 h1 w0 w1
 
 #print axioms setup_input_frame
@@ -255,8 +255,8 @@ theorem pack_bounds_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : TokFp
 private theorem channels_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σB.Pre T ι F s) (shape : u.reg 15 = s.reg 15)
     (frame : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2288).mem x → u.mem x = s.mem x) :
-    1 ≤ (Person.ConvGuard.r32 u.mem (u.reg 15 + 4#64)).toNat ∧
-      (Person.ConvGuard.r32 u.mem (u.reg 15 + 4#64)).toNat ≤ 256 := by
+    1 ≤ (Person.Conv.Guard.Spec.r32 u.mem (u.reg 15 + 4#64)).toNat ∧
+      (Person.Conv.Guard.Spec.r32 u.mem (u.reg 15 + 4#64)).toNat ≤ 256 := by
   obtain ⟨regs, bounds, valid, _, stack, _⟩ := pre
   simp [σB, Export.conv_body_rq_typed.sig_nc_conv_body, Constr.holds,
     Constr.eval, IExpr.eval] at bounds
@@ -275,10 +275,10 @@ private theorem channels_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : 
     rw [BitVec.toNat_ofInt]
     have lt := (s.reg 15).isLt
     omega
-  have saved : Person.ConvGuard.r32 u.mem (u.reg 15 + 4#64) =
-      Person.ConvGuard.r32 s.mem (s.reg 15 + 4#64) := by
+  have saved : Person.Conv.Guard.Spec.r32 u.mem (u.reg 15 + 4#64) =
+      Person.Conv.Guard.Spec.r32 s.mem (s.reg 15 + 4#64) := by
     rw [shape]
-    unfold Person.ConvGuard.r32
+    unfold Person.Conv.Guard.Spec.r32
     apply congrArg (BitVec.ofNat 32)
     apply Machine.readLE_congr
     intro i hi
@@ -297,7 +297,7 @@ private theorem channels_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : 
   have count := Person.Conv.FastPath.CandidatePre.field32 (r := 15) (v := 5) (off := 4)
     (by decide) rg a0 a24 (by decide) field (by omega) hi
   rw [saved]
-  change ((Person.ConvGuard.r32 s.mem (s.reg 15 + 4#64)).toNat : Int) = ι 14 at count
+  change ((Person.Conv.Guard.Spec.r32 s.mem (s.reg 15 + 4#64)).toNat : Int) = ι 14 at count
   omega
 
 /-- The existing typed body call selects the actual successful RBody
@@ -314,8 +314,8 @@ theorem body_selection_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : To
   obtain ⟨outside, depth⟩ := shape_after_setup pre shape sp frame 16 (by decide)
   obtain ⟨chan0, chan1⟩ := channels_after_setup pre filterShape frame
   have small : (u.reg 2).toNat < 2 ^ 60 := BitVec.lt_def.mp spHigh
-  change Person.ConvGuard.r32 u.mem (u.reg 13 + 16#64) =
-    Person.ConvGuard.r32 s.mem (s.reg 13 + 16#64) at depth
+  change Person.Conv.Guard.Spec.r32 u.mem (u.reg 13 + 16#64) =
+    Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 16#64) at depth
   intro o ho holds
   apply PackEntryInputs.successful_body_stop ho holds (by omega) outside
   · rw [depth]

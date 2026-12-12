@@ -37,16 +37,16 @@ theorem candidate_head_of_typed_body {OS : Type} {model : Model OS} {choose : Se
     (pre : Person.Conv.FastPath.CandidatePre.σB.Pre T ι F r.cpu.integer)
     (stackHi : r.cpu.integer.reg 2 ≤ 0x1000000000000000)
     (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF)
-      (inDom Person.ConvHot.Drc) n r.cpu.integer finish)
-    (vm : ReplayAccess Person.Conv.FinalImage.cRcF Person.ConvHot.Drc model.permissions model.executable r)
+      (inDom Person.Program.Replacement.Hot.Drc) n r.cpu.integer finish)
+    (vm : ReplayAccess Person.Conv.FinalImage.cRcF Person.Program.Replacement.Hot.Drc model.permissions model.executable r)
     (clear : Person.Fast.FilterClear.FilterClear r.cpu.integer) :
     ∃ v : Config OS, v.cpu.integer.pc = 0x10e4a4 ∧
       CandidateHead v.cpu.integer ∧ CandidateBodyOrigin r.cpu.integer v.cpu.integer ∧
       NoCompiler.Machine.MemoryFrame [NoCompiler.ISA.RV64.Spec.stackRegion r.cpu.integer 2288] r.cpu.integer.mem v.cpu.integer.mem ∧
-      Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
+      Core.Steps (Execution.step (machine model Person.Program.Replacement.HotImage.imgR choose))
         Execution.running (.current r) (.current v) ∧
       ∃ m < n, Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF)
-        (inDom Person.ConvHot.Drc) m v.cpu.integer finish := by
+        (inDom Person.Program.Replacement.Hot.Drc) m v.cpu.integer finish := by
   have lo := pre.2.2.2.2.2
   rw [Person.Conv.FastPath.CandidatePre.stackB] at lo
   have stackLo : (2288 : Word) ≤ r.cpu.integer.reg 2 := BitVec.le_def.mpr lo
@@ -56,13 +56,13 @@ theorem candidate_head_of_typed_body {OS : Type} {model : Model OS} {choose : Se
   have bounds := Person.Fast.SetupShape.pack_bounds_after_setup pre shape sp frame bodySP
     (by exact args 6 (by decide)) clear
   let body := {r with cpu := {r.cpu with integer := u}}
-  have access : ReplayAccess Person.Conv.FinalImage.cRcF Person.ConvHot.Drc
+  have access : ReplayAccess Person.Conv.FinalImage.cRcF Person.Program.Replacement.Hot.Drc
       model.permissions model.executable body :=
     fun s t reached inside step => vm s t (setup.trans reached) inside step
   have bodyLink : aligned (u.reg 1) 4 := link.symm ▸ entry.retAligned
   obtain ⟨v, result, bodyPath, k, lt, rest⟩ :=
     candidate_body_on_elf (choose := choose) (r := body) bodyPC live bodyLink bodySP bounds tail access
-  have setupPath : Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
+  have setupPath : Core.Steps (Execution.step (machine model Person.Program.Replacement.HotImage.imgR choose))
       Execution.running (.current r) (.current body) :=
     lift_bound_steps Person.Conv.FinalImage.bindR setup vm
   have setupFrame : NoCompiler.Machine.MemoryFrame [NoCompiler.ISA.RV64.Spec.stackRegion r.cpu.integer 2288]
@@ -100,7 +100,7 @@ theorem candidate_head_of_typed_body {OS : Type} {model : Model OS} {choose : Se
 
 /-- The patch and checked body write only within their combined allocation. -/
 theorem candidate_frame_from_patch {s u v : State}
-    (patch : Person.ConvGuard.EndFacts s u)
+    (patch : Person.Conv.FastPath.PatchEnd.EndFacts s u)
     (body : NoCompiler.Machine.MemoryFrame [NoCompiler.ISA.RV64.Spec.stackRegion u 2288] u.mem v.mem) :
     ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x → v.mem x = s.mem x := by
   intro x outside
@@ -133,16 +133,16 @@ shift-array transport at the candidate loop head. -/
 theorem candidate_shifts_after_patch (T : Typed.TokEnv)
     {l r body head : State} {Z : Word → Prop} {ι : Typed.Val} {F : Typed.TokFp}
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F l)
-    (guard : Person.ConvGuard.Guard l)
-    (shiftData : Person.ConvGuard.ShiftData l.mem (regN l 12) (Person.ConvGuard.OD l))
+    (guard : Person.Conv.Guard.Basic.Guard l)
+    (shiftData : Person.Conv.Guard.Spec.ShiftData l.mem (regN l 12) (Person.Conv.Guard.Spec.OD l))
     (readable : ∀ x, ((Person.Conv.FastPath.CandidatePre.σL.spec T).perm (ι, F) l).readable x → ¬ Z x)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l 2384).mem x)
     (entryAgree : ∀ x, ¬ Z x → r.mem x = l.mem x)
     (entrySP : r.reg 2 = l.reg 2)
-    (patch : Person.ConvGuard.EndFacts r body)
+    (patch : Person.Conv.FastPath.PatchEnd.EndFacts r body)
     (frame : NoCompiler.Machine.MemoryFrame [NoCompiler.ISA.RV64.Spec.stackRegion body 2288] body.mem head.mem) :
-    ∀ i, i < Person.ConvGuard.OD l →
+    ∀ i, i < Person.Conv.Guard.Spec.OD l →
       let shift := loadVal .lw head.mem (regN l 12 + BitVec.ofNat 64 (4 * i))
       (-31 : Int) ≤ shift.toInt ∧ shift.toInt ≤ 31 := by
   apply Person.Conv.FastPath.Prelude.Frame.shifts_at_head T pre guard shiftData readable layout entryAgree

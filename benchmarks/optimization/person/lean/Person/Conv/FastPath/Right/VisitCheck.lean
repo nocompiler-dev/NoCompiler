@@ -10,10 +10,11 @@ open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! R's visit check (`visitOk`): the nonlinear queries come from a table proved by hand. -/
-namespace Person.ConvNest
+namespace Person.Conv.FastPath.Right.VisitCheck
+open Person.Conv.FastPath.Left.VisitCheck
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
-abbrev SR : Spec := { Person.ConvReorder.BCI.R.right with hints := Person.ConvReorder.RC.hints }
+abbrev SR : Spec := { Person.Conv.FastPath.Block.BCI.R.right with hints := Person.Conv.FastPath.Reorder.Block.RC.hints }
 
 
 
@@ -31,4 +32,4 @@ def tabR : List (Path × Tm × Bool) :=
   [(P0R, norm (NLemma.leT (SR.sT Person.Conv.FastPath.Reorder.LevelDecision.decV SR.N) (.lit (BitVec.ofNat 64 ((2 ^ 64 - 1) / SR.cells.length)))), true)] ++
   csR.flatMap (fun a => csR.map fun b => (P2R, norm (eqT a (Tm.shift limT b)), false))
 
-end Person.ConvNest
+end Person.Conv.FastPath.Right.VisitCheck

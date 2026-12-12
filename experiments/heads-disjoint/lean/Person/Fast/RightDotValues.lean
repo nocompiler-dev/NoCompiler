@@ -18,12 +18,12 @@ theorem scalar_lanes {s f : State} {ρ : Env} {n : Nat}
     (sp : s.reg 2 = ρ.w 2)
     (chunks : (ρ.w 42).toNat = n) (depth : (ρ.w 31).toNat = 8 * n)
     (small : (ρ.w 31).toNat ≤ 256)
-    (packed : PairCellRightSegment.bufferInv.Holds 1 {ρ with m := fun _ => s.mem}) :
+    (packed : Person.Conv.FastPath.Right.SegmentFrame.bufferInv.Holds 1 {ρ with m := fun _ => s.mem}) :
     ((f.reg 10 <<< 40).sshiftRight 40).setWidth 32 =
       accL (8 * n) (filterLane ρ s 0) (inputBytes s) ∧
     ((f.reg 10 - (f.reg 10 <<< 40).sshiftRight 40) >>> 24).setWidth 32 =
       accL (8 * n) (filterLane ρ s 1) (inputBytes s) := by
-  have words := PairCellRightSegment.packed_values packed
+  have words := Person.Conv.FastPath.Right.SegmentFrame.packed_values packed
     (show (ρ.w 31).toNat = 8 * (ρ.w 42).toNat by rw [chunks]; exact depth)
   rw [dot.2.2.2.2.2.2.1, sp]
   rw [Person.Conv.FastPath.Folds.pd_accR _ _ _ n (filterLane ρ s 0) (filterLane ρ s 1)]

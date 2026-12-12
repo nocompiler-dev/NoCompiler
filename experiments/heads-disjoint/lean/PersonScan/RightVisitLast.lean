@@ -5,9 +5,8 @@ open NoCompiler.ISA.RV64
 namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast
 open Person.Conv.FinalImage (cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 private abbrev M := PairCellReorder.mach
 private abbrev R := rightNestSpec
@@ -44,8 +43,8 @@ theorem right_finish_last_visit {ρ : Env} {w : Nat → Word} {N k n : Nat}
     (cellSteps : Core.Steps (M.step cRcF) (M.inD Drc) s u)
     (tail : Core.Run.N (M.step cRcF) (M.inD Drc) n u finish)
     (pc : u.pc = 0x10e3b4) (zero : u.reg 20 = 0#64) (lastRank : k + 1 = N)
-    (cells : 2384 ≤ (Person.ConvNest.c0R.W ρ - ρ.w 2).toNat ∧
-      2384 ≤ (Person.ConvNest.c1R.W ρ - ρ.w 2).toNat) :
+    (cells : 2384 ≤ (Person.Conv.FastPath.Right.VisitTable.c0R.W ρ - ρ.w 2).toNat ∧
+      2384 ≤ (Person.Conv.FastPath.Right.VisitTable.c1R.W ρ - ρ.w 2).toNat) :
     ∃ v m, m < n ∧ Core.Run.N (M.step cRcF) (M.inD Drc) m v finish ∧
       (R.toSideAt M NoCompiler.ISA.RV64.Rel.Lowered.isa cRcF Drc w N
         (fun s v => ∃ u, RightCellReplay.PairFinished s u ∧

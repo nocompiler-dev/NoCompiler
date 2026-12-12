@@ -9,7 +9,8 @@ import NoCompiler.Rel.Symbolic.Agree
 `σL`), from the sum jump's result and the head's facts (as words): `valLU_core`, the finish `finU`
 of channel `oc` on `accL` over the head memory `m` (which agrees with `ρ`'s memory below the
 output). -/
-namespace Person.ConvNest
+namespace Person.Conv.FastPath.Left.CellValue
+open Person.Conv.Arithmetic.Finish
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Conv.FastPath.Compare
 
 theorem σL_isW : ∀ i t, σL i = some t → isWT t = true := by
@@ -54,7 +55,7 @@ theorem prod3_small {H W D : Word} (hH : H ≤ 128#64) (hW : W ≤ 128#64) (hD :
     (H * W * D).toNat = H.toNat * W.toNat * D.toNat := by
   have hH' := BitVec.le_def.1 hH; have hW' := BitVec.le_def.1 hW; have hD' := BitVec.le_def.1 hD
   simp only [BitVec.toNat_ofNat] at hH' hW' hD'
-  have hb := NestArith.hwod (H := H.toNat) (W := W.toNat) (OD := D.toNat) (by omega) (by omega) (by omega)
+  have hb := Person.Conv.Arithmetic.LeftVisit.hwod (H := H.toNat) (W := W.toNat) (OD := D.toNat) (by omega) (by omega) (by omega)
   have h2 : H.toNat * W.toNat ≤ 2 ^ 14 := by have := Nat.mul_le_mul hH' hW'; omega
   rw [BitVec.toNat_mul, BitVec.toNat_mul, Nat.mod_eq_of_lt (a := H.toNat * W.toNat) (by omega),
     Nat.mod_eq_of_lt (by omega)]
@@ -84,18 +85,18 @@ theorem atom_m (hw : ∀ i, i < 32 → ρ.w i = w0 i) {b : Nat} (hb32 : b < 32)
   rw [sh2_word, ← hw b hb32]
   have hoc' := BitVec.lt_def.1 hoc
   have h4 := four_small hOD
-  obtain ⟨-, hlt⟩ := NestArith.below h1 h2 (k := 4 * (ρ.w 35).toNat + i) (by rw [h4]; omega)
-  exact hm _ (by rw [(NestArith.below h1 h2 (k := 4 * (ρ.w 35).toNat + i) (by rw [h4]; omega)).1]; omega)
+  obtain ⟨-, hlt⟩ := Person.Conv.Arithmetic.Below.below h1 h2 (k := 4 * (ρ.w 35).toNat + i) (by rw [h4]; omega)
+  exact hm _ (by rw [(Person.Conv.Arithmetic.Below.below h1 h2 (k := 4 * (ρ.w 35).toNat + i) (by rw [h4]; omega)).1]; omega)
 
 
 end
 
 
-end Person.ConvNest
+end Person.Conv.FastPath.Left.CellValue
 
-namespace Person.Fast
+namespace Person.Conv.FastPath.Left.CellValue
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Conv.FastPath.Compare
-open Person.ConvNest
+open Person.Conv.Arithmetic.Finish Person.Conv.FastPath.Left.Accumulator Person.Conv.FastPath.Left.CellValue
 
 /-- L's out byte at a visit. -/
 def vLU : Tm := substUsing σL (fun _ => none) finTU
@@ -163,8 +164,8 @@ theorem valLU_core {J : SumSpec} {oA : Rel.Side} (hu : ρ.u = uq) (hw : ∀ i, i
     (fun i hi => by
       have hk : ((ρ.w 33).toNat * (ρ.w 4).toNat + (ρ.w 34).toNat) * (ρ.w 31).toNat + i <
           (ρ.w 3 * ρ.w 4 * ρ.w 31).toNat := by
-        rw [e3]; exact NestArith.rm_nat hy' hx' hi
-      obtain ⟨he, hlt⟩ := NestArith.below hIN1 hIN2 hk
+        rw [e3]; exact Person.Conv.Arithmetic.LeftVisit.rm_nat hy' hx' hi
+      obtain ⟨he, hlt⟩ := Person.Conv.Arithmetic.Below.below hIN1 hIN2 hk
       rw [hmJ _ (by omega), hm _ (by omega)])
     (fun i hi => by
       have hk : (ρ.w 35).toNat * (ρ.w 31).toNat + i < (ρ.w 30 * ρ.w 31).toNat := by
@@ -172,7 +173,7 @@ theorem valLU_core {J : SumSpec} {oA : Rel.Side} (hu : ρ.u = uq) (hw : ∀ i, i
         have : ((ρ.w 35).toNat + 1) * (ρ.w 31).toNat ≤ (ρ.w 30).toNat * (ρ.w 31).toNat :=
           Nat.mul_le_mul_right _ hoc'
         rw [Nat.succ_mul] at this; omega
-      obtain ⟨he, hlt⟩ := NestArith.below hFL1 hFL2 hk
+      obtain ⟨he, hlt⟩ := Person.Conv.Arithmetic.Below.below hFL1 hFL2 hk
       rw [hmJ _ (by omega), hm _ (by omega)])
   rw [← hJ] at hacc
   have hv := vLU_W (w0 := w0) hu (m := m) (oc := (ρ.w 35).toNat) hw hacc
@@ -182,4 +183,4 @@ theorem valLU_core {J : SumSpec} {oA : Rel.Side} (hu : ρ.u = uq) (hw : ∀ i, i
 
 end
 
-end Person.Fast
+end Person.Conv.FastPath.Left.CellValue

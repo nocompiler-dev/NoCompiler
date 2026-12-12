@@ -2,7 +2,7 @@ import Person.Conv.FastPath.Folds
 import NoCompiler.Rel.Summary.JumpValues
 
 /-! L's sum jump's result is `accL` (sign-extended), given its pins and its memory on the rows. -/
-namespace Person.ConvNest
+namespace Person.Conv.FastPath.Left.Accumulator
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Conv.FastPath.Compare
 
 /-- L's sum step. -/
@@ -66,4 +66,4 @@ theorem rhs_accL {IN FLb : Word} {D p oc : Nat} (J : SumSpec) (oA : Rel.Side) (œ
   simp only [BitVec.ofNat_add, BitVec.add_assoc] at this ‚ä¢
   exact this
 
-end Person.ConvNest
+end Person.Conv.FastPath.Left.Accumulator

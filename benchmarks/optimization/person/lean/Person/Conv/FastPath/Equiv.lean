@@ -4,7 +4,7 @@ open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvPerChannel's fast path in the mixed images, from a region equivalence
 
-`Person.ConvHot.FastEquiv` (the hot patch's fast path: with the guard true, every finished run of
+`Person.Program.Replacement.Hot.FastEquiv` (the hot patch's fast path: with the guard true, every finished run of
 the original inside `Drc` is matched by one of the patched image) follows from an equivalence of
 the two codes on `Drc` over the integer machine (`RegionEqVZ`, with the guard in its
 precondition), as the in-place rule's segment does (`NoCompiler.Deployment.RV64.simW`, through

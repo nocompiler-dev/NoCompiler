@@ -85,7 +85,7 @@ elab "#native_guard " ids:ident* : command => do
 end Person.NativeGuard
 
 /-! The region's native checks. -/
-#native_guard Person.RqFastL4.rel_ok Person.RqFastL4.tab_ok Person.RqFastL4.region_equiv
+#native_guard Person.Requant.Relation.rel_ok Person.Requant.Table.tab_ok Person.Requant.Region.region_equiv
 
 /-! Negative: `refutesSMT` is `implemented_by` (an SMT solver call). -/
 /--

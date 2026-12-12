@@ -6,10 +6,11 @@ open NoCompiler.ISA.RV64.Rel
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
-namespace Person.ConvGuard
+namespace Person.Conv.Guard.ImageAlignedRun
+open Person.Conv.Guard.ImageCode
 open NoCompiler NoCompiler.Rel
 
 theorem runs_AlI : runsWith (decArithWith (refutesT runAlI.table runAlI.search)) codeI DI eI runAlI =
     true := by native_decide
 
-end Person.ConvGuard
+end Person.Conv.Guard.ImageAlignedRun

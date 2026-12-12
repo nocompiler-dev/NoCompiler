@@ -17,7 +17,8 @@ below the entry `sp`. The two checker runs (`Person.Conv.Guard.ImageMisaligned`/
 alignment; the runs' existence from `runsWith`.
 -/
 
-namespace Person.ConvGuard
+namespace Person.Conv.Guard.Image
+open Person.Conv.Guard.Basic Person.Conv.Guard.Code Person.Conv.Guard.ImageAligned Person.Conv.Guard.ImageAlignedRun Person.Conv.Guard.ImageCode Person.Conv.Guard.ImageMisaligned Person.Conv.Guard.Spec
 open NoCompiler NoCompiler.Rel
 
 theorem obsI_eq : certMisI.obs = certAlI.obs := by
@@ -141,4 +142,4 @@ theorem guard_false_img (s : State) (hpc : s.pc = eI) (hent : RelEntry DI DA s) 
       runMisI.search)) runs_MisI hpc hent.live hent.retL hent.retAligned (runPre hpre hsp hra)
     exact ⟨g, j, hgr, hj, obsI_eq ▸ partial_equiv_MisI s g j hpc hent hpre hgr hj⟩
 
-end Person.ConvGuard
+end Person.Conv.Guard.Image

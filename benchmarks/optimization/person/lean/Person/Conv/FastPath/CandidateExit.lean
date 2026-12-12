@@ -15,10 +15,13 @@ namespace Person.Conv.FastPath.CandidateExit
 open NoCompiler NoCompiler.Machine NoCompiler.Typed NoCompiler.ISA.RV64.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.Deployment.RV64
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
-open Person.ConvHot (Drc ec)
+open Person.Program.Replacement.Hot (Drc ec)
 open Person.Conv.FinalImage (cRcF)
 open Person.Conv.FastPath.CandidatePre (σL σB shift)
-open Person.ConvGuard (codeI DI eI runTrI EndFacts Hyp Guard)
+open Person.Conv.Guard.ImageCode (codeI DI eI)
+open Person.Conv.FastPath.PatchRun (runTrI)
+open Person.Conv.FastPath.PatchEnd (EndFacts)
+open Person.Conv.Guard.Basic (Hyp Guard)
 
 theorem ec_jump : Person.Conv.Run.HasI cRcF ec [.jal 0 0x80c18#21] :=
   Person.Conv.FastPath.CandidateBody.hasI_of_check (by native_decide)
@@ -35,18 +38,18 @@ theorem agI : ∀ t, inDom DI t → Drc.mem t.pc ∧ cRcF.instr t.pc = codeI.ins
 
 /-- The patch's entry facts at the patch's entry, from the guard's facts. -/
 theorem runPre {s : State} (hh : Hyp s) (hg : Guard s) (hsp : aligned (s.reg Reg.sp) 16)
-    (hra : aligned (s.reg Reg.ra) 4) : runTrI.Pre s := by
+    (hra : aligned (s.reg Reg.ra) 4) : PatchRun.runTrI.Pre s := by
   intro f hf
-  change f ∈ Person.ConvGuard.hypT ++ [Person.ConvGuard.alignedT, .bnot Person.ConvGuard.okZeroT,
-    Person.ConvGuard.spAlT, Person.ConvGuard.raAlT] ++ Person.ConvGuard.ptrAlT at hf
+  change f ∈ Person.Conv.Guard.Basic.hypT ++ [Person.Conv.Guard.Basic.alignedT, .bnot Person.Conv.Guard.Basic.okZeroT,
+    Person.Conv.Guard.ImageCode.spAlT, Person.Conv.Guard.ImageCode.raAlT] ++ Person.Conv.Guard.ImageCode.ptrAlT at hf
   simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with ((hf | rfl | rfl | rfl | rfl) | hf)
   · exact hh f hf
   · exact hg.1
   · simp [Tm.B, Tm.eval, V.B]; exact hg.2
-  · exact Person.ConvGuard.spAl_B hsp
-  · exact Person.ConvGuard.raAl_B hra
-  · exact Person.ConvGuard.ptrAl_B hg.1 f hf
+  · exact Person.Conv.Guard.Image.spAl_B hsp
+  · exact Person.Conv.Guard.Image.raAl_B hra
+  · exact Person.Conv.Guard.Image.ptrAl_B hg.1 f hf
 
 /-- The patch's saved `ra` (at the body's `sp + 24`, inside conv's frame) is not writable by the
     body: above its stack region, and inside the region conv's capabilities miss. -/
@@ -78,7 +81,7 @@ theorem keep_saved (T : TokEnv) {ι : Val} {F : TokFp} {s u : State}
 theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : State}
     (he : Entry Drc ec l) (hh : Hyp l) (hg : Guard l) (hZ : ∀ y, Z y → y.toNat < 0x10f000)
     (ag : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l s) (hra : l.reg Reg.ra = 0x8be18#64)
-    (hhigh : Person.ConvGuard.SpHigh l) (hpre : σL.Pre T ι F l)
+    (hhigh : Person.Conv.Guard.Read.SpHigh l) (hpre : σL.Pre T ι F l)
     (hrd : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ Z x)
     (hlay : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l 2384).mem x)
     (hspLo : 2384 ≤ (l.reg Reg.sp).toNat) (hspHi : (l.reg Reg.sp).toNat ≤ 2 ^ 60) :
@@ -92,7 +95,7 @@ theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : Sta
   have hlive : s.exit = none := by
     have := ag.aux; simp [NoCompiler.ISA.RV64.Lowering.view] at this; rw [← this.2.2]; exact he.live
   have hpreS : σL.Pre T ι F s := Person.Conv.FastPath.CandidatePre.pre_agz T hpre hrd ag
-  obtain ⟨hhS, hgiff⟩ := Person.ConvGuard.guard_reads hreg
+  obtain ⟨hhS, hgiff⟩ := Person.Conv.Guard.Read.guard_reads hreg
     (fun y hy => hmem y fun hz => by have := hZ y hz; omega) hhigh hh
   have hgS : Guard s := hgiff.mp hg
   have hsp : s.reg Reg.sp = l.reg Reg.sp := (hreg _).symm
@@ -110,7 +113,7 @@ theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : Sta
     ite_true, NoCompiler.ISA.RV64.Reach.opt_some]
   -- the patch and the guard, to the body's call
   have hal : aligned (s.reg Reg.sp) 16 := hsp ▸ he.sp
-  obtain ⟨u, run, ef⟩ := Person.ConvGuard.patch_end (s := s.setPc eI) rfl hlive
+  obtain ⟨u, run, ef⟩ := Person.Conv.FastPath.PatchEnd.patch_end (s := s.setPc eI) rfl hlive
     (by simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg] at hraS ⊢; rw [hraS]; decide)
     (by simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg] at hraS ⊢; rw [hraS]; decide)
     (runPre hhS hgS hal (by show aligned (s.reg Reg.ra) 4; rw [hraS]; decide))

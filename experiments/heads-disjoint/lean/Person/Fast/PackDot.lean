@@ -11,9 +11,9 @@ namespace Person.Fast.PackDot
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Conv.FastPath.Compare
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 open Person.Conv.FinalImage (cRcF)
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse Person.Conv.FastPath.Prelude.InitialMap
+open Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse Person.Conv.FastPath.Prelude.ReplayEndpoints.PersonEndpointUse Person.Conv.FastPath.Prelude.InitialMap
 
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 12000
@@ -181,7 +181,7 @@ theorem packedArguments {ρ : Env} {t v u : State} {n : Nat}
     loadVal .lb (ρ.m J.C.mem) (ρ.w 34 + BitVec.ofNat 64 i) = _
   rw [packMemory ready]
   simp only [high, low, sb, BitVec.ofInt_add, BitVec.ofInt_mul, Person.Conv.FastPath.Folds.sext_ofInt64,
-    Person.ConvNest.lb_val, BitVec.shiftLeft_eq_mul_twoPow]
+    Person.Conv.FastPath.Left.Accumulator.lb_val, BitVec.shiftLeft_eq_mul_twoPow]
   rfl
 
 def input (t v : State) (i : Nat) : Int :=

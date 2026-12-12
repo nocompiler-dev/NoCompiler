@@ -8,7 +8,7 @@ established by the preceding replay. -/
 namespace Person.Fast.LeftCellReplay
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Conv.FinalImage (cLc)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 private def dotSpec : SumSpec := L.replaySpec.jumps[0]'(by decide +kernel)
 
@@ -92,7 +92,7 @@ theorem dot_result {s finish : State} {n : Nat}
     change (s.reg 22).toNat = (s.reg 22).toNat - 0
     simp
   obtain ⟨u, m, shorter, tail, took, ρ', out, _, _, _, acc, _, memory⟩ :=
-    sum_sound (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) dotDecSound dotChecked w ρ rfl
+    sum_sound (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u) dotDecSound dotChecked w ρ rfl
       (fun _ => dotWords_base) _ 0 (s.reg 10) s n finish countNat bound inv run
   have outReg : u.reg 10 = ρ'.w 38 :=
     out.2.2.2.2.2.2.1 (10, .var 38) (by decide +kernel)
@@ -164,7 +164,7 @@ theorem dot_accumulator_from_cell {w : Nat → Word} {N k n : Nat} {s finish : S
   have scale := head.2.1.2.2.2.trans startScale
   refine ⟨d, u, m, head, pc, live, mem, ?_, steps, tail, smaller⟩
   rw [result, scalarFold, scale, head.2.1.1, Person.Conv.FastPath.Folds.wfold_addw]
-  simp only [BitVec.setWidth_zero, BitVec.zero_add, Person.ConvNest.lb_val,
+  simp only [BitVec.setWidth_zero, BitVec.zero_add, Person.Conv.FastPath.Left.Accumulator.lb_val,
     Person.Conv.FastPath.Folds.term_lo, accL, sb]
 
 end Person.Fast.LeftCellReplay

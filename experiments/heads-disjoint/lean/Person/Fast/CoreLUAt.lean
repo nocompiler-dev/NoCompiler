@@ -5,7 +5,7 @@ reads — the input pixel's and the filter row's `D` bytes, and channel `oc`'s w
 requant arrays — as modular spans from their bases, instead of "below the output, below `sp`". -/
 namespace Person.Fast
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Conv.FastPath.Compare
-open Person.ConvNest
+open Person.Conv.Arithmetic.Finish Person.Conv.FastPath.Left.Accumulator Person.Conv.FastPath.Left.CellValue
 
 /-- `x` is among the `len` bytes from `base` (modular). -/
 def InSpan (base : Word) (len : Nat) (x : Word) : Prop := (x - base).toNat < len
@@ -55,7 +55,7 @@ theorem valLU_core_at {J : SumSpec} {oA : Rel.Side} (hu : ρ.u = uq)
     (fun i hi => by
       have hk : ((ρ.w 33).toNat * (ρ.w 4).toNat + (ρ.w 34).toNat) * (ρ.w 31).toNat + i <
           (ρ.w 3 * ρ.w 4 * ρ.w 31).toNat := by
-        rw [e3]; exact NestArith.rm_nat hy' hx' hi
+        rw [e3]; exact Person.Conv.Arithmetic.LeftVisit.rm_nat hy' hx' hi
       exact hmJ _ (.inl (inSpan_add _ hk (Nat.lt_trans hk (BitVec.isLt _)))))
     (fun i hi => by
       have hk : (ρ.w 35).toNat * (ρ.w 31).toNat + i < (ρ.w 30 * ρ.w 31).toNat := by

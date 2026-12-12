@@ -4,11 +4,12 @@ open NoCompiler.ISA.RV64.Rel
 
 set_option maxHeartbeats 2500000
 
-namespace Person.Fast
+namespace Person.Conv.FastPath.Prelude.ReplayEndpoints
+open Person.Conv.FastPath.Prelude.EntryReplay Person.Conv.FastPath.Prelude.ReplayJump Person.Conv.FastPath.Prelude.ReplayMatches
 
 namespace PersonEndpointUse
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
-open Person.Conv.FinalImage Person.ConvHot PersonFullUse
+open Person.Conv.FinalImage Person.Program.Replacement.Hot Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse
 
 /-- A concrete-PC postcondition can use the Lean-computed set of checked endpoints. -/
 theorem pc_of_output {full : Code} {s u : State} {o : Side × Path}
@@ -83,4 +84,4 @@ theorem leftToCut {s sf : State} {n : Nat}
 #print axioms leftToCut
 end PersonEndpointUse
 
-end Person.Fast
+end Person.Conv.FastPath.Prelude.ReplayEndpoints

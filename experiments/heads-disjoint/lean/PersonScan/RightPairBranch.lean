@@ -11,10 +11,9 @@ set_option maxHeartbeats 1200000
 
 namespace PersonScan.RightPair
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
-open Person.Fast Person.Fast.RightCellReplay
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse Person.Conv.FastPath.Prelude.ReplayEndpoints.PersonEndpointUse
 open Person.Conv.FinalImage (cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 private def countdown : Tm := .rop .add (.var 20) (.lit 0xffffffffffffffff)
 private def zeroTest : Tm := .br .beq countdown (.lit 0)
@@ -132,10 +131,10 @@ private theorem requant_reg20' {s u : State} (h : RequantPost s u) : u.reg 20 = 
 private theorem requant_carried' {s u : State} (h : RequantPost s u)
     (r : Reg) (member : r ∈ PackDot.carried) : u.reg r = s.reg r := by
   have absent := List.all_eq_true.mp
-    (show PackDot.carried.all (fun r => (Person.RqContract.callR0.outs.lookup r.val).isNone) =
+    (show PackDot.carried.all (fun r => (Person.Requant.ContractCandidate.callR0.outs.lookup r.val).isNone) =
       true by decide +kernel) r member
   have pin := h.2.2.2 r.val r.isLt
-  cases found : Person.RqContract.callR0.outs.lookup r.val with
+  cases found : Person.Requant.ContractCandidate.callR0.outs.lookup r.val with
   | none =>
     rw [found] at pin
     simpa only [Rel.regN, r.isLt, dite_true] using pin

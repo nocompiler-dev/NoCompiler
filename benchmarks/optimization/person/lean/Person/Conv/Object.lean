@@ -12,7 +12,7 @@ symbol): `0x40` `nc_conv_guard`, `0x70` `nc_conv_body`, `0x8c` `nc_fallback` (a 
 the section (offsets `0x94`, `0x2e0`, `0x558`), 3 `nc_fallback`, 4 requant (external).
 
 `convObj_link`: linked with the section at any `base`, `nc_fallback` at `base + 0x61c` and requant
-at `base - 0x8040c`, the words are the first 389 of `Person.ConvGuard.codeI`, the code the
+at `base - 0x8040c`, the words are the first 389 of `Person.Conv.Guard.ImageCode.codeI`, the code the
 conv proofs read at `0x10e000` (fallback the trampoline at `0x10e61c`, requant `0x8dbf4`). A link
 with other displacements differs from it only in the pairs at words 35–36 (`nc_fallback`) and
 286–287, 315–316 (requant) (`NoCompiler.Deployment.Link.RV64Object.link_words_congr`).
@@ -39,13 +39,13 @@ def convAddr (base fb rq : Word) : Nat → Word
 
 /-- The object linked at the conv proofs' layout is their code. -/
 theorem convObj_link_at : linkWords convObj 0x10e000 (convAddr 0x10e000 0x10e61c 0x8dbf4) =
-    Person.ConvGuard.codeI.words.extract 0 389 := by
+    Person.Conv.Guard.ImageCode.codeI.words.extract 0 389 := by
   native_decide
 
 /-- **conv_cand.o linked with the proofs' displacements is the proofs' code**, wherever placed. -/
 theorem convObj_link (base fb rq : Word) (hfb : fb - base = 0x61c)
     (hrq : rq - base = 0x8dbf4 - 0x10e000) :
-    linkWords convObj base (convAddr base fb rq) = Person.ConvGuard.codeI.words.extract 0 389 := by
+    linkWords convObj base (convAddr base fb rq) = Person.Conv.Guard.ImageCode.codeI.words.extract 0 389 := by
   rw [link_words_congr convObj (base' := 0x10e000) (addr' := convAddr 0x10e000 0x10e61c 0x8dbf4)]
   · exact convObj_link_at
   · intro p hp

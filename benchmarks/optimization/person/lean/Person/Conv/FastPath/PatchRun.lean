@@ -10,7 +10,8 @@ aligned and the guard's result nonzero, leave `DI` only at `nc_conv_body`'s entr
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
-namespace Person.ConvGuard
+namespace Person.Conv.FastPath.PatchRun
+open Person.Conv.Guard.Basic Person.Conv.Guard.ImageCode
 open NoCompiler NoCompiler.Rel
 
 /-- The run's certificate: the guard's facts, its result nonzero, the alignment; the one exit is
@@ -22,9 +23,9 @@ def runTrI : Cert :=
 theorem runs_TrI : runsWith (decArithWith (refutesT runTrI.table runTrI.search)) codeI DI eI runTrI =
     true := by native_decide
 
-end Person.ConvGuard
+end Person.Conv.FastPath.PatchRun
 
-namespace Person.ConvGuard
+namespace Person.Conv.FastPath.PatchRun
 open NoCompiler NoCompiler.Rel
 
 /-- The run's decision procedure and its exploration's ends. -/
@@ -40,4 +41,4 @@ def endOk (o : NoCompiler.Rel.Side × Path) : Bool :=
     Gen.get o.1 2 == .rop .add (.var 2) (.lit (0#64 - 96#64)) &&
     (List.range 7).all fun i => Gen.get o.1 (10 + i) == .var (10 + i)
 
-end Person.ConvGuard
+end Person.Conv.FastPath.PatchRun

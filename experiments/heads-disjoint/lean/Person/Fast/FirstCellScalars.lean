@@ -4,19 +4,18 @@ open NoCompiler.ISA.RV64
 
 namespace Person.Fast.FirstCellScalars
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open FirstCellEnv FirstCellInputs
-open Person.ConvGuard (H W D OD)
+open Person.Conv.Guard.Spec (H W D OD)
 
 /-- The checked first-cell prelude initializes the arithmetic rows. The
 remaining rows concern the independent memory layout. -/
-theorem arithmetic_rows {s v : State} (guard : Person.ConvGuard.Guard s)
+theorem arithmetic_rows {s v : State} (guard : Person.Conv.Guard.Basic.Guard s)
     (pixels : v.reg 20 = blockWords s 3 * blockWords s 4)
     (chunks : loadVal .ld v.mem (v.reg 2 + 112#64) = BitVec.ofNat 64 (D s / 8))
     (stackLo : 2384 ≤ (s.reg 2).toNat)
     (stackHi : (s.reg 2).toNat ≤ 0x1000000000000000) :
-    ∀ f ∈ (PairCellRightFrame.cutFacts.take 18).filter (· != FirstCellLayout.orderedOutput), f.B (headEnv (blockWords s) v) = true := by
+    ∀ f ∈ (Person.Conv.FastPath.Right.Frame.cutFacts.take 18).filter (· != FirstCellLayout.orderedOutput), f.B (headEnv (blockWords s) v) = true := by
   obtain ⟨h0, h1, w0, w1, d0, d1, d8, od0, od1, od2⟩ :=
-    (Person.ConvGuard.spec_of_guard s guard).bounds
+    (Person.Conv.Guard.Spec.spec_of_guard s guard).bounds
   have hw := Nat.mul_le_mul h1 w1
   have hwPos := Nat.mul_pos (by omega : 0 < H s) (by omega : 0 < W s)
   have v41 : v.reg 20 = BitVec.ofNat 64 (H s * W s) := by

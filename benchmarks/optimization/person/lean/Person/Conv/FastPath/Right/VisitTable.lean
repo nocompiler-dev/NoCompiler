@@ -3,7 +3,8 @@ import Person.Conv.FastPath.Left.VisitTable
 import Person.Conv.Arithmetic.RightVisit
 
 /-! The R table's entries, by hand. -/
-namespace Person.ConvNest
+namespace Person.Conv.FastPath.Right.VisitTable
+open Person.Conv.FastPath.Left.VisitCheck Person.Conv.FastPath.Left.VisitTable Person.Conv.FastPath.Right.VisitCheck
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 theorem memR (f : Tm) (h : (f ∈ SR.C.facts) = True := by native_decide) : f ∈ SR.C.facts := by
@@ -18,7 +19,7 @@ theorem NR_eq : SR.sT Person.Conv.FastPath.Reorder.LevelDecision.decV SR.N = .ro
   native_decide
 theorem rAR_eq : rAR = .rop .add (.rop .add (.rop .mul (.var 39) (.var 41)) (.var 41))
     (.rop .mul (.lit 0xffffffffffffffff#64) (.rop .sub (.var 41) (.var 40))) := by native_decide
-theorem zR' : ConvReorder.BCI.R.right.zone = 0 ∧ ConvReorder.BCI.R.right.zoneHi = 2384 := by native_decide
+theorem zR' : Person.Conv.FastPath.Block.BCI.R.right.zone = 0 ∧ Person.Conv.FastPath.Block.BCI.R.right.zoneHi = 2384 := by native_decide
 theorem zR : SR.zone = 0 ∧ SR.zoneHi = 2384 ∧ SR.cells.length = 2 ∧ NoCompiler.ISA.RV64.Rel.Lowered.isa.sp = 2 := by native_decide
 
 /-- R's head facts, as numbers. -/
@@ -51,8 +52,8 @@ theorem offR {ρ : Env} (hP : P0R.Holds ρ) :
   obtain ⟨h0, hj, h1, -, h3, h4, h5, h6, -, -⟩ := headR hP
   have hP' : (ρ.w 41).toNat = (ρ.w 3).toNat * (ρ.w 4).toNat := by
     rw [h3, BitVec.toNat_mul, Nat.mod_eq_of_lt (by have := Nat.mul_le_mul h4 h5; omega)]
-  have hb := NestArith.hwod h4 h5 h6
-  have r := NestArith.rowR (x := 2 * (ρ.w 39).toNat + 1) (OD := (ρ.w 30).toNat) h0 h1
+  have hb := Person.Conv.Arithmetic.LeftVisit.hwod h4 h5 h6
+  have r := Person.Conv.Arithmetic.RightVisit.rowR (x := 2 * (ρ.w 39).toNat + 1) (OD := (ρ.w 30).toNat) h0 h1
   rw [hP'] at r
   have hpo : (ρ.w 40).toNat * (ρ.w 30).toNat < 2 ^ 64 := by
     have := Nat.mul_le_mul_right (ρ.w 30).toNat (Nat.le_of_lt h0); rw [hP'] at this; omega
@@ -163,7 +164,7 @@ theorem tabR_ok : TabOk tabR := by
     obtain ⟨-, -, -, he, h3, -, -, h6, -, -⟩ := headR hP
     clear hP
     simp only [z2, Tm.W_rop, Tm.W_var, Tm.W_lit, Tm.W_rwop, evalR, beq_iff_eq]
-    have e := (NestArith.srlw_half (ρ.w 30) h6 he).1
+    have e := (Person.Conv.Arithmetic.RightVisit.srlw_half (ρ.w 30) h6 he).1
     rw [h3]
     generalize evalRW .srlw (ρ.w 30) 1#64 = s at e ⊢
     rw [← e]
@@ -174,7 +175,7 @@ theorem tabR_ok : TabOk tabR := by
     clear hP
     simp only [z2, Tm.W_rop, Tm.W_var, Tm.W_lit, Tm.W_rwop, evalR]
     apply decide_eq_true
-    have e := (NestArith.srlw_half (ρ.w 30) h6 he).2
+    have e := (Person.Conv.Arithmetic.RightVisit.srlw_half (ρ.w 30) h6 he).2
     have hP' : (ρ.w 41).toNat ≤ 16384 := by
       rw [h3, BitVec.toNat_mul, Nat.mod_eq_of_lt (by have := Nat.mul_le_mul h4 h5; omega)]
       have := Nat.mul_le_mul h4 h5; omega
@@ -203,15 +204,15 @@ theorem tabR_ok : TabOk tabR := by
       have pP : (ρ.w 105).toNat = (ρ.w 3).toNat * (ρ.w 4).toNat := by rw [hPb]; exact hHW
       have := Nat.mul_le_mul (Nat.le_of_lt (by omega : (ρ.w 104).toNat < (ρ.w 3).toNat * (ρ.w 4).toNat)) h6
       omega
-    have qa := NestArith.mulN' (ρ.w 40) (ρ.w 30) (by omega)
-    have qb := NestArith.mulN' (ρ.w 104) (ρ.w 30) (by omega)
-    try simp only [NestArith.c0form] at e
-    have eN := NestArith.offEq _ _ _ _ _ _ _ _ _ qa qb (by omega) (by omega) j0 j1 (by simp) (by simp) e
+    have qa := Person.Conv.Arithmetic.RightVisit.mulN' (ρ.w 40) (ρ.w 30) (by omega)
+    have qb := Person.Conv.Arithmetic.RightVisit.mulN' (ρ.w 104) (ρ.w 30) (by omega)
+    try simp only [Person.Conv.Arithmetic.RightVisit.c0form] at e
+    have eN := Person.Conv.Arithmetic.RightVisit.offEq _ _ _ _ _ _ _ _ _ qa qb (by omega) (by omega) j0 j1 (by simp) (by simp) e
     try simp only [BitVec.toNat_ofNat] at eN
     have hpj : (ρ.w 40).toNat = (ρ.w 104).toNat ∧ (ρ.w 39).toNat = (ρ.w 103).toNat := by
-      exact NestArith.blk2 (by omega) (by omega) x0 x1 eN
+      exact Person.Conv.Arithmetic.RightVisit.blk2 (by omega) (by omega) x0 x1 eN
     have ep : ρ.w 40 = ρ.w 104 := BitVec.eq_of_toNat_eq hpj.1
     have ej : ρ.w 39 = ρ.w 103 := BitVec.eq_of_toNat_eq hpj.2
     rw [ep, ej, hPa, hPb])
 
-end Person.ConvNest
+end Person.Conv.FastPath.Right.VisitTable

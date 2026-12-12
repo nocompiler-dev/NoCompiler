@@ -20,7 +20,7 @@ frame, without wrapping. That is the call site's layout, since they are the call
 nocompiler equiv prove guard_left.s:nc_conv_patch guard_right.s:nc_conv_patch --outs a0 --cert guard_aligned.cert
 ```
 
-`Person.ConvGuard.guard_false_img` (`../../lean/Person/Conv/Guard/Image.lean`) checks the two at the
+`Person.Conv.Guard.Image.guard_false_img` (`../../lean/Person/Conv/Guard/Image.lean`) checks the two at the
 image's addresses and puts them together by cases on the alignment.
 
 `guard.cert` is the one-certificate form: a disjunction as `pre`, and the structures only disjoint

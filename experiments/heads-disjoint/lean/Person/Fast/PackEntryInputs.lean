@@ -7,7 +7,6 @@ body entry. The symbolic loads precede some stack stores, so we check
 each load's actual memory term before transporting it to entry memory. -/
 namespace Person.Fast.PackEntryInputs
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
-open Person.Fast.PersonFullUse
 open Person.Conv.FastPath.Prelude.InitialMap
 
 private def field (offset : Word) : Tm :=
@@ -107,9 +106,9 @@ theorem body_scalar_values {s t : State} {o : Rel.Side × Path}
   have actualDepth := regs 26 (by decide)
   rw [depthTerm, nf_W] at actualDepth
   change t.reg 26 = evalRW .addw ((get o.1 11).W ρ) 0 at actualDepth
-  rw [readD, dw, Person.ConvGuard.lwu_eq] at actualDepth
+  rw [readD, dw, Person.Conv.Guard.Spec.lwu_eq] at actualDepth
   have depthEq : t.reg 26 = NoCompiler.loadVal .lw s.mem (s.reg 13 + 16) := by
-    rw [Person.ConvGuard.lw_eq]
+    rw [Person.Conv.Guard.Spec.lw_eq]
     simpa [evalRW, w32] using actualDepth
   have memory : t.mem = o.1.mem.M ρ := rep.2.2.2.2.1
   have heightEq := congrArg (Tm.W ρ) readH
@@ -185,12 +184,12 @@ private theorem bodySelection :
   decide +kernel
 
 private theorem positive_lw {m : Mem} {a : Word}
-    (lo : 0 < (Person.ConvGuard.r32 m a).toNat) (hi : (Person.ConvGuard.r32 m a).toNat ≤ 256) :
+    (lo : 0 < (Person.Conv.Guard.Spec.r32 m a).toNat) (hi : (Person.Conv.Guard.Spec.r32 m a).toNat ≤ 256) :
     BitVec.slt 0 (loadVal .lw m a) = true := by
-  rw [Person.ConvGuard.lw_eq, BitVec.slt_eq_decide]
+  rw [Person.Conv.Guard.Spec.lw_eq, BitVec.slt_eq_decide]
   apply decide_eq_true
   rw [BitVec.toInt_signExtend_of_le (by decide)]
-  change (0 : Int) < (Person.ConvGuard.r32 m a).toInt
+  change (0 : Int) < (Person.Conv.Guard.Spec.r32 m a).toInt
   rw [BitVec.toInt_eq_toNat_of_lt (by omega)]
   exact_mod_cast lo
 
@@ -202,10 +201,10 @@ theorem successful_body_stop {s : State} {o : Rel.Side × Path}
     (nowrap : (s.reg 2).toNat + 136 < 2 ^ 64)
     (outside : ∀ i < 4, let x := s.reg 13 + 16#64 + BitVec.ofNat 64 i
       x.toNat < (s.reg 2).toNat ∨ (s.reg 2).toNat + 136 ≤ x.toNat)
-    (depthLo : 0 < (Person.ConvGuard.r32 s.mem (s.reg 13 + 16#64)).toNat)
-    (depthHi : (Person.ConvGuard.r32 s.mem (s.reg 13 + 16#64)).toNat ≤ 256)
-    (channelsLo : 0 < (Person.ConvGuard.r32 s.mem (s.reg 15 + 4#64)).toNat)
-    (channelsHi : (Person.ConvGuard.r32 s.mem (s.reg 15 + 4#64)).toNat ≤ 256) :
+    (depthLo : 0 < (Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 16#64)).toNat)
+    (depthHi : (Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 16#64)).toNat ≤ 256)
+    (channelsLo : 0 < (Person.Conv.Guard.Spec.r32 s.mem (s.reg 15 + 4#64)).toNat)
+    (channelsHi : (Person.Conv.Guard.Spec.r32 s.mem (s.reg 15 + 4#64)).toNat ≤ 256) :
     o.1.pc = some 0x10e3f0 := by
   let ρ := Gen.entryEnv (M := IM) s
   have alternatives := List.all_eq_true.mp bodySelection o member
@@ -232,7 +231,7 @@ theorem successful_body_stop {s : State} {o : Rel.Side × Path}
         rw [load] at rejected
         have word : evalRW .addw (NoCompiler.loadVal .lwu s.mem (s.reg 13 + 16#64)) 0 =
             NoCompiler.loadVal .lw s.mem (s.reg 13 + 16#64) := by
-          rw [Person.ConvGuard.lwu_eq, Person.ConvGuard.lw_eq]
+          rw [Person.Conv.Guard.Spec.lwu_eq, Person.Conv.Guard.Spec.lw_eq]
           simp [evalRW, w32]
         change BitVec.slt 0 (evalRW .addw (NoCompiler.loadVal .lwu s.mem (s.reg 13 + 16#64)) 0) = false at rejected
         rw [word, positive_lw depthLo depthHi] at rejected

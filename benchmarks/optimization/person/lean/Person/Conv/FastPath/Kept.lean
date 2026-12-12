@@ -41,22 +41,22 @@ def ObsC (Pr : (Word → Prop) → State → Prop) (V : NoCompiler.ISA.RV64.Lowe
       (NoCompiler.ISA.RV64.Lowering.view s') (NoCompiler.ISA.RV64.Lowering.view r')
 
 /-- The kept frame words (`BCI.keepL`): each reads its saved value (over the entry registers). -/
-def KeptL (s u : State) : Prop := ∀ k ∈ Person.ConvReorder.BCI.keepL,
+def KeptL (s u : State) : Prop := ∀ k ∈ Person.Conv.FastPath.Block.BCI.keepL,
   readLE u.mem (k.1.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)) 8 = (k.2.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)).toNat
 
-def KeptR (s v : State) : Prop := ∀ k ∈ Person.ConvReorder.BCI.keepR,
+def KeptR (s v : State) : Prop := ∀ k ∈ Person.Conv.FastPath.Block.BCI.keepR,
   readLE v.mem (k.1.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)) 8 = (k.2.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)).toNat
 
 /-- The block's `sp` is its `bind` term over the entry registers. -/
-theorem sp_of_WB {s : State} {w0 : Nat → Word} (hW : Person.ConvReorder.WB s w0) :
-    w0 NoCompiler.ISA.RV64.Rel.Lowered.isa.sp = (bindT Person.ConvReorder.BCI.bind 2).W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s) := by
-  rw [hW.1, Person.ConvReorder.bindT_sp]; simp [Gen.entryEnv, Gen.regN]; rfl
+theorem sp_of_WB {s : State} {w0 : Nat → Word} (hW : Person.Conv.FastPath.Epilogue.WB s w0) :
+    w0 NoCompiler.ISA.RV64.Rel.Lowered.isa.sp = (bindT Person.Conv.FastPath.Block.BCI.bind 2).W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s) := by
+  rw [hW.1, Person.Conv.FastPath.Epilogue.bindT_sp]; simp [Gen.entryEnv, Gen.regN]; rfl
 
 /-- The left head's register-only facts at a block valuation. -/
 def HeadF (w0 : Nat → Word) : Prop :=
-  ∀ f ∈ Person.ConvReorder.BCI.R.left.C.facts, Tm.pure 32 f = true → f.B (env0 w0) = true
+  ∀ f ∈ Person.Conv.FastPath.Block.BCI.R.left.C.facts, Tm.pure 32 f = true → f.B (env0 w0) = true
 
-theorem headF_of_inv : ∀ w0 N u, Person.ConvReorder.BCI.R.left.Inv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 N 0 u → HeadF w0 := by
+theorem headF_of_inv : ∀ w0 N u, Person.Conv.FastPath.Block.BCI.R.left.Inv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 N 0 u → HeadF w0 := by
   rintro w0 N u ⟨ρ, hch, -, -, hw, -⟩ f hf hp
   have h := hch.2.2.2.2.2.2.2.2.2.2 f hf
   unfold Tm.B at h ⊢
@@ -67,7 +67,7 @@ theorem headF_of_inv : ∀ w0 N u, Person.ConvReorder.BCI.R.left.Inv (M := NoCom
 theorem out_facts {w0 : Nat → Word} (h : HeadF w0) :
     ¬ (0x80#64 < w0 3) ∧ ¬ (0x80#64 < w0 4) ∧ ¬ (0x100#64 < w0 30) ∧
       ¬ (w0 2 < w0 29 + w0 3 * w0 4 * w0 30) ∧ w0 2 < 0x1000000000000000#64 := by
-  have g := fun (t : Tm) (hm : t ∈ Person.ConvReorder.BCI.R.left.C.facts) (hp : Tm.pure 32 t = true) => h t hm hp
+  have g := fun (t : Tm) (hm : t ∈ Person.Conv.FastPath.Block.BCI.R.left.C.facts) (hp : Tm.pure 32 t = true) => h t hm hp
   have f20 := g (.bnot (.br .bltu (.lit 0x80#64) (.var 3))) (by native_decide) (by decide)
   have f22 := g (.bnot (.br .bltu (.lit 0x80#64) (.var 4))) (by native_decide) (by decide)
   have f24 := g (.bnot (.br .bltu (.lit 0x100#64) (.var 30))) (by native_decide) (by decide)
@@ -80,7 +80,7 @@ theorem out_facts {w0 : Nat → Word} (h : HeadF w0) :
   exact ⟨nf _ _ f20, nf _ _ f22, nf _ _ f24, nf _ _ f27, (BitVec.ult_iff_lt).1 f28⟩
 
 /-- A kept word `entry sp − c` (8 ≤ c ≤ 208) lies outside the output. -/
-theorem kept_out {s : State} {w0 : Nat → Word} {x c : Word} (hW : Person.ConvReorder.WB s w0) (hF : HeadF w0)
+theorem kept_out {s : State} {w0 : Nat → Word} {x c : Word} (hW : Person.Conv.FastPath.Epilogue.WB s w0) (hF : HeadF w0)
     (hc1 : 8 ≤ c.toNat) (hc2 : c.toNat ≤ 208)
     (hx : (x - (NoCompiler.ISA.RV64.Rel.Lowered.mach.reg s NoCompiler.ISA.RV64.Rel.Lowered.isa.sp - c)).toNat < 8) :
     ¬ (x - w0 29).toNat < (w0 3 * w0 4 * w0 30).toNat := by
@@ -112,9 +112,9 @@ def keptShape (ks : List (Tm × Tm)) : Bool :=
 
 open Person.Conv.FastPath.Summary in
 theorem kept_out_all {ks : List (Tm × Tm)} (hk : keptShape ks = true) {s : State} {w0 : Nat → Word}
-    (hW : Person.ConvReorder.WB s w0) (hF : HeadF w0) :
+    (hW : Person.Conv.FastPath.Epilogue.WB s w0) (hF : HeadF w0) :
     ∀ k ∈ ks, ∀ x, (x - k.1.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)).toNat < 8 →
-      ¬ InOut Person.ConvReorder.BCI.R w0 x := by
+      ¬ InOut Person.Conv.FastPath.Block.BCI.R w0 x := by
   intro k hk' x hx
   have := List.all_eq_true.1 hk k hk'
   split at this
@@ -128,23 +128,23 @@ theorem kept_out_all {ks : List (Tm × Tm)} (hk : keptShape ks = true) {s : Stat
     exact kept_out hW hF this.1 this.2 hx
   · cases this
 
-theorem keptShape_L : keptShape Person.ConvReorder.BCI.keepL = true := by native_decide
-theorem keptShape_R : keptShape Person.ConvReorder.BCI.keepR = true := by native_decide
+theorem keptShape_L : keptShape Person.Conv.FastPath.Block.BCI.keepL = true := by native_decide
+theorem keptShape_R : keptShape Person.Conv.FastPath.Block.BCI.keepR = true := by native_decide
 
 /-- **The kept words avoid each side's write zone** (`outZoneT` on the block's numbers). -/
-theorem wz_L {s : State} {w0 : Nat → Word} (hW : Person.ConvReorder.WB s w0) :
-    ∀ k ∈ Person.ConvReorder.BCI.keepL, ∀ x, (x - k.1.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)).toNat < 8 →
-      ¬ Person.ConvReorder.BCI.R.left.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x := by
-  have hc : (Person.ConvReorder.BCI.keepL.all fun k => outZoneT (bindT Person.ConvReorder.BCI.bind 2) Person.ConvReorder.BCI.R.left.wz Person.ConvReorder.BCI.R.left.wzh k.1 8) = true := by
+theorem wz_L {s : State} {w0 : Nat → Word} (hW : Person.Conv.FastPath.Epilogue.WB s w0) :
+    ∀ k ∈ Person.Conv.FastPath.Block.BCI.keepL, ∀ x, (x - k.1.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)).toNat < 8 →
+      ¬ Person.Conv.FastPath.Block.BCI.R.left.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x := by
+  have hc : (Person.Conv.FastPath.Block.BCI.keepL.all fun k => outZoneT (bindT Person.Conv.FastPath.Block.BCI.bind 2) Person.Conv.FastPath.Block.BCI.R.left.wz Person.Conv.FastPath.Block.BCI.R.left.wzh k.1 8) = true := by
     native_decide
   intro k hk x hx hw
   have := outZoneT_sound (List.all_eq_true.1 hc k hk) (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s) hx
   unfold Spec.WZ at hw; rw [sp_of_WB hW] at hw; exact this hw
 
-theorem wz_R {s : State} {w0 : Nat → Word} (hW : Person.ConvReorder.WB s w0) :
-    ∀ k ∈ Person.ConvReorder.BCI.keepR, ∀ x, (x - k.1.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)).toNat < 8 →
-      ¬ Person.ConvReorder.BCI.R.right.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x := by
-  have hc : (Person.ConvReorder.BCI.keepR.all fun k => outZoneT (bindT Person.ConvReorder.BCI.bind 2) Person.ConvReorder.BCI.R.right.wz Person.ConvReorder.BCI.R.right.wzh k.1 8) = true := by
+theorem wz_R {s : State} {w0 : Nat → Word} (hW : Person.Conv.FastPath.Epilogue.WB s w0) :
+    ∀ k ∈ Person.Conv.FastPath.Block.BCI.keepR, ∀ x, (x - k.1.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)).toNat < 8 →
+      ¬ Person.Conv.FastPath.Block.BCI.R.right.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x := by
+  have hc : (Person.Conv.FastPath.Block.BCI.keepR.all fun k => outZoneT (bindT Person.Conv.FastPath.Block.BCI.bind 2) Person.Conv.FastPath.Block.BCI.R.right.wz Person.Conv.FastPath.Block.BCI.R.right.wzh k.1 8) = true := by
     native_decide
   intro k hk x hx hw
   have := outZoneT_sound (List.all_eq_true.1 hc k hk) (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s) hx
@@ -226,7 +226,7 @@ theorem noDst_tp_R : noDst cRc 4 = true := by native_decide
 
 /-- The registers `Vret` observes are compared at the returns (`keepE`), or `x0`, or gp/tp (unwritten). -/
 theorem vret_keep : ∀ q : NoCompiler.Reg, Person.Program.Replacement.HotExit.Vret (some q) = true →
-    q ∈ Person.ConvReorder.keepE ∨ q = 0 ∨ q = 3 ∨ q = 4 := by native_decide
+    q ∈ Person.Conv.FastPath.Epilogue.keepE ∨ q = 0 ∨ q = 3 ∨ q = 4 := by native_decide
 
 open NoCompiler.Rel.Gen (FinalFrom) in
 /-- **The returns' agreement is the region's observation**: `FinalFrom` (`keepE`, 2400 bytes below
@@ -234,7 +234,7 @@ open NoCompiler.Rel.Gen (FinalFrom) in
 theorem obs_of_final {Pr : (Word → Prop) → State → Prop} {s l' r' : State}
     (hL : l'.regs 0 = s.regs 0 ∧ l'.trace = s.trace) (hR : r'.regs 0 = s.regs 0 ∧ r'.trace = s.trace)
     (hgt : ∀ q : NoCompiler.Reg, q = 3 ∨ q = 4 → l'.reg q = s.reg q ∧ r'.reg q = s.reg q)
-    (hf : FinalFrom (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) Person.ConvReorder.keepE NoCompiler.ISA.RV64.Rel.Lowered.isa [] 2400 s l' r' s.mem) :
+    (hf : FinalFrom (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) Person.Conv.FastPath.Epilogue.keepE NoCompiler.ISA.RV64.Rel.Lowered.isa [] 2400 s l' r' s.mem) :
     ObsC Pr Person.Program.Replacement.HotExit.Vret 2400 s l' r' := by
   intro Z l _ _ ag
   obtain ⟨pc, liveL, liveR, regs, mem, -, -⟩ := hf

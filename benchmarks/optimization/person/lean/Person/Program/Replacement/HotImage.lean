@@ -14,11 +14,11 @@ open NoCompiler.ISA.RV64.Rel
 person-orig (`Person.Program.Original`) with
 - program header 9 (`PT_NOTE`, file offset `0x238`) rewritten as the new segment's `PT_LOAD`;
 - requant's 140 bytes at `0x8dbf4` (file offset `0x7cbf4`) replaced by the fast candidate
-  (`Person.L4Fast.candBytes`, as in `Person.Requant.Image`);
+  (`Person.Requant.Image.candBytes`, as in `Person.Requant.Image`);
 - ConvPerChannel's first instruction at `0x8d3e8` (file offset `0x7c3e8`) replaced by
   `j 0x10e000`;
 - the new segment appended at file offset `0xf5000`, mapped at `0x10e000`: the patch, the guard,
-  the body, `nc_pair_dot` and the trampoline (`Person.ConvGuard.codeI`, `0x624` bytes).
+  the body, `nc_pair_dot` and the trampoline (`Person.Conv.Guard.ImageCode.codeI`, `0x624` bytes).
 
 This is `conv/scripts/image.py` over the tool's `cand.elf` (`verify … --stack-zone 2400 --no-build`):
 the same 1,005,092 bytes. The image is `.text` then the new segment (`joinImage`), as in the
@@ -27,12 +27,13 @@ tool's new-segment template (`l4gen/ElfNewSeg.lean.in`). The left image is the o
 -/
 set_option maxRecDepth 100000
 
-namespace Person.ConvHot
+namespace Person.Program.Replacement.HotImage
+open Person.Program.Replacement.Hot
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Program.Original (origTree bytesL bytesL_size segs textSeg fo getL fetchL seg_text page_eq byteL
   imgL_size)
-open Person.ConvGuard (codeI codeA)
+open Person.Conv.Guard.ImageCode (codeI codeA)
 
 noncomputable abbrev elfO : Elf := Person.Program.Original.elfL
 noncomputable abbrev imgL : NoCompiler.ISA.RV64.Mixed.Image := Person.Program.Original.imgL
@@ -51,9 +52,9 @@ def jumpBytes : List UInt8 := [0x6f, 0x00, 0x98, 0x41]
 
 theorem jumpBytes_length : jumpBytes.length = 4 := by decide
 
-def rqBytes : List UInt8 := Person.L4Fast.candBytes
+def rqBytes : List UInt8 := Person.Requant.Image.candBytes
 
-theorem rqBytes_length : rqBytes.length = 140 := Person.L4Fast.candBytes_length
+theorem rqBytes_length : rqBytes.length = 140 := Person.Requant.Image.candBytes_length
 
 /-- The new segment's bytes: `codeI`'s words, little-endian. -/
 def segBytes : List UInt8 :=
@@ -176,30 +177,30 @@ theorem bindI : bindB imgR codeI = true := by
     omega
 
 theorem bindJump : NoCompiler.Deployment.RV64.OutOfPlace.Zone.bindJumpB imgR ec
-    Person.ConvGuard.eI = true := by
+    Person.Conv.Guard.ImageCode.eI = true := by
   rw [NoCompiler.Deployment.RV64.OutOfPlace.Zone.bindJumpB_eq, fetchR]; decide +kernel
 
-theorem bindRqL : bindB imgL Person.RqFastL4.codeL = true := Person.L4Fast.bindL
+theorem bindRqL : bindB imgL Person.Requant.Defs.codeL = true := Person.Requant.Image.bindL
 
-theorem bindRqR : bindB imgR Person.RqFastL4.codeR = true := by
+theorem bindRqR : bindB imgR Person.Requant.Defs.codeR = true := by
   rw [bindB_eq, fetchR]; decide +kernel
 
 /-- A well-typed requant call in the final image reaches its return address
     while taking steps inside the conv and requant domain. -/
 theorem rq_returns_final (E : SysEnv) (T : Typed.TokEnv) {s : NoCompiler.ISA.RV64.Mixed.State}
-    (entry : Entry Person.RqContract.DL Person.RqContract.callR.e s.integer)
-    (args : Person.RqContract.PreW (s.integer.reg 10) (s.integer.reg 11) (s.integer.reg 12)) :
+    (entry : Entry Person.Requant.Contract.DL Person.Requant.Shared.callR.e s.integer)
+    (args : Person.Requant.Equal.PreW (s.integer.reg 10) (s.integer.reg 11) (s.integer.reg 12)) :
     ∃ t, Core.Steps (stepM E imgR) (inP Drc) s t ∧
       t.integer.pc = s.integer.reg 1 ∧ t.integer.exit = none := by
-  have included := domSubAll_sub (D' := Person.RqContract.DL) (D := Drc) (by native_decide)
-  have lift {a b : State} (steps : Core.Steps (stepOf Person.RqFastL4.codeR)
-      (inDom Person.RqContract.DL) a b) :
+  have included := domSubAll_sub (D' := Person.Requant.Contract.DL) (D := Drc) (by native_decide)
+  have lift {a b : State} (steps : Core.Steps (stepOf Person.Requant.Defs.codeR)
+      (inDom Person.Requant.Contract.DL) a b) :
       Core.Steps (stepM E imgR) (inP Drc) { s with integer := a } { s with integer := b } := by
     induction steps with
     | refl => exact .refl _
     | step inside hw _ ih =>
       exact .step ⟨included _ inside.1, inside.2⟩ (stepM_of_step (step_lift bindRqR hw s)) ih
-  obtain ⟨t, steps, pc, live⟩ := Person.RqContract.rqR_returns T entry args
+  obtain ⟨t, steps, pc, live⟩ := Person.Requant.Shared.rqR_returns T entry args
   exact ⟨{ s with integer := t }, lift steps, pc, live⟩
 
 /-! ## The two images fetch the same outside the patch and requant -/
@@ -219,7 +220,7 @@ theorem getL_getT {j : Nat}
 theorem hfetch (pc : Word) (hc : ¬ Dc.mem pc) (hq : ¬ Dq.mem pc) :
     imgL.fetch pc = imgR.fetch pc := by
   have hq' : ¬ Machine.Dom.mem ([(0x8dbf4, 140)] : Dom) pc := by
-    rwa [show Dq = [(0x8dbf4, 140)] from Person.L4Fast.region_eq] at hq
+    rwa [show Dq = [(0x8dbf4, 140)] from Person.Requant.Image.region_eq] at hq
   have h : ¬ Machine.Dom.mem ([(0x8d3e8, 4), (0x8dbf4, 140), (0x10e000, 0x624)] : Dom) pc := by
     simp only [Dc, Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
       decide_eq_true_eq] at hc hq' ⊢
@@ -251,4 +252,4 @@ theorem hfetch (pc : Word) (hc : ¬ Dc.mem pc) (hq : ¬ Dq.mem pc) :
       decide_eq_true_eq]
     right; bv_omega
 
-end Person.ConvHot
+end Person.Program.Replacement.HotImage

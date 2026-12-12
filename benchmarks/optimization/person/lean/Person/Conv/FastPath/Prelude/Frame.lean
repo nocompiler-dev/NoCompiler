@@ -19,8 +19,8 @@ private theorem shiftCap_eq : shiftCap =
         fields := [] } } := by decide
 
 private theorem shift_byte (T : TokEnv) {ι : Val} {F : TokFp} {s : State}
-    (pre : σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
-    {i j : Nat} (hi : i < Person.ConvGuard.OD s) (hj : j < 4) :
+    (pre : σL.Pre T ι F s) (guard : Person.Conv.Guard.Basic.Guard s)
+    {i j : Nat} (hi : i < Person.Conv.Guard.Spec.OD s) (hj : j < 4) :
     shiftCap.fp ι F (regN s 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) := by
   have positive := (Person.Conv.FastPath.CandidatePre.guard_iota T pre guard).2.2.2
   obtain ⟨regs, _, valid, _, _, _⟩ := pre
@@ -39,18 +39,18 @@ private theorem shift_byte (T : TokEnv) {ι : Val} {F : TokFp} {s : State}
   have r15 := regs (15, ⟨0, [(1, 5)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide)
   simp [HasInt, IExpr.eval] at r15
   obtain ⟨b0, b24, ⟨_, hlo, hhi, hf⟩, _⟩ := h5
-  have od : (Person.ConvGuard.OD s : Int) = ι 14 :=
+  have od : (Person.Conv.Guard.Spec.OD s : Int) = ι 14 :=
     Person.Conv.FastPath.CandidatePre.field32 (r := 15) (by decide) r15 b0 b24 (by decide) hf (by omega) hhi
-  obtain ⟨_, _, _, _, _, _, _, _, small, _⟩ := (Person.ConvGuard.spec_of_guard s guard).bounds
+  obtain ⟨_, _, _, _, _, _, _, _, small, _⟩ := (Person.Conv.Guard.Spec.spec_of_guard s guard).bounds
   have offLt : 4 * i + j < 2 ^ 64 := by omega
-  have len : (4 * ι 14).toNat = 4 * Person.ConvGuard.OD s := by rw [← od]; omega
+  have len : (4 * ι 14).toNat = 4 * Person.Conv.Guard.Spec.OD s := by rw [← od]; omega
   rw [shiftCap_eq]
   simp only [Cap.fp, Cap.regions, BytesCap.region, Constr.eval, ite_true, List.mem_singleton, exists_eq_left]
   simp only [IExpr.eval, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
     Int.one_mul, Int.add_zero, Int.zero_add]
   rw [← base, len]
   change (regN s 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j - regN s 12).toNat <
-    4 * Person.ConvGuard.OD s
+    4 * Person.Conv.Guard.Spec.OD s
   rw [show regN s 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j - regN s 12 =
       BitVec.ofNat 64 (4 * i + j) by rw [BitVec.ofNat_add, BitVec.add_assoc]; bv_omega,
     BitVec.toNat_ofNat, Nat.mod_eq_of_lt offLt]
@@ -60,13 +60,13 @@ private theorem shift_byte (T : TokEnv) {ι : Val} {F : TokFp} {s : State}
 to the right head whenever the prelude frames bytes outside its stack space. -/
 theorem shifts_at_head (T : TokEnv) {ι : Val} {F : TokFp} {l s v : State}
     {Z : Word → Prop}
-    (pre : σL.Pre T ι F l) (guard : Person.ConvGuard.Guard l)
-    (data : Person.ConvGuard.ShiftData l.mem (regN l 12) (Person.ConvGuard.OD l))
+    (pre : σL.Pre T ι F l) (guard : Person.Conv.Guard.Basic.Guard l)
+    (data : Person.Conv.Guard.Spec.ShiftData l.mem (regN l 12) (Person.Conv.Guard.Spec.OD l))
     (readable : ∀ x, ((σL.spec T).perm (ι, F) l).readable x → ¬ Z x)
     (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l 2384).mem x)
     (same : ∀ x, ¬ Z x → s.mem x = l.mem x)
     (frame : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l 2384).mem x → v.mem x = s.mem x) :
-    ∀ i, i < Person.ConvGuard.OD l →
+    ∀ i, i < Person.Conv.Guard.Spec.OD l →
       let shift := loadVal .lw v.mem (regN l 12 + BitVec.ofNat 64 (4 * i))
       (-31 : Int) ≤ shift.toInt ∧ shift.toInt ≤ 31 := by
   apply data.load_after_frame

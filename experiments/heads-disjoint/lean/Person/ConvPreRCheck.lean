@@ -8,11 +8,11 @@ open NoCompiler.ISA.RV64.Rel
 /-! The candidate's entry and packing prelude, composed over the final image. -/
 namespace Person.ConvReorder
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 open Person.Conv.FinalImage (cRcF)
-open Person.Fast.PairCellRightSegment (spec)
+open Person.Conv.FastPath.Right.SegmentFrame (spec)
 
-local notation "mach" => NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u
+local notation "mach" => NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u
 local notation "stepR" => NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF
 
 /-- Save words are expressed relative to the block's `sp`, which is 2384
@@ -57,7 +57,7 @@ private theorem preRBWithSaves_inv {s : State} {w0 : Nat → Word}
     (entry : preRB.Inv mach NoCompiler.ISA.RV64.Rel.Lowered.isa w0 1 0 s) :
     preRBWithSaves.Inv mach NoCompiler.ISA.RV64.Rel.Lowered.isa w0 1 0 s := by
   obtain ⟨ρ, cut, ret, funs, regs, rank, bound, buffer⟩ := entry
-  have pins : ∀ q ∈ savePins, (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u).reg s q.1.val = q.2.W ρ := by
+  have pins : ∀ q ∈ savePins, (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u).reg s q.1.val = q.2.W ρ := by
     intro q hq
     obtain ⟨r, member, rfl⟩ := List.mem_map.mp hq
     simp only [Tm.W_var]
@@ -103,7 +103,7 @@ theorem preR_entry_of_check {decEntry : Path → Tm → Option Bool} (entrySound
     change call ∈ [] at member
     simp at member
   obtain ⟨u, k, hk, suffix, steps, frame, -, -, done⟩ :=
-    spec_seg (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) entrySound entryCheck calls w0 1 0 s n sf
+    spec_seg (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u) entrySound entryCheck calls w0 1 0 s n sf
       (preRBWithSaves_inv (pins_sound savedValues) entry) (by decide) run
   obtain ⟨-, -, exits⟩ := done rfl
   obtain ⟨ρ, cut, ufun, regs, bufs⟩ := exits entryExit rfl
@@ -112,10 +112,10 @@ theorem preR_entry_of_check {decEntry : Path → Tm → Option Bool} (entrySound
       cut.2.2.2.2.2.1, cut.2.2.2.2.2.2.1, cut.2.2.2.2.2.2.2.1,
       cut.2.2.2.2.2.2.2.2.1, cut.2.2.2.2.2.2.2.2.2.1,
       fun f hf => cut.2.2.2.2.2.2.2.2.2.2 f (List.mem_append_left _ hf)⟩
-  have ret : (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u).retOk (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra) := by
+  have ret : (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u).retOk (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra) := by
     obtain ⟨ρs, -, hret, -, hws, -⟩ := entry
-    rw [regs _ (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u).ra_lt,
-      ← hws _ (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u).ra_lt]
+    rw [regs _ (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u).ra_lt,
+      ← hws _ (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u).ra_lt]
     exact hret
   refine ⟨u, k, hk, suffix, steps, fun x hx => frame x (by simp [Spec.addrs, preRBWithSaves, preRB]) hx,
     Spec.inv_of_preC (S := preRS) (by decide +kernel) rfl (by decide) (by decide)
@@ -185,7 +185,7 @@ theorem preR_head_of_checks {decEntry decPack : Path → Tm → Option Bool}
   obtain ⟨u, k, hk, suffix, firstSteps, entryFrame, pack, saved⟩ :=
     preR_entry_of_check entrySound entryCheck wb savedValues entry run
   obtain ⟨v, m, N, hm, tail, packing, packFrame, countdown, head⟩ :=
-    prelude_head (P := preRS) (S := spec) (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) packSound packCheck packCalls
+    prelude_head (P := preRS) (S := spec) (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u) packSound packCheck packCalls
       rfl rfl rfl (by decide +kernel) rfl (by decide) (by decide) w0 pack suffix
   refine ⟨v, m, N, Nat.lt_trans hm hk, tail, firstSteps.trans packing, ?_, countdown, head, preRS_kept wb saved packFrame⟩
   intro x outside
@@ -201,10 +201,10 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen No
 /-- Every state represented by this right nest has the second output-cell
 pointer below the stack. -/
 theorem lane1_reg_below_sp {v : State} {w0 : Nat → Word} {N k : Nat}
-    (inv : spec.Inv (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 N k v) :
+    (inv : spec.Inv (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 N k v) :
     (v.reg 23).toNat < (v.reg 2).toNat := by
   obtain ⟨ρ, cut, -, -, -, -⟩ := inv
-  have facts : Person.Fast.PairCellRightFrame.path.Holds ρ := by
+  have facts : Person.Conv.FastPath.Right.Frame.path.Holds ρ := by
     apply factsPath_holds
     exact cut.2.2.2.2.2.2.2.2.2.2
   have dest := cut.2.2.2.2.2.2.1
@@ -214,9 +214,9 @@ theorem lane1_reg_below_sp {v : State} {w0 : Nat → Word} {N k : Nat}
   change v.reg 23 = _ at dest
   have sp := cut.2.2.2.2.2.2.1 (2, .var 2) (by decide +kernel)
   change v.reg 2 = ρ.w 2 at sp
-  have below := Person.Fast.PairCellRightFrame.storeAddr_below_sp facts (1 : Fin 2)
+  have below := Person.Conv.FastPath.Right.Frame.storeAddr_below_sp facts (1 : Fin 2)
   rw [dest, sp]
-  simp only [PairCellRightFrame.storeAddr, PairCellRightFrame.evenStore, Tm.W_rop,
+  simp only [Person.Conv.FastPath.Right.Frame.storeAddr, Person.Conv.FastPath.Right.Frame.evenStore, Tm.W_rop,
     Tm.W_var, Tm.W_lit, evalR] at below ⊢
   change (ρ.w 29 + 2#64 * ρ.w 39 + ρ.w 40 * ρ.w 30 + 1#64).toNat < _ at below
   change (ρ.w 29 + ρ.w 40 * ρ.w 30 + 2#64 * ρ.w 39 + 1#64).toNat < _
@@ -233,7 +233,7 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen No
 /-- The entry cut requires the output range to end below the block frame.
 The typed layout instead requires disjointness from the frame. -/
 theorem preRB_output_geometry {s : State} {w0 : Nat → Word}
-    (entry : preRB.Inv (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 1 0 s) :
+    (entry : preRB.Inv (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 1 0 s) :
     let sp := s.reg 2
     let inputShape := s.reg 13
     let outputShape := loadVal .ld s.mem (sp + 8#64)

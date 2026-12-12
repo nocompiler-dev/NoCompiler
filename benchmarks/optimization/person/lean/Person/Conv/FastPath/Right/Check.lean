@@ -19,7 +19,7 @@ theorem transitionsValid : TabNOk transitions :=
   decOk_sound (decTabN_sound countersValid lookup_sound) (by native_decide)
 def sumDec : Path → Tm → Option Bool :=
   decN (decTabN (updates ++ transitions ++ countdown) Path.lookup)
-theorem sumCheck : replaySpec.jumps.all (fun J => J.check NoCompiler.ISA.RV64.Rel.Lowered.isa sumDec replayCode Person.ConvHot.Drc) = true := by
+theorem sumCheck : replaySpec.jumps.all (fun J => J.check NoCompiler.ISA.RV64.Rel.Lowered.isa sumDec replayCode Person.Program.Replacement.Hot.Drc) = true := by
   native_decide
 def baseFacts : TabN := pool.filter (fun e => decOk Path.lookup [e])
 def rewriteFacts := pool.filter rewriteCheck
@@ -63,17 +63,17 @@ theorem certifiedValid : TabNOk certifiedRows :=
   certRowsOk_sound (cs := certPairs.map Prod.snd) (by native_decide)
 def certSpec : Reorder.Spec := { verifiedSpec with
   tab := verifiedSpec.tab ++ certifiedRows ++ signedWord32Facts replayWord32 ++
-    Person.Fast.PairCellRightFrame.rows ++ Person.Fast.PairCellRightFrame.pointerRows ++
-    Person.Fast.PairCellRightFrame.rankRows
+    Person.Conv.FastPath.Right.Frame.rows ++ Person.Conv.FastPath.Right.Frame.pointerRows ++
+    Person.Conv.FastPath.Right.Frame.rankRows
   tabOk := ((((verifiedSpec.tabOk.append certifiedValid).append
-    (signedWord32Facts_sound replayWord32)).append Person.Fast.PairCellRightFrame.rows_sound).append
-      Person.Fast.PairCellRightFrame.pointerRows_sound).append Person.Fast.PairCellRightFrame.rankRows_sound }
+    (signedWord32Facts_sound replayWord32)).append Person.Conv.FastPath.Right.Frame.rows_sound).append
+      Person.Conv.FastPath.Right.Frame.pointerRows_sound).append Person.Conv.FastPath.Right.Frame.rankRows_sound }
 /-- The recorded call sites satisfy the shared requant contract. -/
 theorem requant_entries :
     replayCallEntries.all (fun (_, s, P) =>
-      let (a, b, x) := Person.RqContract.callR.argT s
-      callPreOk (certSpec.cfg NoCompiler.ISA.RV64.Rel.Lowered.isa replayCode Person.ConvHot.Drc).dec P
-        (Person.RqContract.preT a b x)) = true := by
+      let (a, b, x) := Person.Requant.Shared.callR.argT s
+      callPreOk (certSpec.cfg NoCompiler.ISA.RV64.Rel.Lowered.isa replayCode Person.Program.Replacement.Hot.Drc).dec P
+        (Person.Requant.Shared.preT a b x)) = true := by
   native_decide
 
 end Person.Conv.FastPath.Right.Check

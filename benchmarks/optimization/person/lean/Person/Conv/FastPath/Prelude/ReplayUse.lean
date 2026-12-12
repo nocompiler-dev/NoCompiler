@@ -5,7 +5,8 @@ open NoCompiler.ISA.RV64.Rel
 
 set_option maxHeartbeats 2500000
 
-namespace Person.Fast
+namespace Person.Conv.FastPath.Prelude.ReplayUse
+open Person.Conv.FastPath.Prelude.EntryReplay
 
 namespace PersonFullUse
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
@@ -13,7 +14,7 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 /-- Use small checked slices to replay a full-image concrete run. All steps
     still belong to the original machine and the caller's full domain. -/
 def mach (full : Code) : Mach Code Dom :=
-  { NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u with step := fun _ => NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf full }
+  { NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u with step := fun _ => NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf full }
 
 def isa (slice : Code) : Isa Code Dom :=
   { NoCompiler.ISA.RV64.Rel.Lowered.isa with sym := fun _ ld pc s =>
@@ -22,7 +23,7 @@ def isa (slice : Code) : Isa Code Dom :=
 theorem sound {full slice : Code}
     (matched : ∀ pc w, slice.fetch pc = some w → full.fetch pc = some w) :
     Sym (mach full) (isa slice) := by
-  let original := NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u
+  let original := NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u
   refine ⟨original.ra_lt, original.sp_lt, original.inDom_iff, original.cutOk_sound,
     ?_, original.calls_ok⟩
   intro _ ld ρ σ s u pc loads rep atPC ra uf step
@@ -84,7 +85,7 @@ theorem applyPlan {full slice : Code} {D : Dom} {cuts : List (Word × Nat)}
     exact ⟨u, m, vc o (by simpa only [h, Option.getD_some] using ho) hp u hr,
       prefixSteps, tail, progress⟩
 
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 theorem leftPlan : (play LPrelude.code Drc LPrelude.cuts LPrelude.fuel LPrelude.entry []
     LPrelude.tree).isSome = true := by decide +kernel
@@ -112,4 +113,4 @@ theorem splitBodyPlan : (play RBody.code Drc RBody.cuts RBody.fuel RBody.entry [
 #print axioms commitPlan
 end PersonFullUse
 
-end Person.Fast
+end Person.Conv.FastPath.Prelude.ReplayUse

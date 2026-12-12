@@ -20,7 +20,8 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 set_option nocompiler.native true
 
-namespace Person.RqFastL4
+namespace Person.Requant.Region
+open Person.Requant.Defs Person.Requant.Relation Person.Requant.Table
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
 
 theorem hg_slow_1_ok : HandGoal hg_slow_1 := @Person.Requant.Goals.slow_1
@@ -75,6 +76,6 @@ theorem region_equiv (T : Typed.TokEnv) :
   exact regionEqV_typedH T hand_ok chkL calleesL totalL (.inr ⟨calleesR, uni_ok⟩) progR rel_ok'
     tab_ok pre_ok weaker_ok memFree_ok zone_ok (noEcallDom_sound noEcall_ok) dom_ok entry_ok
 
-end Person.RqFastL4
+end Person.Requant.Region
 
-#print axioms Person.RqFastL4.region_equiv
+#print axioms Person.Requant.Region.region_equiv

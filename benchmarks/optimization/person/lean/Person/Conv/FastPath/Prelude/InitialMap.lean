@@ -10,9 +10,9 @@ set_option maxHeartbeats 3000000
 set_option maxRecDepth 12000
 namespace Person.Conv.FastPath.Prelude.InitialMap
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
-open Person.Fast Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open Person.Conv.FastPath.Prelude.EntryReplay Person.Conv.FastPath.Prelude.ReplayMatches Person.Conv.FastPath.Prelude.ReplayUse Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse Person.Conv.FastPath.Prelude.ReplayEndpoints.PersonEndpointUse
 open Person.Conv.FinalImage (cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 open Person.Generated.Replay.Right (replaySpec)
 
 /-- The pack map as `DataR` records it. Its filter facts (`F + 2 * n <=u Sp`, no wrap to `F + 2 * n`)
@@ -664,7 +664,7 @@ theorem packHeadToRankZero {ρ : Env} {t : State} (ready : Ready ρ t) :
 theorem finalImageBodyToRankZero {s : State}
     (pc : s.pc = 0x10e31c) (live : s.exit = none)
     (ra : aligned (s.reg 1) 4) (layout : BodyLayout s) :
-    NoCompiler.Deployment.RV64.bindB Person.ConvHot.imgR cRcF = true ∧ Prefix s Result :=
+    NoCompiler.Deployment.RV64.bindB Person.Program.Replacement.HotImage.imgR cRcF = true ∧ Prefix s Result :=
   ⟨Person.Conv.FinalImage.bindR, fun run => bodyToRankZero pc live ra layout run⟩
 
 #print axioms mapCheckedB

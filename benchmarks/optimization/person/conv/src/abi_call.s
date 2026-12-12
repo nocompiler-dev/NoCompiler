@@ -1,7 +1,7 @@
 # long nc_abi_call(void *fn, const long *a /* a0..a7 */, const long *stk /* 3 stack args */,
 #                  long *depth)
 # Calls fn(a0..a7; stk[0..2] on the stack) the way a compiled caller does, and checks the
-# LP64 contract the Lean theorem states (Person.ConvFn.AbiObs):
+# LP64 contract the Lean theorem states (Person.Conv.Contract, `Obs`):
 #   bit i (0..11)  s_i not preserved;   bit 12  sp not restored;   bit 13  gp/tp changed;
 # and returns in *depth how many bytes below the entry sp of fn the call wrote (the stack bound):
 # the 8192 bytes below are painted first and the lowest changed word is reported.

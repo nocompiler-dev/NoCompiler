@@ -7,7 +7,7 @@ open NoCompiler NoCompiler.Rel
 /-! Toolkit for `Person.Requant.Bv`: the exact product of two sign-extended words with its bounds, and
     the unfolding of a goal through `NoCompiler.ISA.RV64.Rel.Bv.evp`. -/
 
-namespace RqK
+namespace Person.Requant.Tokens
 
 theorem ti_sext {x : BitVec 32} : (BitVec.signExtend 64 x).toInt = x.toInt :=
   BitVec.toInt_signExtend_of_le (by omega)
@@ -58,7 +58,7 @@ theorem prod (m y : BitVec 32) :
   rw [BitVec.toInt_mul, ti_sext, ti_sext]
   apply Int.bmod_eq_of_le <;> simp <;> omega
 
-end RqK
+end Person.Requant.Tokens
 
 set_option hygiene false in
 /-- `goal_unfold` for deep goals (on a hypothesis `h` over an environment `ρ`): the terms are evaluated through `NoCompiler.ISA.RV64.Rel.Bv.evp` (the primitive

@@ -11,7 +11,7 @@ set_option maxRecDepth 10000
 
 namespace PersonDotReplay
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Typed
-open Person.Fast Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open Person.Conv.FastPath.Prelude.ReplayMatches Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse Person.Conv.FastPath.Prelude.ReplayEndpoints.PersonEndpointUse
 open Person.Conv.FastPath.PairDot (Inv Done pd pd8)
 open Person.Conv.FinalImage (cRcF)
 open Export.conv_body_rq_typed (fn_nc_pair_dot)
@@ -19,7 +19,7 @@ open Export.conv_body_rq_typed (fn_nc_pair_dot)
 abbrev fn := fn_nc_pair_dot
 abbrev D : Dom := [(fn.entry, 4 * fn.size)]
 abbrev M := mach cRcF
-abbrev ObsM := NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u
+abbrev ObsM := NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u
 abbrev step := NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF
 abbrev RunN := Core.Run.N step (inDom D)
 abbrev Run := Core.Run step (inDom D)
@@ -353,7 +353,7 @@ private theorem pdFold (m : Mem) (src weights : Word) (n : Nat) :
     intro j
     induction j with
     | zero => rfl
-    | succ j ih => simp only [pd, bsum, ih, item, Person.ConvNest.lb_val]
+    | succ j ih => simp only [pd, bsum, ih, item, Person.Conv.FastPath.Left.Accumulator.lb_val]
   rw [flat, bsum_group, wfold_add, Person.Conv.FastPath.Folds.wsum_bsum]
   exact (BitVec.zero_add _).symm
 

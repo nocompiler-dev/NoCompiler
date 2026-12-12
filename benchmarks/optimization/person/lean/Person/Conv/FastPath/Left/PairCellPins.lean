@@ -4,8 +4,9 @@ import Person.Conv.FastPath.Reorder.Links
 
 /-! Certify the scalar inner loop's input and filter pointers at the actual left cuts. -/
 
-namespace Person.Fast.PairCellLeft
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.ConvNest
+namespace Person.Conv.FastPath.Left.PairCellPins
+open Person.Conv.FastPath.Left.PairCell
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.Conv.FastPath.Left.Accumulator Person.Conv.FastPath.Left.HeadWords Person.Conv.FastPath.Left.VisitCheck Person.Conv.FastPath.Left.VisitTable
 
 private def dim (k off : Nat) : Tm :=
   .ld .lw (.mvar 1) (.rop .add (.var k) (.lit (BitVec.ofNat 64 off)))
@@ -87,7 +88,7 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
 def pinsOk : Bool :=
-  (certSpec.endsJ NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc).all fun e =>
+  (certSpec.endsJ NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec replayCode Person.Program.Replacement.Hot.Drc).all fun e =>
     e.2.2.length == 1 && e.2.2.all fun r => match r.1 with
       | .sum J => J.pinOk pinDec r.2.2 e.2.1 tgL && J.memOk r.2.2 2384 1 && r.2.1 == 0 &&
           J.g == gL && J.N == .var 36 && J.k == 32 && J.a == 33 && J.w32
@@ -95,4 +96,4 @@ def pinsOk : Bool :=
 
 theorem pins_checked : pinsOk = true := by native_decide
 
-end Person.Fast.PairCellLeft
+end Person.Conv.FastPath.Left.PairCellPins

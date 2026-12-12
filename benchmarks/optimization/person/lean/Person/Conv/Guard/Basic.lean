@@ -16,7 +16,8 @@ image's addresses and puts them together by cases on the alignment (`guard_false
   `and` of its 0/1 conditions, nonzero (`okZeroT` false).
 -/
 
-namespace Person.ConvGuard
+namespace Person.Conv.Guard.Basic
+open Person.Conv.Guard.Code
 open NoCompiler NoCompiler.Rel
 
 /-- The entry facts both certificates share (`Hyp`). -/
@@ -34,4 +35,4 @@ def Guard (s : State) : Prop :=
 theorem mis_pre : certMis.pre = hypT ++ [.bnot alignedT] := by native_decide
 theorem al_pre : certAl.pre = hypT ++ [alignedT, okZeroT] := by native_decide
 
-end Person.ConvGuard
+end Person.Conv.Guard.Basic

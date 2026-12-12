@@ -38,10 +38,11 @@ open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Rep
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open Person.Program.Original (elfL imgL)
-open Person.RqFastL4 (fnL obsV)
-open Person.L4Fast (elfR imgR Z)
+open Person.Requant.Defs (fnL)
+open Person.Requant.Region (obsV)
+open Person.Requant.Image (elfR imgR Z)
 
-theorem region_eq : regionDL fnL [] = [(0x8dbf4, 140)] := Person.L4Fast.region_eq
+theorem region_eq : regionDL fnL [] = [(0x8dbf4, 140)] := Person.Requant.Image.region_eq
 
 theorem zone_below (x : Word) (h : Z x) : x.toNat < 0x8dc80 := by
   simp only [Z, inRegion, decide_eq_true_eq] at h
@@ -50,7 +51,7 @@ theorem zone_below (x : Word) (h : Z x) : x.toNat < 0x8dc80 := by
 theorem init_pc {inL : Linux.Input} {chL : LinuxRV64.Choice} {fp : NoCompiler.Reg → Word} :
     ¬ (regionDL fnL []).mem (initM elfL inL chL fp).integer.pc := by
   have : (initM elfL inL chL fp).integer.pc = 0x8341c := rfl
-  rw [this, Person.L4Fast.region_mem]
+  rw [this, Person.Requant.Image.region_mem]
   decide
 
 theorem hzero : ¬ (regionDL fnL []).mem 0 := by rw [region_eq]; decide
@@ -95,14 +96,14 @@ theorem reg_all (hreg : scan4 (regionOk imgL.fetch (regionDL fnL []) fnL.entry) 
     ∀ pc, (regionDL fnL []).mem pc → (pc - fnL.entry).toNat % 4 = 0 →
       regionOk imgL.fetch (regionDL fnL []) fnL.entry pc = true := by
   intro pc hD ha
-  have hm := (Person.L4Fast.region_mem pc).mp hD
+  have hm := (Person.Requant.Image.region_mem pc).mp hD
   rw [show fnL.entry = 0x8dbf4 from rfl] at *
   exact scan4_sound hreg pc (by omega) ha
 
 theorem noEcall_all (hno : scan2 (noEcall imgL.fetch) fnL.entry 70 = true) :
     ∀ pc, (regionDL fnL []).mem pc → noEcall imgL.fetch pc = true := by
   intro pc hD
-  have hm := (Person.L4Fast.region_mem pc).mp hD
+  have hm := (Person.Requant.Image.region_mem pc).mp hD
   rw [show fnL.entry = 0x8dbf4 from rfl] at hno
   by_cases ha : aligned pc 2
   · refine scan2_sound hno pc (by omega) ?_
@@ -114,7 +115,7 @@ theorem exits_all {K : DeadMap} {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → 
     ∀ pc, (regionDL fnL []).mem pc → (pc - fnL.entry).toNat % 4 = 0 →
       exitOk imgL.fetch (regionDL fnL []) K V pc = true := by
   intro pc hD ha
-  have hm := (Person.L4Fast.region_mem pc).mp hD
+  have hm := (Person.Requant.Image.region_mem pc).mp hD
   rw [show fnL.entry = 0x8dbf4 from rfl] at *
   exact scan4_sound hex pc (by omega) ha
 
@@ -187,13 +188,13 @@ theorem person_l4_fast_full (K : DeadMap) (J C : List Word)
     List.all_eq_true.mp hcalls
   have hcfi : CfiHyp E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) fnL.entry :=
     cfiHyp_of_scan (fun pc => cfiOk_strict _ hzero (hscan pc)) (atEntry0 inL chL fp) hdyn
-  Person.L4Fast.person_l4_fast E h aux fp T K J hdead hin hsafe hterm hcfi
+  Person.Requant.InPlace.person_l4_fast E h aux fp T K J hdead hin hsafe hterm hcfi
     (entryHyp_of_scanP T hcfi hscan hzero hreg hcalls hpre hent (h0 fp) hcall hcallsp)
     (missHypM_of_sp zone_below hsp hrest) hjump
     (exitHyp_of_scan hcfi hscan hzero hreg hcalls (h0 fp) (h0r fp C) hcall hcallsp
       (exits_all hexits) hret)
     (sysHypV_of_sysHypM (noEcall_of_all hdeadEc)
-      (sysHyp_of_local hloc hsysmiss (noEcall_all hnoEcall) Person.L4Fast.hfetch))
+      (sysHyp_of_local hloc hsysmiss (noEcall_all hnoEcall) Person.Requant.Image.hfetch))
 
 /-- **person L4, fast candidate, the scans tool-checked, preserving the original's behaviour**:
     `person_l4_fast_full` without H-safe and H-term (the original's own safety and termination):
@@ -250,13 +251,13 @@ theorem person_l4_fast_full_cond (K : DeadMap) (J C : List Word)
     List.all_eq_true.mp hcalls
   have hcfi : CfiHyp E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) fnL.entry :=
     cfiHyp_of_scan (fun pc => cfiOk_strict _ hzero (hscan pc)) (atEntry0 inL chL fp) hdyn
-  Person.L4Fast.person_l4_fast_cond E h aux fp T K J hdead hin hcfi
+  Person.Requant.InPlace.person_l4_fast_cond E h aux fp T K J hdead hin hcfi
     (entryHyp_of_scanP T hcfi hscan hzero hreg hcalls hpre hent (h0 fp) hcall hcallsp)
     (missHypM_of_sp zone_below hsp hrest) hjump
     (exitHyp_of_scan hcfi hscan hzero hreg hcalls (h0 fp) (h0r fp C) hcall hcallsp
       (exits_all hexits) hret)
     (sysHypV_of_sysHypM (noEcall_of_all hdeadEc)
-      (sysHyp_of_local hloc hsysmiss (noEcall_all hnoEcall) Person.L4Fast.hfetch))
+      (sysHyp_of_local hloc hsysmiss (noEcall_all hnoEcall) Person.Requant.Image.hfetch))
 
 /-- **The target theorem for requant**: as `person_l4_fast_full_cond`, with the non-interference
     contract stated as itself (H-miss: outside requant the original never reads its 140 bytes),
@@ -310,13 +311,13 @@ theorem person_l4_fast_target (K : DeadMap) (J C : List Word)
     List.all_eq_true.mp hcalls
   have hcfi : CfiHyp E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) fnL.entry :=
     cfiHyp_of_scan (fun pc => cfiOk_strict _ hzero (hscan pc)) (atEntry0 inL chL fp) hdyn
-  Person.L4Fast.person_l4_fast_cond E h aux fp T K J hdead hin hcfi
+  Person.Requant.InPlace.person_l4_fast_cond E h aux fp T K J hdead hin hcfi
     (entryHyp_of_scanP T hcfi hscan hzero hreg hcalls hpre hent (h0 fp) hcall hcallsp)
     hmiss hjump
     (exitHyp_of_scan hcfi hscan hzero hreg hcalls (h0 fp) (h0r fp C) hcall hcallsp
       (exits_all hexits) hret)
     (sysHypV_of_sysHypM (noEcall_of_all hdeadEc)
-      (sysHyp_of_local hloc hsysmiss (noEcall_all hnoEcall) Person.L4Fast.hfetch))
+      (sysHyp_of_local hloc hsysmiss (noEcall_all hnoEcall) Person.Requant.Image.hfetch))
 
 end Person.Requant.Full
 

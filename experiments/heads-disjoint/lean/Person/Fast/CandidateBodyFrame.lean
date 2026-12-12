@@ -6,7 +6,7 @@ open NoCompiler.ISA.RV64
 map, and first-pixel suffix. -/
 namespace Person.Fast.CandidateBodyFrame
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
-open PersonFullUse PersonEndpointUse
+open Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse Person.Conv.FastPath.Prelude.ReplayEndpoints.PersonEndpointUse
 open Person.Conv.FastPath.Prelude.InitialMap
 
 private theorem outputFrame : bodyOuts.all (fun o =>

@@ -8,18 +8,19 @@ At the candidate cut the recorded dot jump computes the packed fold (`packed_at_
 (`preserve_same_pair`), after a repacking map (`preserve_after_map`) and at a pair transition
 (`preserve_next_pair`). -/
 
-namespace Person.Fast.PairCellRightSegment
+namespace Person.Conv.FastPath.Right.SegmentPacked
+open Person.Conv.FastPath.Right.SegmentFrame
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (domSubAll_sub)
 open Person.Conv.FastPath.Right.Check (certSpec)
 open Person.Generated.Replay.Right (replayCode)
 set_option maxRecDepth 200000
 
-open Person.ConvNest Person.Conv.FastPath.Compare in
+open Person.Conv.Arithmetic.Finish Person.Conv.FastPath.Left.Accumulator Person.Conv.FastPath.Left.CellValue Person.Conv.FastPath.Left.SpecFacts Person.Conv.FastPath.Left.VisitCheck Person.Conv.FastPath.Left.VisitTable Person.Conv.FastPath.Right.VisitCheck Person.Conv.FastPath.Right.VisitTable Person.Conv.FastPath.Compare in
 /-- At the candidate cut, the recorded dot jump computes the packed fold
 from the current buffer invariant and input bytes. -/
 theorem packed_at_cut {e : End} (checked : dotEntryOk e = true) {ρ : Env}
-    (headFacts : Person.Fast.PairCellRightFrame.path.Holds ρ)
+    (headFacts : Person.Conv.FastPath.Right.Frame.path.Holds ρ)
     (path : e.2.1.Holds ρ) (jumps : ∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρ)
     (holds : bufferInv.Holds spec.C.mem ρ) {m : Word → Byte}
     (mem : ∀ a, a.toNat < (ρ.w 2).toNat → ρ.m 1 a = m a) :
@@ -27,7 +28,7 @@ theorem packed_at_cut {e : End} (checked : dotEntryOk e = true) {ρ : Env}
       (fW m (ρ.w 16) (ρ.w 31).toNat (2 * (ρ.w 39).toNat))
       (fW m (ρ.w 16) (ρ.w 31).toNat (2 * (ρ.w 39).toNat + 1))
       (xIn m (ρ.w 14) (ρ.w 31).toNat (ρ.w 40).toNat) := by
-  have f (t : Tm) (member : t ∈ Person.Fast.PairCellRightFrame.cutFacts) :=
+  have f (t : Tm) (member : t ∈ Person.Conv.FastPath.Right.Frame.cutFacts) :=
     fact_of headFacts member
   have d8 := f (.br .beq (.var 31) (.rop .mul (.lit 8) (.var 42))) (by native_decide)
   have count := f (.bnot (.br .bltu (.lit 32) (.var 42))) (by native_decide)
@@ -38,14 +39,14 @@ theorem packed_at_cut {e : End} (checked : dotEntryOk e = true) {ρ : Env}
     rw [d8, BitVec.toNat_mul]
     exact Nat.mod_eq_of_lt (by change 8 * (ρ.w 42).toNat < 2 ^ 64; omega)
   have head : P0R.Holds ρ := by
-    have sub : P0R.all (fun q => Person.Fast.PairCellRightFrame.path.contains q) = true := by native_decide
+    have sub : P0R.all (fun q => Person.Conv.FastPath.Right.Frame.path.contains q) = true := by native_decide
     intro q hq
     exact headFacts q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
   obtain ⟨pixel, pair, channel, _, dimensions, h, w, _, outputStack, stack⟩ := headR head
   have outputOrder := f (.bnot (.br .bltu
     (.rop .add (.var 29) (.rop .mul (.rop .mul (.var 3) (.var 4)) (.var 30))) (.var 29))) (by native_decide)
   simp only [Tm.B_bnot, Tm.B_br, Tm.W_rop, Tm.W_var, evalBr, evalR, BitVec.ult, Bool.not_eq_true'] at outputOrder
-  have noWrap := Person.NestArith.nowrap (BitVec.le_def.mpr
+  have noWrap := Person.Conv.Arithmetic.Below.nowrap (BitVec.le_def.mpr
     (Nat.le_of_not_gt (of_decide_eq_false outputOrder)))
   rw [(offR head).2.2.1] at noWrap
   rw [Nat.mod_eq_of_lt noWrap] at outputStack
@@ -66,8 +67,8 @@ theorem packed_at_cut {e : End} (checked : dotEntryOk e = true) {ρ : Env}
       omega
   have inputBelow (i : Nat) (hi : i < 8 * (ρ.w 42).toNat) :
       (ρ.w 14 + ρ.w 40 * ρ.w 31 + BitVec.ofNat 64 i).toNat < (ρ.w 2).toNat := by
-    have off := Person.NestArith.rowR pixelBound (x := i) (OD := (ρ.w 31).toNat) (by omega)
-    obtain ⟨addr, below⟩ := Person.NestArith.below fromInput toOutput
+    have off := Person.Conv.Arithmetic.RightVisit.rowR pixelBound (x := i) (OD := (ρ.w 31).toNat) (by omega)
+    obtain ⟨addr, below⟩ := Person.Conv.Arithmetic.Below.below fromInput toOutput
       (k := (ρ.w 40).toNat * (ρ.w 31).toNat + i) (by
         rw [prod3_small (BitVec.le_def.mpr h) (BitVec.le_def.mpr w) hD]
         exact off)
@@ -117,8 +118,8 @@ open Person.Conv.FastPath.Compare in
 /-- The packed result in the machine state represented by the explored cut. -/
 theorem packed_at_state {e : End} (checked : dotEntryOk e = true) {ρ : Env} {v : State}
     {w0 : Nat → Word} (regs : ∀ i, i < 32 → ρ.w i = w0 i)
-    (start : Rep (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra ρ spec.start v)
-    (headFacts : Person.Fast.PairCellRightFrame.path.Holds ρ)
+    (start : Rep (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra ρ spec.start v)
+    (headFacts : Person.Conv.FastPath.Right.Frame.path.Holds ρ)
     (path : e.2.1.Holds ρ) (jumps : ∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρ)
     (holds : ∀ B ∈ spec.bufs, B.Holds spec.C.mem ρ) :
     ρ.w (fb 0) = accR (ρ.w 42).toNat
@@ -128,12 +129,12 @@ theorem packed_at_state {e : End} (checked : dotEntryOk e = true) {ρ : Env} {v 
   rw [← regs 16 (by decide), ← regs 31 (by decide), ← regs 14 (by decide)]
   apply packed_at_cut checked headFacts path jumps (holds bufferInv (by change bufferInv ∈ [bufferInv]; simp))
   intro x below
-  have h : Person.ConvNest.P0R.Holds ρ := by
-    have sub : Person.ConvNest.P0R.all
-        (fun q => Person.Fast.PairCellRightFrame.path.contains q) = true := by native_decide
+  have h : Person.Conv.FastPath.Right.VisitCheck.P0R.Holds ρ := by
+    have sub : Person.Conv.FastPath.Right.VisitCheck.P0R.all
+        (fun q => Person.Conv.FastPath.Right.Frame.path.contains q) = true := by native_decide
     intro q hq
     exact headFacts q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
-  have stack := (Person.ConvNest.headR h).2.2.2.2.2.2.2.2.2
+  have stack := (Person.Conv.FastPath.Right.VisitTable.headR h).2.2.2.2.2.2.2.2.2
   have stackTerm : stackSt 2384 spec.start.mem = some 1 := by native_decide
   have startMem : v.mem = spec.start.mem.M ρ := start.2.2.2.2.1
   rw [startMem, stackSt_M below (by omega) stackTerm]
@@ -174,7 +175,7 @@ private theorem transportPackedWord {ρ : Env} {before after : Mem} {addr lo hi 
     have loByte := agree lo (.inr (.inl rfl))
     have hiByte := agree hi (.inr (.inr rfl))
     unfold packedWordAt at old ⊢
-    simp only [Person.ConvNest.lb_val] at old ⊢
+    simp only [Person.Conv.FastPath.Left.Accumulator.lb_val] at old ⊢
     rwa [contents, loByte, hiByte]
   refine NoCompiler.Machine.MemoryFrameOn.transport (reads := reads) (writes := suffixWrites ρ)
     (before := before) (after := after) (P := packedWordAt addr lo hi) frame locality ?_ packed
@@ -192,7 +193,7 @@ private theorem filterPairHigh (filter pair depth i : Word) :
 /-- The actual next cut preserves the packed invariant on a visit which
 does not advance the channel pair. -/
 theorem preserve_same_pair {e : End} (he : e ∈ ends) (noMap : mapRecs e.2.2 = [])
-    {ρ : Env} (headFacts : Person.Fast.PairCellRightFrame.path.Holds ρ)
+    {ρ : Env} (headFacts : Person.Conv.FastPath.Right.Frame.path.Holds ρ)
     (path : e.2.1.Holds ρ) (old : bufferInv.Holds spec.C.mem ρ) :
     bufferInv.Holds spec.C.mem
       (ρ.cutUsing (pin spec.C [] e.1 e.1) (spec.C.memories e.1 e.1)) := by
@@ -206,14 +207,14 @@ theorem preserve_same_pair {e : End} (he : e ∈ ends) (noMap : mapRecs e.2.2 = 
   have memory : next.m spec.C.mem = e.1.mem.M ρ := by
     rw [memE_M]
     rfl
-  have head : Person.ConvNest.P0R.Holds ρ := by
-    have sub : Person.ConvNest.P0R.all
-        (fun q => Person.Fast.PairCellRightFrame.path.contains q) = true := by native_decide
+  have head : Person.Conv.FastPath.Right.VisitCheck.P0R.Holds ρ := by
+    have sub : Person.Conv.FastPath.Right.VisitCheck.P0R.all
+        (fun q => Person.Conv.FastPath.Right.Frame.path.contains q) = true := by native_decide
     intro q hq
     exact headFacts q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
-  obtain ⟨_, hj, _, _, _, _, _, _, _, _⟩ := Person.ConvNest.headR head
-  have dim := Person.ConvNest.fact_of headFacts (show Tm.bnot (.br .bltu (.lit 256) (.var 31)) ∈
-      Person.Fast.PairCellRightFrame.cutFacts by native_decide)
+  obtain ⟨_, hj, _, _, _, _, _, _, _, _⟩ := Person.Conv.FastPath.Right.VisitTable.headR head
+  have dim := Person.Conv.FastPath.Left.VisitTable.fact_of headFacts (show Tm.bnot (.br .bltu (.lit 256) (.var 31)) ∈
+      Person.Conv.FastPath.Right.Frame.cutFacts by native_decide)
   simp only [Tm.B_bnot, Tm.B_br, Tm.W_var, Tm.W_lit, evalBr,
     Bool.not_eq_true', BitVec.ult] at dim
   have dimBound : (ρ.w 31).toNat ≤ 256 := Nat.le_of_not_gt (of_decide_eq_false dim)
@@ -257,7 +258,7 @@ theorem preserve_after_map {e : End} (he : e ∈ ends) {J : MapSpec} {d : Nat} {
     (count : B.N.W next = J.NN (J.bEnv head ρ))
     (contents : ∀ i, i < B.N.W next →
       B.Hv next i = J.H (J.bEnv head ρ) (J.k0.W (J.bEnv head ρ) + i))
-    (headFacts : Person.Fast.PairCellRightFrame.path.Holds ρ)
+    (headFacts : Person.Conv.FastPath.Right.Frame.path.Holds ρ)
     (bufferAddress : B.base.W next = ρ.w 2 + 136#64)
     (depthBound : (B.N.W next).toNat ≤ 256) :
     B.Holds spec.C.mem next := by
@@ -278,7 +279,7 @@ theorem preserve_after_map {e : End} (he : e ∈ ends) {J : MapSpec} {d : Nat} {
 /-- Preserve the freshly packed words at a channel-pair transition. -/
 theorem preserve_next_pair {e : End} (he : e ∈ ends) {J : MapSpec} {d : Nat} {head : Rel.Side}
     (oneMap : mapRecs e.2.2 = [(J, d, head)]) {ρ : Env}
-    (facts : Person.Fast.PairCellRightFrame.path.Holds ρ) (path : e.2.1.Holds ρ)
+    (facts : Person.Conv.FastPath.Right.Frame.path.Holds ρ) (path : e.2.1.Holds ρ)
     (stable : J.stable d head = true) (packed : J.Fact d head ρ) :
     bufferInv.Holds spec.C.mem
       (ρ.cutUsing (pin spec.C [] e.1 e.1) (spec.C.memories e.1 e.1)) := by
@@ -311,23 +312,23 @@ theorem preserve_next_pair {e : End} (he : e ∈ ends) {J : MapSpec} {d : Nat} {
   have baseEq : J.base.W (J.bEnv head ρ) = ρ.w 2 + 136#64 := by
     rw [← (J.stable_parts stable ρ).1]
     exact normEq _ _ base ρ
-  have headR : Person.ConvNest.P0R.Holds ρ := by
-    have sub : Person.ConvNest.P0R.all
-        (fun q => Person.Fast.PairCellRightFrame.path.contains q) = true := by native_decide
+  have headR : Person.Conv.FastPath.Right.VisitCheck.P0R.Holds ρ := by
+    have sub : Person.Conv.FastPath.Right.VisitCheck.P0R.all
+        (fun q => Person.Conv.FastPath.Right.Frame.path.contains q) = true := by native_decide
     intro q hq
     exact facts q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
-  obtain ⟨_, hj, _, even, _, _, _, od, outSp, stack⟩ := Person.ConvNest.headR headR
-  have limit := Person.ConvNest.fact_of facts (show Tm.bnot (.br .bltu (.lit 256) (.var 31)) ∈
-    Person.Fast.PairCellRightFrame.cutFacts by native_decide)
-  have ordered := Person.ConvNest.fact_of facts (show Tm.bnot (.br .bltu
+  obtain ⟨_, hj, _, even, _, _, _, od, outSp, stack⟩ := Person.Conv.FastPath.Right.VisitTable.headR headR
+  have limit := Person.Conv.FastPath.Left.VisitTable.fact_of facts (show Tm.bnot (.br .bltu (.lit 256) (.var 31)) ∈
+    Person.Conv.FastPath.Right.Frame.cutFacts by native_decide)
+  have ordered := Person.Conv.FastPath.Left.VisitTable.fact_of facts (show Tm.bnot (.br .bltu
       (.rop .add (.var 29) (.rop .mul (.rop .mul (.var 3) (.var 4)) (.var 30))) (.var 29)) ∈
-      Person.Fast.PairCellRightFrame.cutFacts by native_decide)
+      Person.Conv.FastPath.Right.Frame.cutFacts by native_decide)
   simp only [Tm.B_bnot, Tm.B_br, Tm.W_var, Tm.W_rop, Tm.W_lit, evalBr, evalR,
     Bool.not_eq_true', BitVec.ult] at limit ordered
   have dim : (ρ.w 31).toNat ≤ 256 := Nat.le_of_not_gt (of_decide_eq_false limit)
-  have noWrap := Person.NestArith.nowrap (BitVec.le_def.mpr
+  have noWrap := Person.Conv.Arithmetic.Below.nowrap (BitVec.le_def.mpr
     (Nat.le_of_not_gt (of_decide_eq_false ordered)))
-  rw [(Person.ConvNest.offR headR).2.2.1] at noWrap
+  rw [(Person.Conv.FastPath.Right.VisitTable.offR headR).2.2.1] at noWrap
   rw [Nat.mod_eq_of_lt noWrap] at outSp
   have guard := path _ advances
   change (norm nextChannelTest).B ρ = true at guard
@@ -346,7 +347,7 @@ theorem preserve_next_pair {e : End} (he : e ∈ ends) {J : MapSpec} {d : Nat} {
   change (2#64 * ρ.w 39 + 2#64).toInt < (ρ.w 30).toInt at guard
   rw [← two] at guard
   rw [signed _ (by rw [pairNat]; omega), signed _ od] at guard
-  have half := (Person.NestArith.srlw_half _ od even).2
+  have half := (Person.Conv.Arithmetic.RightVisit.srlw_half _ od even).2
   have channelBound (b : Nat) (hb : b ≤ 1) :
       (2#64 * (ρ.w 39 + 1#64) + BitVec.ofNat 64 b).toNat < (ρ.w 30).toNat := by
     rw [BitVec.toNat_add, pairNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (a := b) (by omega),
@@ -404,7 +405,7 @@ theorem preserve_next_pair {e : End} (he : e ∈ ends) {J : MapSpec} {d : Nat} {
     change _ = ρ.w 16 + (2#64 * ρ.w 39 * ρ.w 31 + 2#64 * ρ.w 31 + 1#64 * ρ.w 31) + i
     rw [BitVec.one_mul]
     ac_rfl
-  simp only [Person.ConvNest.lb_val] at eq
+  simp only [Person.Conv.FastPath.Left.Accumulator.lb_val] at eq
   change _ = (BitVec.signExtend 64
       (head.mem.M ρ (ρ.w 16 + 2#64 * ρ.w 31 + 2#64 * ρ.w 39 * ρ.w 31 + (ρ.w 31 + i))) <<< 24) +
     BitVec.signExtend 64
@@ -423,7 +424,7 @@ theorem preserve_next_pair {e : End} (he : e ∈ ends) {J : MapSpec} {d : Nat} {
       (ρ.w 16 + (2#64 * (ρ.w 39 + 1#64)) * ρ.w 31 + i)
       (ρ.w 16 + (2#64 * (ρ.w 39 + 1#64)) * ρ.w 31 + ρ.w 31 + i) (ρ.m (fb d)) := by
     unfold packedWordAt
-    simp only [Person.ConvNest.lb_val]
+    simp only [Person.Conv.FastPath.Left.Accumulator.lb_val]
     rw [mapBelow _ lowBelow', mapBelow _ highBelow', filterPairHigh]
     exact eq
   change packedWordAt (next.w 2 + 136#64 + 8 * i)
@@ -435,4 +436,4 @@ theorem preserve_next_pair {e : End} (he : e ∈ ends) {J : MapSpec} {d : Nat} {
     (outsideSuffix (below_output_separated facts lowBelow'))
     (outsideSuffix (below_output_separated facts highBelow')) freshWord
 
-end Person.Fast.PairCellRightSegment
+end Person.Conv.FastPath.Right.SegmentPacked

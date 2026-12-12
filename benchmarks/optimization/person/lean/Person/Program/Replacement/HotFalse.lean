@@ -6,7 +6,7 @@ open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvHot: the guard false (`GuardFalseM`)
 
-`guardFalseM_of`: the hot region's false branch, from `Person.ConvGuard.guard_false_img` (the
+`guardFalseM_of`: the hot region's false branch, from `Person.Conv.Guard.Image.guard_false_img` (the
 patch, the guard and the trampoline end as the original's first instruction does), the images
 binding the codes (the new segment in `imgR`, the original's first word in `imgL`, the entry jump),
 and the maps at the two pcs: at the entry `0x8d3e8` neither the dead map nor the stack map has an
@@ -17,15 +17,17 @@ left). `hnore`: the original's body, from `0x8d3ec`, never runs the patch's byte
 recursion into ConvPerChannel), so the images agree wherever it runs but requant.
 
 The guard's facts (`Hyp`, `Guard`) are the same on the image's state
-(`Person.ConvGuard.guard_reads`): the guard reads only the argument structures and the stack
+(`Person.Conv.Guard.Read.guard_reads`): the guard reads only the argument structures and the stack
 arguments, at most 24 bytes above `sp`-bounded bases, so with `sp ≥ 0x10f000` (`hspPt`, an entry
 fact) and every changed byte below `0x10f000` (`hZ`) it reads none of them.
 -/
 
-namespace Person.ConvHot
+namespace Person.Program.Replacement.HotFalse
+open Person.Program.Replacement.Hot
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
 open NoCompiler.Deployment.RV64.OutOfPlace.Zone (jal_step bindJumpB)
-open Person.ConvGuard (codeI DI eI codeA DA eA certAlI guard_false_img stepA stepA_pc codeA_run)
+open Person.Conv.Guard.ImageCode (codeI DI eI codeA DA eA certAlI)
+open Person.Conv.Guard.Image (guard_false_img stepA stepA_pc codeA_run)
 
 /-- A finished run's suffix: a run inside `D1 ⊆ D2` from `a` to `b`, and one inside `D2` from `a`
     to `c`, a deterministic step: `D2`'s run goes on from `b` to `c`. -/
@@ -69,7 +71,7 @@ theorem guardFalseM_of (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image
     (Z : Word → Prop) (K : DeadMap) (S : StackMap)
     (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop)
     (hZ : ∀ y : Word, Z y → y.toNat < 0x10f000)
-    (hspPt : ∀ s, Pt Z s → Person.ConvGuard.SpHigh s)
+    (hspPt : ∀ s, Pt Z s → Person.Conv.Guard.Read.SpHigh s)
     (hbI : bindB imgR codeI = true) (hbA : bindB imgL codeA = true)
     (hjmp : bindJumpB imgR ec eI = true)
     (hK0 : K.lookup ec = none) (hS0 : S.lookup ec = none)
@@ -99,9 +101,9 @@ theorem guardFalseM_of (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image
   have hrlive : r.integer.exit = none := hexr ▸ hent.live
   have hra : r.integer.reg Reg.ra = l.integer.reg Reg.ra := (hreg _).symm
   have hsp : r.integer.reg Reg.sp = l.integer.reg Reg.sp := (hreg _).symm
-  obtain ⟨hhr, hgiff⟩ := Person.ConvGuard.guard_reads hreg
+  obtain ⟨hhr, hgiff⟩ := Person.Conv.Guard.Read.guard_reads hreg
     (fun y hy => hmemZ y fun hz => absurd (hZ y hz) (by omega)) (hspPt _ hpr.2) hpr.1
-  have hgr : ¬ Person.ConvGuard.Guard l.integer → ¬ Person.ConvGuard.Guard r.integer :=
+  have hgr : ¬ Person.Conv.Guard.Basic.Guard l.integer → ¬ Person.Conv.Guard.Basic.Guard r.integer :=
     fun h g => h (hgiff.mpr g)
   -- the integer runs, from the image's state
   have hrel : RelEntry DI DA (r.integer.setPc eI) :=
@@ -123,7 +125,7 @@ theorem guardFalseM_of (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image
   have hpcL : l.integer.pc = eA := hent.pc
   have hjL : Run codeA DA l.integer (stepA l.integer) := by
     obtain ⟨j', hj'⟩ := runsWith_sound (decArithWith_sound (refutesT_sound
-      Person.ConvGuard.certA.table Person.ConvGuard.certA.search)) Person.ConvGuard.runs_A
+      Person.Conv.Guard.ImageCode.certA.table Person.Conv.Guard.ImageCode.certA.search)) Person.Conv.Guard.ImageCode.runs_A
       (s := l.integer) hpcL hent.live (fun h => hent.ret (da_dc _ h)) hent.retAligned
       (fun f hf => by cases hf)
     exact (codeA_run hpcL hent.live hj') ▸ hj'
@@ -189,4 +191,4 @@ theorem guardFalseM_of (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image
     show (_, l.integer.trace, l.integer.exit) = (_, r.integer.trace, r.integer.exit)
     rw [htrr, hexr]
 
-end Person.ConvHot
+end Person.Program.Replacement.HotFalse

@@ -7,7 +7,7 @@ open NoCompiler.ISA.RV64
 The goals of the requant pair (`benchmarks/optimization/person/requant/requant_fast.lem`) multiply two
 sign-extended 32-bit words (`m * (x <<< s)`). `bv_decide` on the 64 × 64 multiplier exceeds
 8 GB, so `rq_bv` replaces each such product by a fresh word `P` that keeps only what the goals
-need, proved once here (`prod_facts`, from `RqK.prod`):
+need, proved once here (`prod_facts`, from `Person.Requant.Tokens.prod`):
 `-2^62 + 2^31 ≤ P ≤ 2^62` and, unless both factors are `-2^31` (the saturating case),
 `P ≤ 2^62 - 2^31`. The rest (shifts by the symbolic amount `s`, rounding, saturation) is
 `bv_decide`'s: no case split on `s`.
@@ -30,7 +30,7 @@ theorem prod_facts (a : BitVec 64) (y : BitVec 32) :
   intro ha
   generalize hm : BitVec.setWidth 32 a = m at ha
   subst ha
-  obtain ⟨hP, hb1, hb2, hb3⟩ := RqK.prod m y
+  obtain ⟨hP, hb1, hb2, hb3⟩ := Tokens.prod m y
   have c1 : (0x4000000000000000#64 : BitVec 64).toInt = 4611686018427387904 := by decide
   have c2 : (0xc000000080000000#64 : BitVec 64).toInt = -4611686016279904256 := by decide
   have c3 : (0x3fffffff80000000#64 : BitVec 64).toInt = 4611686016279904256 := by decide

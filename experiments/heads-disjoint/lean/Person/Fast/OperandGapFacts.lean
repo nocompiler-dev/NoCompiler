@@ -6,9 +6,9 @@ open NoCompiler.ISA.RV64
 /-! Pure facts for the array spans of the repeated cell. -/
 namespace Person.Fast.OperandGapFacts
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.ConvNest (lT oT lT_eq oT_eq)
-open Person.ConvGuard (H W D OD outP)
-open FirstCellInputs (blockWords)
+open Person.Conv.FastPath.Left.VisitCheck (lT oT lT_eq oT_eq)
+open Person.Conv.Guard.Spec (H W D OD outP)
+open Person.Fast.FirstCellInputs (blockWords)
 
 /-- The operands whose old cut facts use a one-sided address ordering. -/
 def sources : List (Nat × Nat × Tm) :=
@@ -34,14 +34,14 @@ theorem stable {a b : Env} (fixed : ∀ i, i < 32 → a.w i = b.w i)
 /-- The typed contract supplies the symbolic gap facts for every source
 array at the actual rank-zero block valuation. -/
 theorem of_entry {s v : State} {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
-    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s) :
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.Conv.Guard.Basic.Guard s) :
     ∀ f ∈ facts, f.B (FirstCellEnv.headEnv (blockWords s) v) = true := by
   let ρ := FirstCellEnv.headEnv (blockWords s) v
   have out : oT.W ρ = outP s := by rw [oT_eq]; rfl
   have len : (lT.W ρ).toNat = H s * W s * OD s := by
     rw [lT_eq]
     exact FirstCellInputs.count guard
-  obtain ⟨_, h, _, w, _, d, _, _, od, _⟩ := (Person.ConvGuard.spec_of_guard s guard).bounds
+  obtain ⟨_, h, _, w, _, d, _, _, od, _⟩ := (Person.Conv.Guard.Spec.spec_of_guard s guard).bounds
   have hw := Nat.mul_le_mul h w
   have hwd := Nat.mul_le_mul hw d
   have odd := Nat.mul_le_mul od d

@@ -1,5 +1,5 @@
 /-! Hand arithmetic for the nest's visit facts (row-major indices in range, no overflow). -/
-namespace Person.NestArith
+namespace Person.Conv.Arithmetic.LeftVisit
 
 theorem rm_nat {y x oc H W OD : Nat} (hy : y < H) (hx : x < W) (hoc : oc < OD) :
     (y * W + x) * OD + oc < H * W * OD := by
@@ -42,4 +42,4 @@ theorem cellL (O b y x oc H W OD : BitVec 64) (hb : b = 0) (hy : y < H) (hx : x 
       Nat.mod_eq_of_lt (by omega)]
   rw [e2, e3, e1]; exact ⟨hr, rfl, rfl⟩
 
-end Person.NestArith
+end Person.Conv.Arithmetic.LeftVisit

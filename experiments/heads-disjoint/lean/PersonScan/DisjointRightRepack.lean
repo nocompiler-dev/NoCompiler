@@ -8,7 +8,7 @@ misses the stack window and does not wrap. -/
 
 namespace Person.Fast.RightCellReplay.NextPair
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
-open PersonFullUse PersonEndpointUse
+open Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse Person.Conv.FastPath.Prelude.ReplayEndpoints.PersonEndpointUse
 open Person.Conv.FinalImage (cRcF)
 
 private def loadSlotK (off : Word) : Tm :=
@@ -111,9 +111,8 @@ end Person.Fast.RightCellReplay.NextPair
 
 namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast
 open Person.Conv.FinalImage (cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 private abbrev M := PairCellReorder.mach
 private abbrev R := rightNestSpec
@@ -454,7 +453,7 @@ theorem right_next_pair_step {w : Nat → Word} {N : Nat} (layout : RepackLayout
 /-- **visitsR**, from the entry layout. -/
 theorem right_visitsP_full {entry : State} {N : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
-    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.Conv.Guard.Basic.Guard entry)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entry 2384).mem x)
     (entrySP : aligned (entry.reg 2) 16)

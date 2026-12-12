@@ -15,10 +15,13 @@ namespace Person.Conv.Candidate
 open NoCompiler NoCompiler.Machine NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.Deployment.RV64
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
-open Person.ConvHot (Drc ec)
+open Person.Program.Replacement.Hot (Drc ec)
 open Person.Conv.FinalImage (cRcF)
 open Person.Conv.FastPath.CandidatePre (σL σB shift)
-open Person.ConvGuard (codeI DI eI runTrI EndFacts Hyp Guard)
+open Person.Conv.Guard.ImageCode (codeI DI eI)
+open Person.Conv.FastPath.PatchRun (runTrI)
+open Person.Conv.FastPath.PatchEnd (EndFacts)
+open Person.Conv.Guard.Basic (Hyp Guard)
 open Person.Conv.FastPath.CandidateBody (epi epi_has epi_sub DmB meetsB subB reach_widen reach_of_run)
 
 /-- The patch's epilogue returns to the saved link `R`, whatever it is (4-aligned). -/
@@ -111,7 +114,7 @@ theorem noEcallR : ∀ u, inDom Drc u → cRcF.instr u.pc ≠ some .ecall :=
 theorem to_body {s : State} (he : Entry Drc ec s) (hh : Hyp s) (hg : Guard s) :
     ∃ u, Core.Steps (stepOf cRcF) (inDom Drc) s u ∧ EndFacts s u := by
   have hRo : ¬ Drc.mem (s.reg Reg.ra) := he.ret
-  obtain ⟨u, run, ef⟩ := Person.ConvGuard.patch_end (s := s.setPc eI) rfl he.live
+  obtain ⟨u, run, ef⟩ := Person.Conv.FastPath.PatchEnd.patch_end (s := s.setPc eI) rfl he.live
     (by simp only [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg] at hRo ⊢; exact fun h => hRo (di_drc _ h))
     (by simpa [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg] using he.retAligned)
     (Person.Conv.FastPath.CandidateExit.runPre hh hg he.sp he.retAligned)
@@ -124,7 +127,7 @@ theorem to_body {s : State} (he : Entry Drc ec s) (hh : Hyp s) (hg : Guard s) :
     | step hin st _ ih =>
       obtain ⟨hD, hc, _⟩ := Person.Conv.FastPath.CandidateExit.agI _ hin
       exact .step ⟨hD, hin.2⟩ (Person.Conv.Compose.step_code hc.symm st) ih
-  have hin : inDom Drc s := ⟨by rw [he.pc]; exact Person.ConvHot.dc_drc _ (by decide), he.live⟩
+  have hin : inDom Drc s := ⟨by rw [he.pc]; exact Person.Program.Replacement.Hot.dc_drc _ (by decide), he.live⟩
   exact ⟨u, .step hin (jump_step jal_at_ec he.pc he.live) patchSteps,
     ⟨ef.pc, ef.live, ef.ra, ef.sp, ef.args, ef.frame, ef.stackArgs, ef.savedRa⟩⟩
 
@@ -133,7 +136,7 @@ theorem to_body {s : State} (he : Entry Drc ec s) (hh : Hyp s) (hg : Guard s) :
 theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : State}
     (he : Entry Drc ec l) (hh : Hyp l) (hg : Guard l) (hZ : ∀ y, Z y → y.toNat < 0x10f000)
     (ag : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l s)
-    (hhigh : Person.ConvGuard.SpHigh l) (hpre : σL.Pre T ι F l)
+    (hhigh : Person.Conv.Guard.Read.SpHigh l) (hpre : σL.Pre T ι F l)
     (hrd : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ Z x)
     (hlay : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l 2384).mem x)
     (hspLo : 2384 ≤ (l.reg Reg.sp).toNat) (hspHi : (l.reg Reg.sp).toNat ≤ 2 ^ 60) :
@@ -146,7 +149,7 @@ theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : Sta
   have hlive : s.exit = none := by
     have := ag.aux; simp [NoCompiler.ISA.RV64.Lowering.view] at this; rw [← this.2.2]; exact he.live
   have hpreS : σL.Pre T ι F s := Person.Conv.FastPath.CandidatePre.pre_agz T hpre hrd ag
-  obtain ⟨hhS, hgiff⟩ := Person.ConvGuard.guard_reads hreg
+  obtain ⟨hhS, hgiff⟩ := Person.Conv.Guard.Read.guard_reads hreg
     (fun y hy => hmem y fun hz => by have := hZ y hz; omega) hhigh hh
   have hgS : Guard s := hgiff.mp hg
   have hsp : s.reg Reg.sp = l.reg Reg.sp := (hreg _).symm
@@ -163,7 +166,7 @@ theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : Sta
   simp only [show ec + (0x80c18#21).signExtend 64 = eI by decide, show aligned eI 4 by decide,
     ite_true, NoCompiler.ISA.RV64.Reach.opt_some]
   have hal : aligned (s.reg Reg.sp) 16 := hsp ▸ he.sp
-  obtain ⟨u, run, ef⟩ := Person.ConvGuard.patch_end (s := s.setPc eI) rfl hlive
+  obtain ⟨u, run, ef⟩ := Person.Conv.FastPath.PatchEnd.patch_end (s := s.setPc eI) rfl hlive
     (by simp only [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg] at hRo ⊢; exact fun h => hRo (di_drc _ h))
     (by simpa [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg] using hRa)
     (Person.Conv.FastPath.CandidateExit.runPre hhS hgS hal hRa)

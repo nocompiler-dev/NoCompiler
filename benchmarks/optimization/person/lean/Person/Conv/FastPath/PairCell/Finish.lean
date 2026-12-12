@@ -7,7 +7,7 @@ import Lean.Elab.Tactic.BVDecide
 The inputs are the lane and parameter words at the current cut. -/
 
 namespace Person.Conv.FastPath.PairCell.Finish
-open Person.Fast
+open Person.Conv.Arithmetic.Finish
 
 open NoCompiler NoCompiler.Rel
 

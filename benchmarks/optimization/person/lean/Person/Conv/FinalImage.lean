@@ -12,7 +12,7 @@ open NoCompiler.ISA.RV64.Rel
 The fast path's proofs refer to these:
 - `cLc`: the original ConvPerChannel with the original requant at `0x8dbf4`, in person-orig
   (`bindL`), requant through its contract `callL`;
-- `cRcF`: the hot patch's code in the final image (`Person.ConvHot.imgR`): the entry jump, the
+- `cRcF`: the hot patch's code in the final image (`Person.Program.Replacement.HotImage.imgR`): the entry jump, the
   new segment, and the fast requant at `0x8dbf4` (`bindR`), requant through `callR`;
 - `σL`: the original's typed signature (`conv/typed/conv_orig.typed.s`, checked against person-orig by
   `nocompiler-typed check --image`, exported as `Person.ConvOrigTyped`);
@@ -26,46 +26,46 @@ namespace Person.Conv.FinalImage
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
 open NoCompiler.Deployment.RV64.Elf NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.Conv.Code (bindB_append bindB_zeros jumpW)
-open Person.RqContract (DL)
+open Person.Requant.Contract (DL)
 
-abbrev cLc : Code := Person.ConvReorder.cL
+abbrev cLc : Code := Person.Conv.FastPath.Reorder.Code.cL
 
 theorem bindL : bindB Person.Program.Original.imgL cLc = true := by
   rw [bindB_eq, Person.Program.Original.fetchL]; decide +kernel
 
 def cRcF : Code :=
   ⟨0x8d3e8#64, #[jumpW] ++ Array.replicate 514 0#32 ++
-    Person.RqFastL4.codeR.words ++ Array.replicate 131296 0#32 ++ Person.ConvGuard.codeI.words⟩
+    Person.Requant.Defs.codeR.words ++ Array.replicate 131296 0#32 ++ Person.Conv.Guard.ImageCode.codeI.words⟩
 
-theorem bindR : bindB Person.ConvHot.imgR cRcF = true := by
-  let image := Person.ConvHot.imgR
+theorem bindR : bindB Person.Program.Replacement.HotImage.imgR cRcF = true := by
+  let image := Person.Program.Replacement.HotImage.imgR
   have jump : bindB image ⟨0x8d3e8#64, #[jumpW]⟩ = true := by
-    rw [bindB_eq, show image.fetch = _ from Person.ConvHot.fetchR]
+    rw [bindB_eq, show image.fetch = _ from Person.Program.Replacement.HotImage.fetchR]
     decide +kernel
   have entry : bindB image ⟨0x8d3e8#64, #[jumpW] ++ Array.replicate 514 0#32⟩ = true :=
     bindB_append (b' := 0x8d3ec#64) (by decide) jump (bindB_zeros _ _ _)
-  have rq : bindB image ⟨0x8dbf4#64, Person.RqFastL4.codeR.words⟩ = true :=
-    Person.ConvHot.bindRqR
+  have rq : bindB image ⟨0x8dbf4#64, Person.Requant.Defs.codeR.words⟩ = true :=
+    Person.Program.Replacement.HotImage.bindRqR
   have rqHoles : bindB image
-      ⟨0x8dbf4#64, Person.RqFastL4.codeR.words ++ Array.replicate 131296 0#32⟩ = true :=
+      ⟨0x8dbf4#64, Person.Requant.Defs.codeR.words ++ Array.replicate 131296 0#32⟩ = true :=
     bindB_append (b' := 0x8dc80#64) (by decide) rq (bindB_zeros _ _ _)
   have tail : bindB image ⟨0x8dbf4#64,
-      (Person.RqFastL4.codeR.words ++ Array.replicate 131296 0#32) ++ Person.ConvGuard.codeI.words⟩ = true :=
-    bindB_append (b' := 0x10e000#64) (by rw [Array.size_append, Array.size_replicate]; decide) rqHoles Person.ConvHot.bindI
+      (Person.Requant.Defs.codeR.words ++ Array.replicate 131296 0#32) ++ Person.Conv.Guard.ImageCode.codeI.words⟩ = true :=
+    bindB_append (b' := 0x10e000#64) (by rw [Array.size_append, Array.size_replicate]; decide) rqHoles Person.Program.Replacement.HotImage.bindI
   have all := bindB_append (b' := 0x8dbf4#64) (by rw [Array.size_append, Array.size_replicate]; decide) entry tail
   simpa only [cRcF, Array.append_assoc] using all
 
 theorem callR :
-    CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
-      cRcF Person.ConvHot.Drc Person.RqContract.callR := by
-  have included := domSubAll_sub (D' := DL) (D := Person.ConvHot.Drc) (by native_decide)
+    CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
+      cRcF Person.Program.Replacement.Hot.Drc Person.Requant.Shared.callR := by
+  have included := domSubAll_sub (D' := DL) (D := Person.Program.Replacement.Hot.Drc) (by native_decide)
   have bound := Person.Conv.Code.instrEqDom_sound
-    (c := Person.RqFastL4.codeR) (c' := cRcF) (D := DL) (by native_decide)
-  apply CallC.sem_extend Person.RqContract.rqR_sem
+    (c := Person.Requant.Defs.codeR) (c' := cRcF) (D := DL) (by native_decide)
+  apply CallC.sem_extend Person.Requant.Shared.rqR_sem
   · intro s h
     exact ⟨included s.pc h.1, h.2⟩
   · intro s t h
-    change Step Person.RqFastL4.codeR Perm.top s t ↔ Step cRcF Perm.top s t
+    change Step Person.Requant.Defs.codeR Perm.top s t ↔ Step cRcF Perm.top s t
     constructor
     · intro step
       cases step with
@@ -81,17 +81,17 @@ theorem callR :
         exact .sys live ((bound s h).trans fetch) perm effect
 
 theorem callL :
-    CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
-      cLc Person.ConvHot.Drc Person.RqContract.callL := by
-  have included := domSubAll_sub (D' := DL) (D := Person.ConvHot.Drc) (by native_decide)
+    CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
+      cLc Person.Program.Replacement.Hot.Drc Person.Requant.Contract.callL := by
+  have included := domSubAll_sub (D' := DL) (D := Person.Program.Replacement.Hot.Drc) (by native_decide)
   have bound := Person.Conv.Code.instrEqDom_sound
-    (c := Person.RqFastL4.codeL) (c' := cLc) (D := DL) (by native_decide)
-  apply CallC.sem_extend (Person.RqContract.rqL_sem Person.RqContract.u
-    (fun k hk => by funext a b x; simp [Person.RqContract.u, hk]))
+    (c := Person.Requant.Defs.codeL) (c' := cLc) (D := DL) (by native_decide)
+  apply CallC.sem_extend (Person.Requant.Contract.rqL_sem Person.Requant.ContractCandidate.u
+    (fun k hk => by funext a b x; simp [Person.Requant.ContractCandidate.u, hk]))
   · intro s h
     exact ⟨included s.pc h.1, h.2⟩
   · intro s t h
-    change Step Person.RqFastL4.codeL Perm.top s t ↔ Step cLc Perm.top s t
+    change Step Person.Requant.Defs.codeL Perm.top s t ↔ Step cLc Perm.top s t
     constructor
     · intro step
       cases step with
@@ -108,6 +108,6 @@ theorem callL :
 
 abbrev σL : Typed.Sig := NoCompiler.Typed.Export.conv_orig_rq_typed.sig_conv_orig
 
-abbrev D8 := Person.ConvNest.D8L
+abbrev D8 := Person.Conv.FastPath.Left.SpecFacts.D8L
 
 end Person.Conv.FinalImage

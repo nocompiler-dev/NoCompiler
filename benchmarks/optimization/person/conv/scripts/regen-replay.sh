@@ -5,7 +5,7 @@
 #   Right  `cert explore --side R` over the hot patch's code at the addresses of the final image:
 #          the candidate (`conv_cand.o`, scripts/build-obj.sh) at 0x10e000, then two `ret` words of
 #          padding and the trampoline at 0x10e61c (`nc_fallback`: the displaced `addi sp, sp,
-#          -352` and `j 0x8d3ec`), requant at 0x8dbf4: the words of Person.ConvGuard.codeI.
+#          -352` and `j 0x8d3ec`), requant at 0x8dbf4: the words of Person.Conv.Guard.ImageCode.codeI.
 # Each file keeps the definitions the checks read (Person.Conv.FastPath.{Left,Right}.Check), with
 # `replayCert` the shared Person.Generated.Replay.Certificate.replayCert (equal to the explorer's;
 # checked here), and `smtCerts` from `cert queries --refute` over the explored rows; then packed by

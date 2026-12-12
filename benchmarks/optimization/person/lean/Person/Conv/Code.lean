@@ -15,7 +15,7 @@ run domain `Drc` (the entry word, the new segment, the original's body, requant)
 `Code` (a base and words), so a code spanning places far apart holds holes: words that decode to
 nothing (`0`), where `instr` is `none` and `bindB` checks nothing.
 
-* left, `cLc`: the original's words from `0x8d3e8` through requant (`Person.ConvReorder.cL`), bound
+* left, `cLc`: the original's words from `0x8d3e8` through requant (`Person.Conv.FastPath.Reorder.Code.cL`), bound
   in the hot patch's left image (the original with the rewritten header);
 * right, `cRc`: the entry jump at `0x8d3e8`, holes up to requant, then `cRI` (requant's original
   words, holes, the new segment), bound in the hot patch's right image (requant still the
@@ -65,7 +65,7 @@ theorem bindB_zeros (img : NoCompiler.ISA.RV64.Mixed.Image) (b : Word) (n : Nat)
 
 /-! ## The left code -/
 
-abbrev cLc : Code := Person.ConvReorder.cL
+abbrev cLc : Code := Person.Conv.FastPath.Reorder.Code.cL
 
 theorem bindL : bindB imgL cLc = true := by
   rw [bindB_eq, fetchL]; decide +kernel
@@ -76,10 +76,10 @@ theorem bindL : bindB imgL cLc = true := by
 def jumpW : BitVec 32 := 0x4198006f#32
 
 abbrev cRc : Code :=
-  ⟨0x8d3e8#64, #[jumpW] ++ Array.replicate 514 0#32 ++ Person.ConvReorder.cRI.words⟩
+  ⟨0x8d3e8#64, #[jumpW] ++ Array.replicate 514 0#32 ++ Person.Conv.FastPath.Reorder.ImageCode.cRI.words⟩
 
-theorem cRI_words : Person.ConvReorder.cRI.words =
-    Person.RqFastL4.codeL.words ++ Array.replicate 131296 0#32 ++ Person.ConvGuard.codeI.words :=
+theorem cRI_words : Person.Conv.FastPath.Reorder.ImageCode.cRI.words =
+    Person.Requant.Defs.codeL.words ++ Array.replicate 131296 0#32 ++ Person.Conv.Guard.ImageCode.codeI.words :=
   rfl
 
 theorem bindJ : bindB imgR ⟨0x8d3e8#64, #[jumpW]⟩ = true := by
@@ -89,15 +89,15 @@ theorem bindJ : bindB imgR ⟨0x8d3e8#64, #[jumpW]⟩ = true := by
 def getS (j : Nat) : Option Byte :=
   if 0x8abe4 ≤ j ∧ j < 0x8abe4 + 0x624 then (candBytes[j - 0x8abe4]?).map toByte else none
 
-theorem codeI_size : Person.ConvGuard.codeI.words.size = 393 := by decide
+theorem codeI_size : Person.Conv.Guard.ImageCode.codeI.words.size = 393 := by decide
 
-theorem bindI : bindB imgR Person.ConvGuard.codeI = true := by
+theorem bindI : bindB imgR Person.Conv.Guard.ImageCode.codeI = true := by
   rw [bindB_eq, fetchR, bindF_congr (g := fetchG getS 0x8341c) fun k hk => ?_]
   · native_decide
   · apply fetchG_congr
     intro i _
     rw [codeI_size] at hk
-    have : (Person.ConvGuard.codeI.base + BitVec.ofNat 64 (4 * k) - 0x8341c).toNat =
+    have : (Person.Conv.Guard.ImageCode.codeI.base + BitVec.ofNat 64 (4 * k) - 0x8341c).toNat =
         0x8abe4 + 4 * k := by
       show (0x10e000#64 + BitVec.ofNat 64 (4 * k) - 0x8341c).toNat = _
       bv_omega
@@ -109,25 +109,25 @@ theorem bindI : bindB imgR Person.ConvGuard.codeI = true := by
     · rw [if_pos h2, if_pos ⟨by omega, by omega⟩]
     · rw [if_neg h2, if_neg (by omega)]
 
-theorem rqL_size : Person.RqFastL4.codeL.words.size = 35 := by decide
+theorem rqL_size : Person.Requant.Defs.codeL.words.size = 35 := by decide
 
-theorem rqL_base : Person.RqFastL4.codeL.base = 0x8dbf4#64 := rfl
+theorem rqL_base : Person.Requant.Defs.codeL.base = 0x8dbf4#64 := rfl
 
-theorem codeI_base : Person.ConvGuard.codeI.base = 0x10e000#64 := rfl
+theorem codeI_base : Person.Conv.Guard.ImageCode.codeI.base = 0x10e000#64 := rfl
 
 theorem bindR : bindB imgR cRc = true := by
   have h1 : bindB imgR ⟨0x8d3e8#64, #[jumpW] ++ Array.replicate 514 0#32⟩ = true :=
     bindB_append (b' := 0x8d3ec#64) (by decide) bindJ (bindB_zeros _ _ _)
-  have hq : bindB imgR ⟨0x8dbf4#64, Person.RqFastL4.codeL.words⟩ = true := by
-    have : bindB imgR Person.RqFastL4.codeL = true := by
+  have hq : bindB imgR ⟨0x8dbf4#64, Person.Requant.Defs.codeL.words⟩ = true := by
+    have : bindB imgR Person.Requant.Defs.codeL = true := by
       rw [bindB_eq, Person.Generated.HotPatch.Elf.fetchR]; decide +kernel
-    rw [show Person.RqFastL4.codeL = ⟨0x8dbf4#64, Person.RqFastL4.codeL.words⟩ from rfl] at this
+    rw [show Person.Requant.Defs.codeL = ⟨0x8dbf4#64, Person.Requant.Defs.codeL.words⟩ from rfl] at this
     exact this
-  have hi : bindB imgR ⟨0x10e000#64, Person.ConvGuard.codeI.words⟩ = true := bindI
-  have h2 : bindB imgR ⟨0x8dbf4#64, Person.RqFastL4.codeL.words ++ Array.replicate 131296 0#32⟩ =
+  have hi : bindB imgR ⟨0x10e000#64, Person.Conv.Guard.ImageCode.codeI.words⟩ = true := bindI
+  have h2 : bindB imgR ⟨0x8dbf4#64, Person.Requant.Defs.codeL.words ++ Array.replicate 131296 0#32⟩ =
       true :=
     bindB_append (b' := 0x8dc80#64) (by rw [rqL_size]; decide) hq (bindB_zeros _ _ _)
-  have h3 : bindB imgR ⟨0x8dbf4#64, Person.ConvReorder.cRI.words⟩ = true := by
+  have h3 : bindB imgR ⟨0x8dbf4#64, Person.Conv.FastPath.Reorder.ImageCode.cRI.words⟩ = true := by
     rw [cRI_words]
     exact bindB_append (b' := 0x10e000#64)
       (by rw [Array.size_append, rqL_size, Array.size_replicate]; decide) h2 hi
@@ -150,12 +150,12 @@ theorem instrEqDom_sound {c c' : Code} {D : Dom} (h : instrEqDomB c c' D = true)
   simp only [BitVec.ofNat_toNat, BitVec.setWidth_eq, beq_iff_eq] at this
   rwa [show r.1 + (s.pc - r.1) = s.pc by bv_omega] at this
 
-theorem hagL : ∀ u, inDom Person.ConvReorder.DL u →
-    inDom Drc u ∧ Person.ConvReorder.cL.instr u.pc = cLc.instr u.pc :=
+theorem hagL : ∀ u, inDom Person.Conv.FastPath.Reorder.Code.DL u →
+    inDom Drc u ∧ Person.Conv.FastPath.Reorder.Code.cL.instr u.pc = cLc.instr u.pc :=
   fun u hu => ⟨domSubAll_sound (by native_decide) u hu, rfl⟩
 
-theorem hagR : ∀ u, inDom Person.ConvReorder.DRI u →
-    inDom Drc u ∧ Person.ConvReorder.cRI.instr u.pc = cRc.instr u.pc :=
+theorem hagR : ∀ u, inDom Person.Conv.FastPath.Reorder.ImageCode.DRI u →
+    inDom Drc u ∧ Person.Conv.FastPath.Reorder.ImageCode.cRI.instr u.pc = cRc.instr u.pc :=
   fun u hu => ⟨domSubAll_sound (by native_decide) u hu, instrEqDom_sound (by native_decide) u hu⟩
 
 theorem hneL : ∀ u, inDom Drc u → cLc.instr u.pc ≠ some .ecall := noEcall_bindB bindL Drc
@@ -164,11 +164,11 @@ theorem hneR : ∀ u, inDom Drc u → cRc.instr u.pc ≠ some .ecall := noEcall_
 
 /-! ## The guard-false path's bindings (`guardFalseM_of`) in the hot patch's images -/
 
-theorem bindA : bindB imgL Person.ConvGuard.codeA = true := by
+theorem bindA : bindB imgL Person.Conv.Guard.ImageCode.codeA = true := by
   rw [bindB_eq, fetchL]; decide +kernel
 
 theorem bindJump : NoCompiler.Deployment.RV64.OutOfPlace.Zone.bindJumpB imgR 0x8d3e8#64
-    Person.ConvGuard.eI = true := by
+    Person.Conv.Guard.ImageCode.eI = true := by
   rw [NoCompiler.Deployment.RV64.OutOfPlace.Zone.bindJumpB_eq, fetchR]; decide +kernel
 
 end Person.Conv.Code

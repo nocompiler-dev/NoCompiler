@@ -52,11 +52,11 @@ theorem deadK_noEcall : ∀ p ∈ deadK, Person.Program.Original.imgL.fetch p.1 
 
 /-- requant's words: static successors outside the region keep the observed registers. -/
 theorem exit_scan : NoCompiler.Deployment.RV64.scan4 (exitOk (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK
-    Person.RqFastL4.obsV) 0x8dbf4 35 = true := by
+    Person.Requant.Region.obsV) 0x8dbf4 35 = true := by
   decide +kernel
 
 /-- The return sites of requant's call sites keep the observed registers. -/
-theorem ret_ok : retOk deadK Person.RqFastL4.obsV Person.Generated.Scan.Hyps.callSites = true := by
+theorem ret_ok : retOk deadK Person.Requant.Region.obsV Person.Generated.Scan.Hyps.callSites = true := by
   decide +kernel
 
 end Person.Generated.Scan.Checks

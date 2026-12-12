@@ -2,10 +2,11 @@ import Person.Conv.FastPath.Prelude.ReplayMatches
 
 set_option maxHeartbeats 2500000
 
-namespace Person.Fast
+namespace Person.Conv.FastPath.Prelude.ReplayJump
+open Person.Conv.FastPath.Prelude.EntryReplay Person.Conv.FastPath.Prelude.ReplayMatches.PersonFinalMatches
 
 namespace PersonFinalMatches
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen PersonReplayChecks Person.Conv.FinalImage
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen Person.Conv.FinalImage
 
 private theorem zeroAppend {α : Type} (a b : Array α) (h : 0 < a.size) :
     (a ++ b)[0]? = a[0]? :=
@@ -42,4 +43,4 @@ theorem jump : ∀ pc w, RJump.code.fetch pc = some w → cRcF.fetch pc = some w
 #print axioms jump
 end PersonFinalMatches
 
-end Person.Fast
+end Person.Conv.FastPath.Prelude.ReplayJump

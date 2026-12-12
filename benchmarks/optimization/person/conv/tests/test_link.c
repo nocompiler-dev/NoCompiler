@@ -1,7 +1,7 @@
 // Link test for conv_cand.o (build-obj.sh, test-link.sh): the original ConvPerChannel
 // (`conv_orig`, conv_orig_rq.typed.s, with its requant `mbqm`) against the candidate object
 // (`nc_conv_patch`, linked with nc_fallback := conv_orig and requant := mbqm), both called through
-// nc_abi_call (abi_call.s), which checks the LP64 contract of Person.ConvFn: s0..s11, sp, gp, tp
+// nc_abi_call (abi_call.s), which checks the LP64 contract of Person.Conv.Contract: s0..s11, sp, gp, tp
 // preserved, and measures the stack written below the entry sp. Pointwise shapes take the fast
 // path; the others (rejected by nc_conv_guard) take the fallback. The two outputs, plus 64 bytes
 // after them, must be byte-equal; the candidate must stay within 2400 bytes of stack.

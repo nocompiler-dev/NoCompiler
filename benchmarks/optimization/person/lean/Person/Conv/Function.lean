@@ -20,7 +20,7 @@ lockstep); the raw `x0` slot it needs is supplied here (`hand_over`: no step wri
 
 Remaining named hypotheses:
 - `Heads T` (fast path): the two preludes reach the loop nest's rank-zero cut with a common
-  `w0` (`Person.ConvFn.Heads`). Open on the disjoint route (see the issue text in the log).
+  `w0` (`Person.Conv.Contract.Heads`). Open on the disjoint route (see the issue text in the log).
 - `RetLeaves s` (guard false): the original's `ret` at `0x8d4c4` leaves the function's code.
 - `RqPre T s` (guard false, `conv_fn` only): requant's precondition (a0, a1 int32, a2 in
   `[-31, 31]`) at each requant call of the original's run, for the fast requant's
@@ -30,12 +30,15 @@ Remaining named hypotheses:
 
 set_option maxRecDepth 100000
 
-namespace Person.ConvFn
+namespace Person.Conv.Function
+open Person.Conv.Contract Person.Conv.Fallback.Basic Person.Conv.Fallback.FastRequant Person.Conv.FunctionMain
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
 open NoCompiler.Machine NoCompiler.Rel.Replacement
-open Person.ConvHot (Drc ec Dc Dq)
+open Person.Program.Replacement.Hot (Drc ec Dc Dq)
 open Person.Conv.FinalImage (cLc cRcF)
-open Person.ConvGuard (codeI DI eI codeA DA eA certAlI guard_false_img stepA codeA_run Hyp Guard)
+open Person.Conv.Guard.ImageCode (codeI DI eI codeA DA eA certAlI)
+open Person.Conv.Guard.Image (guard_false_img stepA codeA_run)
+open Person.Conv.Guard.Basic (Hyp Guard)
 open Person.Conv.Code (instrEqDomB instrEqDom_sound)
 
 private theorem no_ecall_at {c : Code} {D : Dom} (h : noEcallDomB c D = true) :
@@ -53,16 +56,16 @@ theorem hand_over {c : Code} (eqI : instrEqDomB codeI c DI = true)
       ∀ s', Core.Run (stepOf cLc) (inDom Drc) s s' → Core.Run (stepOf cLc) (inDom Drc) (stepA s) s' := by
   have hjL : Run codeA DA s (stepA s) := by
     obtain ⟨j', hj'⟩ := runsWith_sound (decArithWith_sound (refutesT_sound
-      Person.ConvGuard.certA.table Person.ConvGuard.certA.search)) Person.ConvGuard.runs_A
-      (s := s) he.pc he.live (fun h => he.ret (Person.ConvHot.dc_drc _ (Person.ConvHot.da_dc _ h)))
+      Person.Conv.Guard.ImageCode.certA.table Person.Conv.Guard.ImageCode.certA.search)) Person.Conv.Guard.ImageCode.runs_A
+      (s := s) he.pc he.live (fun h => he.ret (Person.Program.Replacement.Hot.dc_drc _ (Person.Program.Replacement.HotFalse.da_dc _ h)))
       he.retAligned (fun f hf => by cases hf)
     exact (codeA_run he.pc he.live hj') ▸ hj'
   have stepsA : Core.Steps (stepOf cLc) (inDom Drc) s (stepA s) :=
-    steps_lift eq_A (fun p h => Person.ConvHot.dc_drc _ (Person.ConvHot.da_dc _ h))
+    steps_lift eq_A (fun p h => Person.Program.Replacement.Hot.dc_drc _ (Person.Program.Replacement.HotFalse.da_dc _ h))
       (run_iff_core.mp hjL)
   have hrel : RelEntry DI DA (s.setPc eI) :=
-    ⟨he.live, fun h => he.ret (Person.ConvHot.dc_drc _ (Person.ConvHot.di_dc _ h)),
-      fun h => he.ret (Person.ConvHot.dc_drc _ (Person.ConvHot.da_dc _ h)), he.retAligned⟩
+    ⟨he.live, fun h => he.ret (Person.Program.Replacement.Hot.dc_drc _ (Person.Program.Replacement.HotFalse.di_dc _ h)),
+      fun h => he.ret (Person.Program.Replacement.Hot.dc_drc _ (Person.Program.Replacement.HotFalse.da_dc _ h)), he.retAligned⟩
   obtain ⟨g, j, hgI, hjA, hob⟩ := guard_false_img (s.setPc eI) rfl hrel hh hg he.sp he.retAligned
   have hsA : (s.setPc eI).setPc eA = s := by
     have hpc : s.pc = eA := he.pc
@@ -76,9 +79,9 @@ theorem hand_over {c : Code} (eqI : instrEqDomB codeI c DI = true)
     rw [run_regs0 (no_ecall_at (by native_decide)) hgI, run_regs0 (no_ecall_at (by native_decide)) hjA]
     rfl
   have stepsI : Core.Steps (stepOf c) (inDom Drc) (s.setPc eI) g :=
-    steps_lift eqI (fun p h => Person.ConvHot.dc_drc _ (Person.ConvHot.di_dc _ h))
+    steps_lift eqI (fun p h => Person.Program.Replacement.Hot.dc_drc _ (Person.Program.Replacement.HotFalse.di_dc _ h))
       (run_iff_core.mp hgI)
-  have hin : inDom Drc s := ⟨by rw [he.pc]; exact Person.ConvHot.dc_drc _ Person.ConvHot.ec_dc, he.live⟩
+  have hin : inDom Drc s := ⟨by rw [he.pc]; exact Person.Program.Replacement.Hot.dc_drc _ Person.Program.Replacement.HotFalse.ec_dc, he.live⟩
   exact ⟨g, .step hin (Person.Conv.Candidate.jump_step jal he.pc he.live) stepsI, hob, zero,
     fun s' run => Person.Conv.Compose.run_suffix
       (Person.Conv.Candidate.det_of_noEcall Person.Conv.Code.hneL) stepsA run⟩
@@ -126,4 +129,4 @@ theorem conv_fn_obj (T : Typed.TokEnv) (fast : FastObj T) :
 #print axioms conv_fn
 #print axioms conv_fn_obj
 
-end Person.ConvFn
+end Person.Conv.Function

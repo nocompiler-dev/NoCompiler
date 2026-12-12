@@ -5,7 +5,7 @@
 #    ordinary symbol references resolved by ld.lld;
 # 2. the run: original vs candidate on fast-path and fallback shapes, ABI and stack bound checked;
 # 3. the bytes: conv_cand.o linked at 0x10e000 with nc_fallback = 0x10e61c and requant = 0x8dbf4
-#    (the layout of Person.Program.Replacement.Hot) is the proofs' code, Person.ConvGuard.codeI, word for word.
+#    (the layout of Person.Program.Replacement.Hot) is the proofs' code, Person.Conv.Guard.ImageCode.codeI, word for word.
 set -e
 cd "$(dirname "$0")/.."
 : "${QEMU:=$HOME/.local/bin/qemu-riscv64 -cpu rv64,zba=true,zbb=true}"
@@ -29,7 +29,7 @@ od -An -v -tx4 -w4 "$W/placed.bin" | tr -d ' ' > "$W/placed.words"
 grep -o 'def codeI : Code := .*' ../lean/Person/Conv/Guard/ImageCode.lean | grep -o '0x[0-9a-f]\{8\}#32' |
   sed 's/^0x//; s/#32$//' | head -n "$(wc -l < "$W/placed.words")" > "$W/codeI.words"
 if cmp -s "$W/placed.words" "$W/codeI.words"; then
-  echo "conv_cand.o at 0x10e000 = Person.ConvGuard.codeI ($(wc -l < "$W/placed.words") words)"
+  echo "conv_cand.o at 0x10e000 = Person.Conv.Guard.ImageCode.codeI ($(wc -l < "$W/placed.words") words)"
 else
-  echo "conv_cand.o at 0x10e000 differs from Person.ConvGuard.codeI"; diff "$W/placed.words" "$W/codeI.words" | head; exit 1
+  echo "conv_cand.o at 0x10e000 differs from Person.Conv.Guard.ImageCode.codeI"; diff "$W/placed.words" "$W/codeI.words" | head; exit 1
 fi

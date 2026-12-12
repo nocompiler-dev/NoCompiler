@@ -4,7 +4,7 @@ open NoCompiler.ISA.RV64
 namespace Person.Fast.RightCellReplay.NextPair
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
-open PersonFullUse PersonEndpointUse
+open Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse Person.Conv.FastPath.Prelude.ReplayEndpoints.PersonEndpointUse
 open Person.Conv.FinalImage (cRcF)
 
 private def loadSlot (off : Word) : Tm :=

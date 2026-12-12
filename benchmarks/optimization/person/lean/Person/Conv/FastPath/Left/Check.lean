@@ -17,7 +17,7 @@ theorem transitionsValid : TabNOk transitions :=
   decOk_sound (decTabN_sound countersValid lookup_sound) (by native_decide)
 def sumDec : Path → Tm → Option Bool :=
   decN (decTabN (updates ++ transitions ++ countdown) Path.lookup)
-theorem sumCheck : replaySpec.jumps.all (fun J => J.check NoCompiler.ISA.RV64.Rel.Lowered.isa sumDec replayCode Person.ConvHot.Drc) = true := by
+theorem sumCheck : replaySpec.jumps.all (fun J => J.check NoCompiler.ISA.RV64.Rel.Lowered.isa sumDec replayCode Person.Program.Replacement.Hot.Drc) = true := by
   native_decide
 def baseFacts : TabN := replayFacts.filter (fun e => decOk Path.lookup [e])
 def rewriteFacts := replayFacts.filter rewriteCheck

@@ -17,7 +17,8 @@ The proof unfolds the guard's terms (`okTm`, `alTm`: the certificate's, checked 
 the bit-level facts to `bv_decide`.
 -/
 
-namespace Person.ConvGuard
+namespace Person.Conv.Guard.Spec
+open Person.Conv.Guard.Basic
 open NoCompiler NoCompiler.Rel
 
 set_option maxRecDepth 100000
@@ -318,4 +319,4 @@ theorem ShiftData.load_after_frame {m m' : Word → Byte} {base : Word} {channel
   simp only [lw_eq, read, BitVec.toInt_signExtend_of_le (by decide : 32 ≤ 64)]
   exact data i hi
 
-end Person.ConvGuard
+end Person.Conv.Guard.Spec

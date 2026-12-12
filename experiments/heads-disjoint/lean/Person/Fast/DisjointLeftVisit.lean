@@ -8,7 +8,7 @@ open NoCompiler.ISA.RV64.Rel
 same modular output/stack gaps as the candidate visit. -/
 namespace Person.Fast.DisjointLeftVisit
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.ConvNest
+open Person.Conv.FastPath.Left.HeadWords Person.Conv.FastPath.Left.VisitCheck Person.Conv.FastPath.Left.VisitTable
 open FirstCellLayout (orderedOutput strictOutputEnd outputNoWrap)
 open OutputZoneRows (gapFacts)
 
@@ -169,7 +169,7 @@ private theorem within_output {ρ : Env} (p : (factsPath coordinates).Holds ρ) 
     beq_iff_eq, decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not] at a0 a1 a2 a3 a4 a5 a6
   rw [cell, oT_eq, lT_eq]
   simp only [Tm.W_rop, Tm.W_var, evalR]
-  exact (Person.NestArith.cellL _ _ _ _ _ _ _ _ a0 (BitVec.lt_def.mpr (of_decide_eq_true a1))
+  exact (Person.Conv.Arithmetic.LeftVisit.cellL _ _ _ _ _ _ _ _ a0 (BitVec.lt_def.mpr (of_decide_eq_true a1))
     (BitVec.lt_def.mpr (of_decide_eq_true a2)) (BitVec.lt_def.mpr (of_decide_eq_true a3)) (BitVec.le_def.mpr (by exact Nat.le_of_not_gt (of_decide_eq_false a4)))
     (BitVec.le_def.mpr (by exact Nat.le_of_not_gt (of_decide_eq_false a5)))
     (BitVec.le_def.mpr (by exact Nat.le_of_not_gt (of_decide_eq_false a6)))).1
@@ -425,10 +425,10 @@ theorem descriptorOutputLoadRows_ok : TabNOk descriptorOutputLoadRows := by
     exact separated
 
 def segmentDec : Path → Tm → Option Bool :=
-  decTabSub frameRows Person.Fast.PairCellLeft.checkedSegmentDec
+  decTabSub frameRows Person.Conv.FastPath.Left.PairCell.checkedSegmentDec
 
 theorem segmentDec_sound : DecSound segmentDec :=
-  decTabSub_sound frameRows_ok Person.Fast.PairCellLeft.checkedSegmentDec_sound
+  decTabSub_sound frameRows_ok Person.Conv.FastPath.Left.PairCell.checkedSegmentDec_sound
 
 /-- Resolve the stack slot queries on the active disjoint cut. These are
 the same store addresses that the legacy frame table checked. -/

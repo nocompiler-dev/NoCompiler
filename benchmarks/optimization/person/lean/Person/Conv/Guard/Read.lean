@@ -13,7 +13,8 @@ the guard reads above `sp`, 24 bytes each without wrapping; the stack arguments 
 side conditions by `bv_omega` from `Hyp`'s facts.
 -/
 
-namespace Person.ConvGuard
+namespace Person.Conv.Guard.Read
+open Person.Conv.Guard.Basic
 open NoCompiler NoCompiler.Rel
 
 def hypTm : List Tm := [.bnot (.br .bltu (.var 2) (.rop .sub (.var 2) (.lit 0x70#64))), .bnot (.br .bltu (.var 10) (.var 2)), .bnot (.br .bltu (.rop .add (.var 10) (.lit 0x18#64)) (.var 10)), .bnot (.br .bltu (.var 13) (.var 2)), .bnot (.br .bltu (.rop .add (.var 13) (.lit 0x18#64)) (.var 13)), .bnot (.br .bltu (.var 15) (.var 2)), .bnot (.br .bltu (.rop .add (.var 15) (.lit 0x18#64)) (.var 15)), .bnot (.br .bltu (.ld .ld (.mvar 0) (.rop .add (.var 2) (.lit 0x8#64))) (.var 2)), .bnot (.br .bltu (.rop .add (.ld .ld (.mvar 0) (.rop .add (.var 2) (.lit 0x8#64))) (.lit 0x18#64)) (.ld .ld (.mvar 0) (.rop .add (.var 2) (.lit 0x8#64))))]
@@ -103,9 +104,9 @@ theorem eval_above {K : Nat} {ρ1 ρ2 : Env} (hw : ρ1.w = ρ2.w) (hh : ρ1.h = 
 theorem regN_eq {a b : State} (hr : ∀ x, a.reg x = b.reg x) : regN a = regN b := by
   funext r; unfold regN; split <;> simp [hr]
 
-end Person.ConvGuard
+end Person.Conv.Guard.Read
 
-namespace Person.ConvGuard
+namespace Person.Conv.Guard.Read
 open NoCompiler NoCompiler.Rel
 
 /-- `ld(sp + 8)`: the eighth argument (a structure's address) on the stack. -/
@@ -191,4 +192,4 @@ theorem guard_reads {a b : State} (hr : ∀ x, a.reg x = b.reg x)
   · unfold Guard
     rw [hB alignedT (by simp), hB okZeroT (by simp)]
 
-end Person.ConvGuard
+end Person.Conv.Guard.Read

@@ -121,7 +121,7 @@ def okAt (p : Word) : Bool :=
           (!exits.contains p || vLeR (M 0) a.1)
 
 def pcOk (p : Word) : Bool :=
-  okAt p && decide (Person.ConvHot.Drc.mem p) && (!inPro p || inPro (p + 4) || p + 4 == 0x8d420#64)
+  okAt p && decide (Person.Program.Replacement.Hot.Drc.mem p) && (!inPro p || inPro (p + 4) || p + 4 == 0x8d420#64)
 
 theorem all_ok : pcs.all pcOk = true := by native_decide
 theorem calls_ok : calls.all (fun c => cLc.instr (c - 4) == some (.auipc 1 0)) = true := by
@@ -137,7 +137,7 @@ theorem okAt_of {p : Word} (h : inRD p = true) : okAt p = true := by
   simp only [pcOk, Bool.and_eq_true] at this
   exact this.1.1
 
-theorem rd_drc {p : Word} (h : inRD p = true) : Person.ConvHot.Drc.mem p := by
+theorem rd_drc {p : Word} (h : inRD p = true) : Person.Program.Replacement.Hot.Drc.mem p := by
   have := pc_ok h
   simp only [pcOk, Bool.and_eq_true, decide_eq_true_eq] at this
   exact this.1.2
@@ -505,11 +505,11 @@ theorem step_rel {d : Code} {x y x1 : State} (hd : d.instr x.pc = cLc.instr x.pc
 /-- **The lockstep**: a finished run of the original from `x` whose exit `ret` leaves `Drc` is
     matched by one of `d` from `y`, ending equal but for `t0..t6`. -/
 theorem lockstep {d : Code} (hd : Same d) {x x' : State}
-    (run : Core.Run (stepOf cLc) (inDom Person.ConvHot.Drc) x x') :
+    (run : Core.Run (stepOf cLc) (inDom Person.Program.Replacement.Hot.Drc) x x') :
     ∀ y, Inv x → R x y →
-      (∀ u u1, Core.Steps (stepOf cLc) (inDom Person.ConvHot.Drc) x u → exits.contains u.pc = true →
-        stepOf cLc u u1 → ¬ Person.ConvHot.Drc.mem u1.pc) →
-      ∃ y', Core.Run (stepOf d) (inDom Person.ConvHot.Drc) y y' ∧
+      (∀ u u1, Core.Steps (stepOf cLc) (inDom Person.Program.Replacement.Hot.Drc) x u → exits.contains u.pc = true →
+        stepOf cLc u u1 → ¬ Person.Program.Replacement.Hot.Drc.mem u1.pc) →
+      ∃ y', Core.Run (stepOf d) (inDom Person.Program.Replacement.Hot.Drc) y y' ∧
         MAgree (M 0) (fun _ => true) (fun _ => False) (NoCompiler.ISA.RV64.Lowering.view x') (NoCompiler.ISA.RV64.Lowering.view y') := by
   induction run with
   | done hn =>
@@ -523,7 +523,7 @@ theorem lockstep {d : Code} (hd : Same d) {x x' : State}
       · rfl
       · exact absurd (rd_drc h) (hx x x1 (.refl _) hc st)
     obtain ⟨y1, sty, hr1, hlive1, hinv⟩ := step_rel (hd _ hi.rd) hi hr st hexit
-    have hiny : inDom Person.ConvHot.Drc y := by
+    have hiny : inDom Person.Program.Replacement.Hot.Drc y := by
       have hpc : y.pc = x.pc := hr.pc.symm
       have hex : y.exit = x.exit := by
         have := hr.aux; simp only [NoCompiler.ISA.RV64.Lowering.view, Prod.mk.injEq] at this; exact this.2.2.symm
@@ -533,7 +533,7 @@ theorem lockstep {d : Code} (hd : Same d) {x x' : State}
         (fun u u1 hs hu st' => hx u u1 (.step hin st hs) hu st')
       exact ⟨y', .step hiny sty hy', ag⟩
     · have hout := hexit hc
-      have hn1 : ¬ inDom Person.ConvHot.Drc x1 :=
+      have hn1 : ¬ inDom Person.Program.Replacement.Hot.Drc x1 :=
         fun h => hx x x1 (.refl _) hc st h.1
       have hx' : x' = x1 := by
         cases rest with
@@ -541,7 +541,7 @@ theorem lockstep {d : Code} (hd : Same d) {x x' : State}
         | step h _ _ => exact absurd h hn1
       subst hx'
       have hpc1 : y1.pc = x'.pc := hr1.pc.symm
-      have hn1y : ¬ inDom Person.ConvHot.Drc y1 := fun h => hn1 ⟨hpc1 ▸ h.1, hlive1⟩
+      have hn1y : ¬ inDom Person.Program.Replacement.Hot.Drc y1 := fun h => hn1 ⟨hpc1 ▸ h.1, hlive1⟩
       refine ⟨y1, .step hiny sty (.done hn1y), ?_⟩
       have hM := M_out hout
       have hz0 : ∀ p, ¬ Zof x' p := by

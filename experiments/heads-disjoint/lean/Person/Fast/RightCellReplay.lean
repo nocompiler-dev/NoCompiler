@@ -20,27 +20,27 @@ def tree : Gen.Replay :=
   (.next 0x10e480 0x0195053b (.next 0x10e484 0x0bb56533 (.next 0x10e488 0x0a954533 (.next 0x10e48c 0x00ab8023 (.next 0x10e490 0xfffa0a13 (.next 0x10e494 0x08013503 (.next 0x10e498 0x00ab8bb3 (.next 0x10e49c 0x01aa8ab3 (.fork 0x10e4a0 0xf00a0ae3 (.stop (some 0x10e3b4)) (.stop (some 0x10e4a4)))))))))))
 def seed : Path := factsPath []
 def outcomes :=
-  (Person.Fast.PersonFullUse.play code Person.ConvHot.Drc cuts fuel entry seed tree).getD []
+  (Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse.play code Person.Program.Replacement.Hot.Drc cuts fuel entry seed tree).getD []
 
 theorem accepted :
-    (Person.Fast.PersonFullUse.play code Person.ConvHot.Drc cuts fuel entry seed tree).isSome = true := by
+    (Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse.play code Person.Program.Replacement.Hot.Drc cuts fuel entry seed tree).isSome = true := by
   decide +kernel
 
 theorem checked :
-    Person.Fast.PersonFullUse.play code Person.ConvHot.Drc cuts fuel entry seed tree = some outcomes :=
+    Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse.play code Person.Program.Replacement.Hot.Drc cuts fuel entry seed tree = some outcomes :=
   Gen.replayOut_eq_some accepted
 
 theorem linked : ∀ pc w, code.fetch pc = some w → Person.Conv.FinalImage.cRcF.fetch pc = some w :=
-  Person.Fast.PersonFinalMatches.rightMatched (by decide +kernel) (by decide) (by decide)
+  Person.Conv.FastPath.Prelude.ReplayMatches.PersonFinalMatches.rightMatched (by decide +kernel) (by decide) (by decide)
 
 #print axioms checked
 #print axioms linked
 end Person.Fast.RightCellReplay.Advance
 namespace Person.Fast.RightCellReplay.Advance
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse Person.Conv.FastPath.Prelude.ReplayEndpoints.PersonEndpointUse
 open Person.Conv.FinalImage (cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 private def resultByte : Tm :=
   .rop .min (.rop .max (.rwop .addw (.var 10) (.var 25)) (.var 27)) (.var 9)
@@ -147,14 +147,14 @@ def tree : Gen.Replay :=
   (.next 0x10e4b8 0x02851593 (.next 0x10e4bc 0x4285d713 (.next 0x10e4c0 0x00070693 (.fork 0x10e4c4 0x000c0863 (.next 0x10e4d4 0x07813583 (.next 0x10e4d8 0x0005a583 (.next 0x10e4dc 0x00092603 (.next 0x10e4e0 0x40e50533 (.next 0x10e4e4 0x01855413 (.next 0x10e4e8 0x00068513 (.next 0x10e4ec 0xfff7f097 (.next 0x10e4f0 0x708080e7 (.stop (some 0x8dbf4)))))))))) (.next 0x10e4c8 0x06813583 (.next 0x10e4cc 0x0005a583 (.next 0x10e4d0 0x00e586bb (.next 0x10e4d4 0x07813583 (.next 0x10e4d8 0x0005a583 (.next 0x10e4dc 0x00092603 (.next 0x10e4e0 0x40e50533 (.next 0x10e4e4 0x01855413 (.next 0x10e4e8 0x00068513 (.next 0x10e4ec 0xfff7f097 (.next 0x10e4f0 0x708080e7 (.stop (some 0x8dbf4)))))))))))))))))
 def seed : Path := factsPath []
 def outcomes :=
-  (Person.Fast.PersonFullUse.play code Person.ConvHot.Drc cuts fuel entry seed tree).getD []
+  (Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse.play code Person.Program.Replacement.Hot.Drc cuts fuel entry seed tree).getD []
 
 theorem accepted :
-    (Person.Fast.PersonFullUse.play code Person.ConvHot.Drc cuts fuel entry seed tree).isSome = true := by
+    (Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse.play code Person.Program.Replacement.Hot.Drc cuts fuel entry seed tree).isSome = true := by
   decide +kernel
 
 theorem linked : ∀ pc w, code.fetch pc = some w → Person.Conv.FinalImage.cRcF.fetch pc = some w :=
-  Person.Fast.PersonFinalMatches.rightMatched (by decide +kernel) (by decide) (by decide)
+  Person.Conv.FastPath.Prelude.ReplayMatches.PersonFinalMatches.rightMatched (by decide +kernel) (by decide) (by decide)
 
 end Person.Fast.RightCellReplay.EvenArgs
 
@@ -169,14 +169,14 @@ def tree : Gen.Replay :=
   (.next 0x10e4f4 0x0195053b (.next 0x10e4f8 0x0bb56533 (.next 0x10e4fc 0x0a954533 (.next 0x10e500 0xfeab8fa3 (.fork 0x10e504 0xf60c04e3 (.next 0x10e46c 0x000b2583 (.next 0x10e470 0x0009a603 (.next 0x10e474 0x0004051b (.next 0x10e478 0xfff7f097 (.next 0x10e47c 0x77c080e7 (.stop (some 0x8dbf4))))))) (.next 0x10e508 0x06013503 (.next 0x10e50c 0x00052503 (.next 0x10e510 0x0085043b (.next 0x10e514 0xf59ff06f (.next 0x10e46c 0x000b2583 (.next 0x10e470 0x0009a603 (.next 0x10e474 0x0004051b (.next 0x10e478 0xfff7f097 (.next 0x10e47c 0x77c080e7 (.stop (some 0x8dbf4))))))))))))))))
 def seed : Path := factsPath []
 def outcomes :=
-  (Person.Fast.PersonFullUse.play code Person.ConvHot.Drc cuts fuel entry seed tree).getD []
+  (Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse.play code Person.Program.Replacement.Hot.Drc cuts fuel entry seed tree).getD []
 
 theorem accepted :
-    (Person.Fast.PersonFullUse.play code Person.ConvHot.Drc cuts fuel entry seed tree).isSome = true := by
+    (Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse.play code Person.Program.Replacement.Hot.Drc cuts fuel entry seed tree).isSome = true := by
   decide +kernel
 
 theorem linked : ∀ pc w, code.fetch pc = some w → Person.Conv.FinalImage.cRcF.fetch pc = some w :=
-  Person.Fast.PersonFinalMatches.rightMatched (by decide +kernel) (by decide) (by decide)
+  Person.Conv.FastPath.Prelude.ReplayMatches.PersonFinalMatches.rightMatched (by decide +kernel) (by decide) (by decide)
 
 end Person.Fast.RightCellReplay.OddArgs
 
@@ -191,23 +191,23 @@ def tree : Gen.Replay :=
   (.next 0x10e3b4 0x05813583 (.next 0x10e3b8 0x00258593 (.next 0x10e3bc 0x04813803 (.next 0x10e3c0 0x03813503 (.next 0x10e3c4 0x00a80833 (.next 0x10e3c8 0x05013503 (.next 0x10e3cc 0x00250513 (.next 0x10e3d0 0x04a13823 (.next 0x10e3d4 0x08013503 (.next 0x10e3d8 0x04b13c23 (.fork 0x10e3dc 0x12a5de63 (.stop (some 0x10e518)) (.fork 0x10e3e0 0x03a05c63 (.stop (some 0x10e418)) (.next 0x10e3e4 0x08810513 (.next 0x10e3e8 0x01813583 (.next 0x10e3ec 0x00080613 (.stop (some 0x10e3f0)))))))))))))))))
 def seed : Path := factsPath []
 def outcomes :=
-  (Person.Fast.PersonFullUse.play code Person.ConvHot.Drc cuts fuel entry seed tree).getD []
+  (Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse.play code Person.Program.Replacement.Hot.Drc cuts fuel entry seed tree).getD []
 
 theorem accepted :
-    (Person.Fast.PersonFullUse.play code Person.ConvHot.Drc cuts fuel entry seed tree).isSome = true := by
+    (Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse.play code Person.Program.Replacement.Hot.Drc cuts fuel entry seed tree).isSome = true := by
   decide +kernel
 
 theorem linked : ∀ pc w, code.fetch pc = some w → Person.Conv.FinalImage.cRcF.fetch pc = some w :=
-  Person.Fast.PersonFinalMatches.rightMatched (by decide +kernel) (by decide) (by decide)
+  Person.Conv.FastPath.Prelude.ReplayMatches.PersonFinalMatches.rightMatched (by decide +kernel) (by decide) (by decide)
 
 end Person.Fast.RightCellReplay.NextPair
 
 namespace Person.Fast.RightCellReplay
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
-open PersonFullUse PersonEndpointUse
+open Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse Person.Conv.FastPath.Prelude.ReplayEndpoints.PersonEndpointUse
 open Person.Conv.FinalImage (cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 abbrev Prefix (s : State) (P : State → Prop) :=
   Core.ReplayPrefixOn (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) (inDom Drc) s P
@@ -309,16 +309,16 @@ theorem odd_requant {s : State} (pc : s.pc = 0x10e4f4) (live : s.exit = none)
 
 def RequantPost (s u : State) : Prop :=
   u.pc = s.reg 1 ∧ u.exit = none ∧ u.mem = s.mem ∧
-    ∀ i, i < 32 → Rel.regN u i = match Person.RqContract.callR0.outs.lookup i with
-      | some k => Person.RqContract.u k (s.reg 10) (s.reg 11) (s.reg 12)
+    ∀ i, i < 32 → Rel.regN u i = match Person.Requant.ContractCandidate.callR0.outs.lookup i with
+      | some k => Person.Requant.ContractCandidate.u k (s.reg 10) (s.reg 11) (s.reg 12)
       | none => Rel.regN s i
 
 /-- Use the existing actual-image candidate requant contract at its real
 entry. Register 23 and all memory are preserved on both calls. -/
 theorem requant_return {s : State} (pc : s.pc = 0x8dbf4) (live : s.exit = none)
     (link : aligned (s.reg 1) 4) : Prefix s (RequantPost s) := by
-  have sem := Person.Fast.PairCellRightSegment.calls Person.RqContract.callR0 (by
-    change Person.RqContract.callR0 ∈ [Person.RqContract.callR0]
+  have sem := Person.Conv.FastPath.Right.SegmentFrame.calls Person.Requant.ContractCandidate.callR0 (by
+    change Person.Requant.ContractCandidate.callR0 ∈ [Person.Requant.ContractCandidate.callR0]
     exact List.mem_singleton_self _)
   obtain ⟨Pre, admit, _, runs⟩ := sem
   intro n finish run
@@ -346,10 +346,10 @@ private theorem finish_byte_outside {m : Word → Byte} {a x : Word} {v : Nat}
 private theorem requant_carried {s u : State} (h : RequantPost s u)
     (r : Reg) (member : r ∈ PackDot.carried) : u.reg r = s.reg r := by
   have absent := List.all_eq_true.mp
-    (show PackDot.carried.all (fun r => (Person.RqContract.callR0.outs.lookup r.val).isNone) =
+    (show PackDot.carried.all (fun r => (Person.Requant.ContractCandidate.callR0.outs.lookup r.val).isNone) =
       true by decide +kernel) r member
   have pin := h.2.2.2 r.val r.isLt
-  cases found : Person.RqContract.callR0.outs.lookup r.val with
+  cases found : Person.Requant.ContractCandidate.callR0.outs.lookup r.val with
   | none =>
     rw [found] at pin
     simpa only [Rel.regN, r.isLt, dite_true] using pin

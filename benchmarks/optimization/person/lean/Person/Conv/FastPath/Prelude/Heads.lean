@@ -11,10 +11,10 @@ open NoCompiler.ISA.RV64.Rel
 set_option maxHeartbeats 2500000
 
 namespace Person.Conv.FastPath.Prelude.Heads
-open Person.Fast
+open Person.Conv.FastPath.Prelude.EntryReplay Person.Conv.FastPath.Prelude.ReplayJump Person.Conv.FastPath.Prelude.ReplayMatches
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Logic
 open Person.Conv.FinalImage (cLc cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 open PersonFullUse PersonEndpointUse NoCompiler.Rel.Reorder
 
 def leftOutputs :=
@@ -26,12 +26,12 @@ private theorem leftShape : leftOutputs.all (fun o =>
     (stores o.1.mem).all (fun p => inZone 352 p.1 p.2)) = true := by
   decide +kernel
 
-private theorem keptPure : Person.ConvReorder.BCI.keepL.all
+private theorem keptPure : Person.Conv.FastPath.Block.BCI.keepL.all
     (fun k => Tm.pure 32 k.1 && Tm.pure 32 k.2) = true := by
   decide +kernel
 
 private theorem leftKeeps : leftOutputs.all (fun o =>
-    Person.ConvReorder.BCI.keepL.all (fun k =>
+    Person.Conv.FastPath.Block.BCI.keepL.all (fun k =>
       nf (.ld .ld o.1.mem k.1) == k.2)) = true := by
   decide +kernel
 
@@ -102,7 +102,7 @@ candidate entry's memory view. All registers, trace, exit and bytes outside
 the image difference agree at the two original-code endpoints. -/
 theorem original_on_candidate_data (T : Typed.TokEnv) {a}
     {s t finish : State} {Z : Word → Prop}
-    (entry : Entry Drc Person.ConvHot.ec s)
+    (entry : Entry Drc Person.Program.Replacement.Hot.ec s)
     (pre : (Person.Conv.Original.Exit.σL.spec T).pre a s)
     (reads : ∀ x, ((Person.Conv.Original.Exit.σL.spec T).perm a s).readable x → ¬ Z x)
     (data : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z s t)
@@ -117,7 +117,7 @@ candidate data. The run suffix needed by the reorder proof is transported
 from the same cut as the concrete original proof. -/
 theorem original_prefix_on_candidate_data (T : Typed.TokEnv) {a}
     {s t u finish : State} {Z : Word → Prop}
-    (entry : Entry Drc Person.ConvHot.ec s)
+    (entry : Entry Drc Person.Program.Replacement.Hot.ec s)
     (pre : (Person.Conv.Original.Exit.σL.spec T).pre a s)
     (reads : ∀ x, ((Person.Conv.Original.Exit.σL.spec T).perm a s).readable x → ¬ Z x)
     (data : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z s t)
@@ -189,7 +189,7 @@ private theorem replay_permissions {code : Code} {domain : Dom} {P : Perm}
 
 /-- Data permissions for the original at every reached replay source. -/
 theorem original_replay_permissions (T : Typed.TokEnv) {a} {s : State}
-    (entry : Entry Drc Person.ConvHot.ec s)
+    (entry : Entry Drc Person.Program.Replacement.Hot.ec s)
     (pre : (Person.Conv.Original.Exit.σL.spec T).pre a s) :
     ∀ u v, Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u →
       inDom Drc u → NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc u v →
@@ -266,16 +266,16 @@ theorem candidate_entry {s sf : State} {n : Nat}
 /-- The checked true-guard path delivers the existing body signature,
 including the adjusted stack arguments and preserved capabilities. -/
 theorem candidate_typed_body (T : Typed.TokEnv) {ι : Logic.Val} {F : Typed.TokFp} {s : State}
-    (entry : Entry Person.ConvGuard.DI Person.ConvGuard.eI s)
-    (hyp : Person.ConvGuard.Hyp s) (guard : Person.ConvGuard.Guard s)
+    (entry : Entry Person.Conv.Guard.ImageCode.DI Person.Conv.Guard.ImageCode.eI s)
+    (hyp : Person.Conv.Guard.Basic.Hyp s) (guard : Person.Conv.Guard.Basic.Guard s)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (lo : 2384 ≤ (s.reg Reg.sp).toNat) (hi : (s.reg Reg.sp).toNat ≤ 2 ^ 60) :
-    ∃ u, Core.Run (Step Person.ConvGuard.codeI Perm.top) (inDom Person.ConvGuard.DI) s u ∧
-      Person.ConvGuard.EndFacts s u ∧
+    ∃ u, Core.Run (Step Person.Conv.Guard.ImageCode.codeI Perm.top) (inDom Person.Conv.Guard.ImageCode.DI) s u ∧
+      Person.Conv.FastPath.PatchEnd.EndFacts s u ∧
       Person.Conv.FastPath.CandidatePre.σB.Pre T (Person.Conv.FastPath.CandidatePre.shift ι) F u := by
-  obtain ⟨u, run, facts⟩ := Person.ConvGuard.patch_end entry.pc entry.live entry.ret
+  obtain ⟨u, run, facts⟩ := Person.Conv.FastPath.PatchEnd.patch_end entry.pc entry.live entry.ret
     entry.retAligned (Person.Conv.FastPath.CandidateExit.runPre hyp guard entry.sp entry.retAligned)
   obtain ⟨d8, d, od, od2⟩ := Person.Conv.FastPath.CandidatePre.guard_iota T pre guard
   exact ⟨u, run_iff_core.mp run, facts,
@@ -415,7 +415,7 @@ private theorem unsignedWordLoad_value {ρ : Env} {term : Tm}
   case ld op m a =>
     cases op <;> simp only [unsignedWordLoad, Bool.false_eq_true] at checked
     case lwu =>
-      exact ⟨_, Person.ConvGuard.lwu_eq _ _⟩
+      exact ⟨_, Person.Conv.Guard.Spec.lwu_eq _ _⟩
 
 private theorem packStartPins : Person.Conv.FastPath.Prelude.InitialMap.bodyOuts.all (fun o =>
     if o.1.pc == some 0x10e3f0 then

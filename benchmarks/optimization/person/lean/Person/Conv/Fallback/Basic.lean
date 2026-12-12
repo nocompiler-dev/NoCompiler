@@ -20,12 +20,14 @@ condition on the input (`Hyp`, the guard and the shifts are not used), from the 
 
 set_option maxRecDepth 100000
 
-namespace Person.ConvFn
+namespace Person.Conv.Fallback.Basic
+open Person.Conv.Contract Person.Conv.FunctionMain
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
 open NoCompiler.Machine NoCompiler.Rel.Replacement
-open Person.ConvHot (Drc ec)
+open Person.Program.Replacement.Hot (Drc ec)
 open Person.Conv.FinalImage (cLc)
-open Person.ConvGuard (codeI eI certAlI stepA stepA_pc)
+open Person.Conv.Guard.ImageCode (codeI eI certAlI)
+open Person.Conv.Guard.Image (stepA stepA_pc)
 open Person.Conv.Fallback.Lockstep (Inv R M Zof inRD inPro inRQ lockstep vLeR vLeR_sound allR pcs)
 open Person.Generated.Mask.Conv (calls exits)
 
@@ -124,7 +126,7 @@ theorem fallback_same {d : Code} (hd : Person.Conv.Fallback.Lockstep.Same d) :
     requant words at `0x8dbf4` (the patch at `0x10e000` as in `cRF`). -/
 def cRFL : Code :=
   ⟨0x8d3e8#64, #[Person.Conv.Code.jumpW] ++ cLc.words.extract 1 550 ++
-    Array.replicate (Person.RqFastL4.codeR.words.size + 131296 - 35) 0#32 ++ codeI.words⟩
+    Array.replicate (Person.Requant.Defs.codeR.words.size + 131296 - 35) 0#32 ++ codeI.words⟩
 
 theorem same_cRFL_b : pcs.all (fun p => cRFL.instr p == cLc.instr p) = true := by native_decide
 
@@ -134,7 +136,7 @@ theorem same_cRFL : Person.Conv.Fallback.Lockstep.Same cRFL := by
   simpa using this
 
 /-- `cRFL` differs from `cRF` only in requant. -/
-theorem cRFL_cRF : Person.Conv.Code.instrEqDomB cRF cRFL (Person.ConvHot.Dc ++ bodyD) = true := by
+theorem cRFL_cRF : Person.Conv.Code.instrEqDomB cRF cRFL (Person.Program.Replacement.Hot.Dc ++ bodyD) = true := by
   native_decide
 
 /-- **The fallback, `.o` linked against the original requant** (no condition on the input). -/
@@ -197,4 +199,4 @@ theorem run_regs0 {c : Code} {D : Dom} {x x' : State}
 #print axioms fallback_orig
 #print axioms run_regs0
 
-end Person.ConvFn
+end Person.Conv.Fallback.Basic

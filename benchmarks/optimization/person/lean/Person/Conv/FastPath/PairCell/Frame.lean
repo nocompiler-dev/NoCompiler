@@ -6,7 +6,7 @@ import Person.Conv.FastPath.Reorder.Links
 
 namespace Person.Conv.FastPath.PairCell.Frame
 
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.ConvNest
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.Conv.FastPath.Left.HeadWords Person.Conv.FastPath.Left.VisitCheck Person.Conv.FastPath.Left.VisitTable
 
 abbrev outCell := csL.headD (.lit 0)
 def slot (off : Nat) : Tm := .rop .add (.var 2) (.lit (BitVec.ofNat 64 off))
@@ -18,10 +18,10 @@ private theorem output_bounds {ρ : Env} (head : P0L.Holds ρ) :
   let len := ρ.w 3 * ρ.w 4 * ρ.w 30
   let a := outCell.W ρ
   have range : (a - O).toNat < len.toNat := by
-    have bound := (Person.NestArith.cellL O _ _ _ _ _ _ _ h.b0 h.y h.x h.oc h.H h.W h.OD).1
+    have bound := (Person.Conv.Arithmetic.LeftVisit.cellL O _ _ _ _ _ _ _ h.b0 h.y h.x h.oc h.H h.W h.OD).1
     simpa only [a, outCell, csL_eq, List.headD, Tm.W_rop, Tm.W_var, evalR] using bound
   have aEq : a = O + (a - O) := by bv_omega
-  have result := Person.NestArith.below h.O1 h.Osp range
+  have result := Person.Conv.Arithmetic.Below.below h.O1 h.Osp range
   change (O + BitVec.ofNat 64 (a - O).toNat).toNat = _ ∧ _ < (ρ.w 2).toNat at result
   have same : BitVec.ofNat 64 (a - O).toNat = a - O := by
     apply BitVec.eq_of_toNat_eq
@@ -86,7 +86,7 @@ theorem shape_separated {ρ : Env} (head : P0L.Holds ρ) {p off width : Nat} {st
     Nat.le_of_not_gt (of_decide_eq_false ha)
   have hSpan : ρ.w p ≤ ρ.w p + 24 :=
     BitVec.le_def.mpr (Nat.le_of_not_gt (of_decide_eq_false hs))
-  have nowrap := Person.NestArith.nowrap hSpan
+  have nowrap := Person.Conv.Arithmetic.Below.nowrap hSpan
   change (ρ.w p).toNat + 24 < 2 ^ 64 at nowrap
   let a := ρ.w p + BitVec.ofNat 64 off
   let b := store.W ρ

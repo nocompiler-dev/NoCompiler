@@ -7,16 +7,15 @@ open NoCompiler.ISA.RV64.Rel
 the actual original Linux process. -/
 namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder NoCompiler.Deployment.Linux
-open Person.Fast
 open Person.Conv.FinalImage (cLc)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 
 theorem left_dot_start_process {OS : Type} {model : Model OS} {choose : Selector OS}
     {l : Config OS} {common head finish : State} {Z : Word → Prop}
     {w : Nat → Word} {N k n : Nat} {a}
     (T : Typed.TokEnv)
-    (entry : Entry Drc Person.ConvHot.ec l.cpu.integer)
+    (entry : Entry Drc Person.Program.Replacement.Hot.ec l.cpu.integer)
     (pre : (Person.Conv.Original.Exit.σL.spec T).pre a l.cpu.integer)
     (reads : ∀ x, ((Person.Conv.Original.Exit.σL.spec T).perm a l.cpu.integer).readable x → ¬ Z x)
     (data : AgZ Z l.cpu.integer common)
@@ -47,9 +46,9 @@ theorem left_entry_to_dot_process {OS : Type} {model : Model OS} {choose : Selec
     {l : Config OS} {common finish : State} {Z : Word → Prop}
     {ι : Typed.Val} {F : Typed.TokFp}
     (T : Typed.TokEnv)
-    (entry : Entry Drc Person.ConvHot.ec l.cpu.integer)
+    (entry : Entry Drc Person.Program.Replacement.Hot.ec l.cpu.integer)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F l.cpu.integer)
-    (guard : Person.ConvGuard.Guard common)
+    (guard : Person.Conv.Guard.Basic.Guard common)
     (reads : ∀ x, ((Person.Conv.Original.Exit.σL.spec T).perm (ι, F) l.cpu.integer).readable x → ¬ Z x)
     (data : AgZ Z l.cpu.integer common)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
@@ -73,7 +72,7 @@ theorem left_entry_to_dot_process {OS : Type} {model : Model OS} {choose : Selec
   obtain ⟨_, counted⟩ := viewedRun.toN
   have link : l.cpu.integer.reg 1 = common.reg 1 := data.reg (some 1) rfl
   have sp : l.cpu.integer.reg 2 = common.reg 2 := data.reg (some 2) rfl
-  have viewedEntry : Entry Drc Person.ConvHot.ec common := by
+  have viewedEntry : Entry Drc Person.Program.Replacement.Hot.ec common := by
     refine ⟨(NoCompiler.ISA.RV64.Rel.Replacement.Congr.agz_pc data).symm.trans entry.pc,
       (NoCompiler.ISA.RV64.Rel.Replacement.Congr.agz_exit data).symm.trans entry.live, ?_, ?_, ?_⟩
     · rw [← link]; exact entry.ret
@@ -126,10 +125,10 @@ theorem left_nest_visit_of_check
   have calls : Gen.CallsOk PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
       (leftNestReplay.cfg NoCompiler.ISA.RV64.Rel.Lowered.isa cLc Drc) := by
     intro C member
-    change C ∈ [Person.RqContract.callL] at member
+    change C ∈ [Person.Requant.Contract.callL] at member
     cases List.mem_singleton.mp member
     exact Person.Conv.FinalImage.callL
-  exact spec_seg (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) DisjointLeftVisit.segmentDec_sound
+  exact spec_seg (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u) DisjointLeftVisit.segmentDec_sound
     checked calls w N k s n finish inv bound run
 
 end Person.Program.Linux

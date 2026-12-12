@@ -9,11 +9,11 @@ The operand gap facts of the left cut put them outside the output, and
 `ArraysOutsideZone` puts them outside the stack zone. -/
 namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast
+open Person.Conv.Arithmetic.Finish
 open Person.Conv.FastPath.Compare (accL fW xIn sb bsum)
-open Person.ConvNest (opT mEnv)
+open Person.Conv.Arithmetic.Finish (opT mEnv)
 open Person.Conv.FinalImage (cLc cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 private abbrev M := PairCellReorder.mach
 private abbrev L := DisjointLeftVisit.spec
@@ -73,7 +73,7 @@ private theorem finU_congr' {w : Nat → Word} {m m' : Word → Byte} {oc : Nat}
   intro i hi
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
   rcases hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp [finEnvU, Person.ConvNest.finEnv, h11, h12, h17]
+    simp [finEnvU, Person.Conv.Arithmetic.Finish.finEnv, h11, h12, h17]
 
 private theorem offset_toNat (n : Nat) (B : Word) (h : n < 2 ^ 64) :
     (B + BitVec.ofNat 64 n - B).toNat = n := by
@@ -110,7 +110,7 @@ theorem source_agree {w : Nat → Word} {m m' : Word → Byte}
     {y : Word} (inside : (y - w k).toNat < (size.W (env0 w)).toNat) : m y = m' y := by
   apply agree y _ (arrays.zone i k size source y inside)
   have outside := OperandGapFacts.outside_output gaps source (x := y) inside
-  rw [Person.ConvNest.oT_eq, Person.ConvNest.lT_eq] at outside
+  rw [Person.Conv.FastPath.Left.VisitCheck.oT_eq, Person.Conv.FastPath.Left.VisitCheck.lT_eq] at outside
   rw [out_eq, len_eq]
   exact outside
 
@@ -221,7 +221,7 @@ theorem disjoint_cell {w : Nat → Word} {NL NR : Nat}
   intro a b i j u u' v v' x invU _ segU segV atU atV agree _
   have left := hL u u' segU.2.2 x atU
   have right := hR v v' segV.2.2 x atV
-  have inside := spec_inside_at (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) DisjointLeftVisit.dec_sound
+  have inside := spec_inside_at (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u) DisjointLeftVisit.dec_sound
     (by decide +kernel) DisjointLeftVisit.visit_checked w invU.1 x atU
   have len : (C.len.W (env0 w)).toNat = (w 3).toNat * (w 4).toNat * (w 30).toNat := by
     rw [len_eq]

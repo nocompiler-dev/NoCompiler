@@ -21,7 +21,7 @@ namespace Person.Generated.Scan.Hyps
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Program.Original
-open Person.RqFastL4 (fnL)
+open Person.Requant.Defs (fnL)
 
 /-- requant's call sites in person-orig: the `jalr ra, off(ra)` of every `auipc ra` + `jalr ra`
     pair whose target is `0x8dbf4`, at any 2-aligned pc of the text (found by the generator's scan,

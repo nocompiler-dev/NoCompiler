@@ -42,7 +42,7 @@ private theorem chunk_eq {J : SumSpec} (g : J.g = dot.g) (counterVar : J.k = 32)
     rw [← BitVec.mul_assoc]
     rfl
   by_cases hi : i = 0 <;> simp only [item, inAddr, hi, counterVar, Tm.W_rop, Tm.W_ld, Tm.M_mvar, Tm.W_var, Tm.W_lit,
-    evalR, Person.ConvNest.lb_val, ite_true, ite_false, Nat.reduceEqDiff] <;>
+    evalR, Person.Conv.FastPath.Left.Accumulator.lb_val, ite_true, ite_false, Nat.reduceEqDiff] <;>
     simp only [Nat.mul_add, BitVec.ofNat_add, BitVec.ofNat_mul] <;>
     simp only [scaled] <;>
     congr 2 <;> ac_rfl

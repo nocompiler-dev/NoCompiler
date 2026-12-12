@@ -6,16 +6,16 @@ open NoCompiler.ISA.RV64
 the repeated left cell. -/
 namespace Person.Fast.LeftSharedSlots
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
-open Person.Fast.PersonFullUse
+open Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse
 open Person.Conv.FinalImage (cLc)
-open FirstCellInputs (blockWords)
+open Person.Fast.FirstCellInputs (blockWords)
 
 def pointerSlots : List (Word × Nat) :=
   [(80, 36), (88, 14), (96, 16), (104, 37), (120, 29), (136, 38),
     (160, 11), (168, 12), (176, 17)]
 
 def pointerWord (s : State) (i : Nat) : Word :=
-  if i = 36 then s.reg 15 else if i = 37 then s.reg 13 else if i = 38 then Person.ConvGuard.oshP s
+  if i = 36 then s.reg 15 else if i = 37 then s.reg 13 else if i = 38 then Person.Conv.Guard.Spec.oshP s
   else blockWords s i
 
 private def stackSlot (off : Word) : Tm :=

@@ -7,9 +7,8 @@ cut reaches the next cut (or the exit), with the checked segment ends as the mod
 
 namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast
 open Person.Conv.FinalImage (cLc)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 /-- The left segment model: the checked segment ends of `leftNestReplay`. -/
 abbrev leftModel (w : Nat → Word) : State → State → Prop :=

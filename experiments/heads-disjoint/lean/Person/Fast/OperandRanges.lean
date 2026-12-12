@@ -6,7 +6,7 @@ convolution signature. -/
 namespace Person.Fast.OperandRanges
 open NoCompiler NoCompiler.Rel NoCompiler.Typed
 open Person.Conv.FastPath.CandidatePre (σL)
-open Person.ConvGuard (H W D OD biasP outP)
+open Person.Conv.Guard.Spec (H W D OD biasP outP)
 
 def width (s : State) : Nat → Nat
   | 1 | 2 | 8 => 4 * OD s
@@ -117,10 +117,10 @@ theorem outside {s : State} {T : TokEnv} {ι : Val} {F : TokFp} {i : Nat}
 /-- The two modular distances express typed array/output separation
 without excluding arrays allocated above the output. -/
 theorem disjoint_gaps {s : State} {T : TokEnv} {ι : Val} {F : TokFp} {i : Nat}
-    (pre : σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s) (member : i ∈ arrays) :
+    (pre : σL.Pre T ι F s) (guard : Person.Conv.Guard.Basic.Guard s) (member : i ∈ arrays) :
     width s i ≤ (outP s - address s i).toNat ∧
       H s * W s * OD s ≤ (address s i - outP s).toNat := by
-  obtain ⟨h0, _, w0, _, d0, _, _, od0, _, _⟩ := (Person.ConvGuard.spec_of_guard s guard).bounds
+  obtain ⟨h0, _, w0, _, d0, _, _, od0, _, _⟩ := (Person.Conv.Guard.Spec.spec_of_guard s guard).bounds
   have size : 0 < width s i := by
     simp only [arrays, List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl | rfl | rfl

@@ -10,7 +10,7 @@
 #   block.lines             the reorder block as one cut step of the general checker (after `fuel`;
 #                           Lean `Reorder.Block`, `checkWithBlocks`)
 #   shift-facts.lines       two instances of the entry data condition over the shift array, at R's head
-#   contracts.lines         requant (0x8dbf4) applied as the proved contracts `Person.RqContract.callL`
+#   contracts.lines         requant (0x8dbf4) applied as the proved contracts `Person.Requant.Contract.callL`
 #                           / `callR` (Person/Requant/{Contract,Shared}.lean), for the explorer
 # Outputs (each the input of one Lean definition; scripts/ci/regen-check.sh compares both):
 #   reorder.cert                     reorder-base.cert + use.lines                  (Lean RC)

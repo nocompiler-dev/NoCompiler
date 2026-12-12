@@ -2,11 +2,12 @@ import Person.Conv.FastPath.Prelude.ReplayUse
 
 set_option maxHeartbeats 2500000
 
-namespace Person.Fast
+namespace Person.Conv.FastPath.Prelude.ReplayMatches
+open Person.Conv.FastPath.Prelude.EntryReplay
 
 namespace PersonFinalMatches
 set_option maxRecDepth 12000
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen PersonReplayChecks
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen Person.Conv.FastPath.Prelude.EntryReplay.PersonReplayChecks
 open Person.Conv.FinalImage
 
 theorem fetchIndex {c : Code} {pc : Word} {word : BitVec 32}
@@ -47,14 +48,14 @@ theorem base_le {small : Code} (safe : small.base.toNat + 4*small.words.size < 2
 
 private def pad : Array (BitVec 32) :=
   #[Person.Conv.Code.jumpW] ++ Array.replicate 514 0#32 ++
-    Person.RqFastL4.codeR.words ++ Array.replicate 131296 0#32
+    Person.Requant.Defs.codeR.words ++ Array.replicate 131296 0#32
 
 private theorem pad_size : pad.size = 131846 := by
   simp only [pad, Array.size_append, Array.size_replicate]
   decide +kernel
 
 theorem rightFetch {pc : Word} (above : 0x10e000 ≤ pc.toNat) :
-    cRcF.fetch pc = Person.ConvGuard.codeI.fetch pc := by
+    cRcF.fetch pc = Person.Conv.Guard.ImageCode.codeI.fetch pc := by
   have lo : (0x8d3e8#64 : Word) ≤ pc := by
     apply BitVec.le_def.mpr
     change 0x8d3e8 ≤ pc.toNat
@@ -66,16 +67,16 @@ theorem rightFetch {pc : Word} (above : 0x10e000 ≤ pc.toNat) :
     omega
   let d := (pc - 0x10e000#64).toNat
   change (if (pc - 0x8d3e8#64).toNat % 4 = 0 then
-      (pad ++ Person.ConvGuard.codeI.words)[(pc - 0x8d3e8#64).toNat / 4]? else none) =
-    (if d % 4 = 0 then Person.ConvGuard.codeI.words[d / 4]? else none)
+      (pad ++ Person.Conv.Guard.ImageCode.codeI.words)[(pc - 0x8d3e8#64).toNat / 4]? else none) =
+    (if d % 4 = 0 then Person.Conv.Guard.ImageCode.codeI.words[d / 4]? else none)
   rw [diff]
   change (if (527384 + d) % 4 = 0 then
-      (pad ++ Person.ConvGuard.codeI.words)[(527384+d)/4]? else none) = _
+      (pad ++ Person.Conv.Guard.ImageCode.codeI.words)[(527384+d)/4]? else none) = _
   rw [show (527384+d)%4 = d%4 by omega]
   rw [Array.getElem?_append_right (by rw [pad_size]; omega), pad_size]
   rw [show (527384+d)/4 - 131846 = d/4 by omega]
 
-theorem rightMatched {c : Code} (same : sliceMatches Person.ConvGuard.codeI c = true)
+theorem rightMatched {c : Code} (same : sliceMatches Person.Conv.Guard.ImageCode.codeI c = true)
     (above : 0x10e000 ≤ c.base.toNat) (safe : c.base.toNat + 4*c.words.size < 2^64) :
     ∀ pc w, c.fetch pc = some w → cRcF.fetch pc = some w := by
   intro pc w read
@@ -108,4 +109,4 @@ theorem splitBody : ∀ pc w, RBody.code.fetch pc = some w → cRcF.fetch pc = s
 #print axioms post
 end PersonFinalMatches
 
-end Person.Fast
+end Person.Conv.FastPath.Prelude.ReplayMatches

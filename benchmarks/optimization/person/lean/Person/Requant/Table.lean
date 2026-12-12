@@ -8,10 +8,11 @@ axioms). See `Person.Requant.Defs`. -/
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
-namespace Person.RqFastL4
+namespace Person.Requant.Table
+open Person.Requant.Defs
 open NoCompiler NoCompiler.Rel
 
 set_option nocompiler.native true in
 theorem tab_ok : TableOk cert.table := by nocompiler_table
 
-end Person.RqFastL4
+end Person.Requant.Table

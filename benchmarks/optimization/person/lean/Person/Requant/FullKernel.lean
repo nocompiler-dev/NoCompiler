@@ -15,8 +15,9 @@ namespace Person.Requant.FullKernel
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
 open NoCompiler.Deployment.RV64.Elf
 open Person.Program.Original (imgL)
-open Person.L4Fast (imgR)
-open Person.RqFastL4 (fnL obsV)
+open Person.Requant.Image (imgR)
+open Person.Requant.Defs (fnL)
+open Person.Requant.Region (obsV)
 open Person.Generated.Scan.Dead (deadK jumpsX)
 open Person.Generated.Scan.Hyps (callSites)
 
@@ -24,7 +25,7 @@ theorem scan2_all {f : Word → Bool} (h : ∀ x, f x = true) : ∀ (pc : Word) 
   | _, 0 => rfl
   | pc, n + 1 => by simp only [scan2, h, scan2_all h, Bool.and_self]
 
-theorem D_eq : regionDL fnL [] = [(0x8dbf4, 140)] := Person.L4Fast.region_eq
+theorem D_eq : regionDL fnL [] = [(0x8dbf4, 140)] := Person.Requant.Image.region_eq
 
 theorem hscan : scan2 (cfiOk imgL.fetch (regionDL fnL []) 0) 0x8341c 0x2cba6 = true :=
   scan2_all Person.Generated.Scan.Cfi.scan_strict _ _
@@ -48,8 +49,8 @@ theorem dead_ok : deadOkXE imgL.fetch (regionDL fnL []) deadK jumpsX = true := b
   rw [Person.Program.Original.fetchL, D_eq]
   exact Person.Generated.Scan.Dead.dead_scan
 
-theorem in_ok : regionInOk imgR.fetch (regionDL fnL []) deadK obsV = true := by
-  rw [Person.L4Fast.fetchR, D_eq]
+theorem in_ok : regionInOk Image.imgR.fetch (regionDL fnL []) deadK obsV = true := by
+  rw [Person.Requant.Image.fetchR, D_eq]
   exact Person.Generated.Scan.Dead.in_scan
 
 /-- `person_l4_fast_full` for person's dead map, jumps and call sites, its tool-checked scans

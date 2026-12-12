@@ -5,7 +5,7 @@ import Person.Conv.Arithmetic.OutputGaps
 /-! Replacement rows for the two right-cell frame queries. The input
 facts express nonwrapping, disjoint output and stack intervals. -/
 namespace Person.Conv.FastPath.Right.OutputZoneRows
-open Person.ConvNest
+open Person.Conv.FastPath.Left.VisitCheck Person.Conv.FastPath.Left.VisitTable Person.Conv.FastPath.Right.VisitCheck Person.Conv.FastPath.Right.VisitTable
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 
 private def spT : Tm := .var 2
@@ -68,7 +68,7 @@ theorem coordinate {ρ : Env} (h : (factsPath coordinateFacts).Holds ρ) :
   have total := Nat.mul_le_mul hw hD
   have offset := Nat.mul_le_mul_right (ρ.w 30).toNat (Nat.le_of_lt pixelLt)
   rw [pixels] at offset
-  have p := NestArith.rowR pixelLt lane'
+  have p := Arithmetic.RightVisit.rowR pixelLt lane'
   rw [pixels] at p
   constructor
   · rw [BitVec.toNat_mul, Nat.mod_eq_of_lt (by omega)]
@@ -88,8 +88,8 @@ private theorem outside_of_offset {ρ : Env} (h : seed.Holds ρ) {x : Word}
   simp only [orT_B, Bool.or_eq_true, NLemma.leT_B, decide_eq_true_eq, oT_eq, lT_eq, spT,
     outEnd, stackEnd, Tm.W_rop, Tm.W_var, Tm.W_lit, evalR] at outOrdered spOrdered apart
   let size := (ρ.w 3 * ρ.w 4 * ρ.w 30).toNat
-  have noOutWrap := NestArith.nowrap (BitVec.le_def.mpr (of_decide_eq_true outOrdered))
-  have noSPWrap := NestArith.nowrap (BitVec.le_def.mpr (of_decide_eq_true spOrdered))
+  have noOutWrap := Arithmetic.Below.nowrap (BitVec.le_def.mpr (of_decide_eq_true outOrdered))
+  have noSPWrap := Arithmetic.Below.nowrap (BitVec.le_def.mpr (of_decide_eq_true spOrdered))
   change (ρ.w 2).toNat + 2384 < 2 ^ 64 at noSPWrap
   have xNat : x.toNat = ((ρ.w 29).toNat + (x - ρ.w 29).toNat) % 2 ^ 64 := by
     rw [BitVec.toNat_sub]

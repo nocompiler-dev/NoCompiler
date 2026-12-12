@@ -10,10 +10,11 @@ checks that nothing it runs has an `implemented_by`/`extern` outside Lean's core
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
-namespace Person.RqFastL4
+namespace Person.Requant.Relation
+open Person.Requant.Defs
 open NoCompiler NoCompiler.Rel
 
 set_option nocompiler.native true in
 theorem rel_ok : checkVH codeL DL eL codeR DR eR cert hand = true := by nocompiler_kernel
 
-end Person.RqFastL4
+end Person.Requant.Relation

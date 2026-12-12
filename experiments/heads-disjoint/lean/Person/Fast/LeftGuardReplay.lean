@@ -12,9 +12,9 @@ The source guard concerns entry memory. Each alternate branch's read
 dependencies are checked before translating its test to entry memory. -/
 namespace Person.Fast.LeftGuardReplay
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse Person.Conv.FastPath.Prelude.ReplayEndpoints.PersonEndpointUse
 open Person.Conv.FinalImage (cLc)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 private def plus (base : Tm) (off : Word) : Tm := .rop .add base (.lit off)
 private def outputShape : Tm := .ld .ld (.mvar 0) (plus (.var 2) 8)
@@ -139,7 +139,7 @@ private theorem input_shape_registers {s u : State} {o : Rel.Side × Path}
     (member : o ∈ Heads.leftOutputs) (pc : o.1.pc = some 0x8d69c)
     (rep : Rep (mach cLc) 1 (Gen.entryEnv (M := mach cLc) s) o.1 u)
     (reads : EntryReads (Gen.entryEnv (M := mach cLc) s))
-    (guard : Person.ConvGuard.Guard s) : InputShapeRegisters s u := by
+    (guard : Person.Conv.Guard.Basic.Guard s) : InputShapeRegisters s u := by
   let ρ := Gen.entryEnv (M := mach cLc) s
   have pins := List.all_eq_true.mp inputRegisterPins o member
   simp only [pc, beq_self_eq_true, ite_true] at pins
@@ -161,11 +161,11 @@ private theorem input_shape_registers {s u : State} {o : Rel.Side × Path}
   have hRead : u.reg 24 = loadVal .lw s.mem (s.reg 13 + 8#64) := pin 24 13 8 (by decide) (by decide) (by decide)
   have wRead : u.reg 25 = loadVal .lw s.mem (s.reg 13 + 12#64) := pin 25 13 12 (by decide) (by decide) (by decide)
   have dRead : u.reg 22 = loadVal .lw s.mem (s.reg 15 + 16#64) := pin 22 15 16 (by decide) (by decide) (by decide)
-  have g := Person.ConvGuard.spec_of_guard s guard
+  have g := Person.Conv.Guard.Spec.spec_of_guard s guard
   obtain ⟨_, hBound, _, wBound, _, dBound, _, _, _, _⟩ := g.bounds
   have depthEq := g.shapes.2.2.2.1
-  change Person.ConvGuard.r32 s.mem (s.reg 15 + 16#64) =
-    Person.ConvGuard.r32 s.mem (s.reg 13 + 16#64) at depthEq
+  change Person.Conv.Guard.Spec.r32 s.mem (s.reg 15 + 16#64) =
+    Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 16#64) at depthEq
   have sext (x : BitVec 32) (small : x.toNat ≤ 256) :
       x.signExtend 64 = BitVec.ofNat 64 x.toNat := by
     have msb : x.msb = false := BitVec.msb_eq_false_iff_two_mul_lt.mpr (by omega)
@@ -173,11 +173,11 @@ private theorem input_shape_registers {s u : State} {o : Rel.Side × Path}
     apply BitVec.eq_of_toNat_eq
     rw [BitVec.toNat_setWidth, BitVec.toNat_ofNat]
   refine ⟨?_, ?_, ?_⟩
-  · rw [hRead, Person.ConvGuard.lw_eq]
-    exact sext _ (by change Person.ConvGuard.H s ≤ 256; omega)
-  · rw [wRead, Person.ConvGuard.lw_eq]
-    exact sext _ (by change Person.ConvGuard.W s ≤ 256; omega)
-  · rw [dRead, Person.ConvGuard.lw_eq, depthEq]
+  · rw [hRead, Person.Conv.Guard.Spec.lw_eq]
+    exact sext _ (by change Person.Conv.Guard.Spec.H s ≤ 256; omega)
+  · rw [wRead, Person.Conv.Guard.Spec.lw_eq]
+    exact sext _ (by change Person.Conv.Guard.Spec.W s ≤ 256; omega)
+  · rw [dRead, Person.Conv.Guard.Spec.lw_eq, depthEq]
     exact sext _ dBound
 
 private def loadField (r : Tm) (k : Word) : Tm := .ld .lw (.mvar 0) (plus r k)
@@ -206,22 +206,22 @@ private theorem alternatives :
       | _ => false) = true := by decide +kernel
 
 private theorem lw_int {m : Mem} {a : Word}
-    (small : (Person.ConvGuard.r32 m a).toNat ≤ 256) :
-    (loadVal .lw m a).toInt = ((Person.ConvGuard.r32 m a).toNat : Int) := by
-  rw [Person.ConvGuard.lw_eq, BitVec.toInt_signExtend_of_le (by decide)]
+    (small : (Person.Conv.Guard.Spec.r32 m a).toNat ≤ 256) :
+    (loadVal .lw m a).toInt = ((Person.Conv.Guard.Spec.r32 m a).toNat : Int) := by
+  rw [Person.Conv.Guard.Spec.lw_eq, BitVec.toInt_signExtend_of_le (by decide)]
   exact BitVec.toInt_eq_toNat_of_lt (by omega)
 
 private theorem positiveWord {m : Mem} {a : Word}
-    (lo : 1 ≤ (Person.ConvGuard.r32 m a).toNat)
-    (hi : (Person.ConvGuard.r32 m a).toNat ≤ 256) : (0#64).slt (loadVal .lw m a) = true := by
+    (lo : 1 ≤ (Person.Conv.Guard.Spec.r32 m a).toNat)
+    (hi : (Person.Conv.Guard.Spec.r32 m a).toNat ≤ 256) : (0#64).slt (loadVal .lw m a) = true := by
   apply BitVec.slt_iff_toInt_lt.mpr
   rw [lw_int hi]
   change (0 : Int) < _
   omega
 
 private theorem notLessOne {m : Mem} {a : Word}
-    (lo : 1 ≤ (Person.ConvGuard.r32 m a).toNat)
-    (hi : (Person.ConvGuard.r32 m a).toNat ≤ 256) : (loadVal .lw m a).slt 1 = false := by
+    (lo : 1 ≤ (Person.Conv.Guard.Spec.r32 m a).toNat)
+    (hi : (Person.Conv.Guard.Spec.r32 m a).toNat ≤ 256) : (loadVal .lw m a).slt 1 = false := by
   rw [BitVec.slt_eq_decide, lw_int hi]
   apply decide_eq_false
   change ¬ (_ : Int) < 1
@@ -340,7 +340,7 @@ private theorem saved_shape_of_output {s u : State} {o : Rel.Side × Path}
     (rep : Rep (mach cLc) 1 (Gen.entryEnv (M := mach cLc) s) o.1 u)
     (sp : u.reg 2 = s.reg 2 - 352#64)
     (reads : EntryReads (Gen.entryEnv (M := mach cLc) s))
-    (guard : Person.ConvGuard.Guard s) : SavedShape s u := by
+    (guard : Person.Conv.Guard.Basic.Guard s) : SavedShape s u := by
   let ρ := Gen.entryEnv (M := mach cLc) s
   have pins := List.all_eq_true.mp shapeSlotPins o member
   simp only [pc, beq_self_eq_true, ite_true] at pins
@@ -357,24 +357,24 @@ private theorem saved_shape_of_output {s u : State} {o : Rel.Side × Path}
     have mem : u.mem = o.1.mem.M ρ := rep.2.2.2.2.1
     rw [mem, sp, show s.reg 2 - 352#64 + off = s.reg 2 + (off - 352#64) by bv_omega]
     exact eq
-  have g := Person.ConvGuard.spec_of_guard s guard
+  have g := Person.Conv.Guard.Spec.spec_of_guard s guard
   obtain ⟨in1, hf8, _, filterD, out1, outH, outW, outOD⟩ := g.shapes
   obtain ⟨_, hMax, _, wMax, dMin, dMax, _, _, odMax, _⟩ := g.bounds
   have hw : (loadField outputShape 8).W ρ = FirstCellInputs.blockWords s 3 := by
-    change loadVal .lw s.mem (Person.ConvGuard.oshP s + 8#64) = _
-    rw [Person.ConvGuard.lw_eq, outH]
-    exact small_signed_word _ (by change Person.ConvGuard.H s ≤ 256; omega)
+    change loadVal .lw s.mem (Person.Conv.Guard.Spec.oshP s + 8#64) = _
+    rw [Person.Conv.Guard.Spec.lw_eq, outH]
+    exact small_signed_word _ (by change Person.Conv.Guard.Spec.H s ≤ 256; omega)
   have ww : (loadField outputShape 12).W ρ = FirstCellInputs.blockWords s 4 := by
-    change loadVal .lw s.mem (Person.ConvGuard.oshP s + 12#64) = _
-    rw [Person.ConvGuard.lw_eq, outW]
-    exact small_signed_word _ (by change Person.ConvGuard.W s ≤ 256; omega)
+    change loadVal .lw s.mem (Person.Conv.Guard.Spec.oshP s + 12#64) = _
+    rw [Person.Conv.Guard.Spec.lw_eq, outW]
+    exact small_signed_word _ (by change Person.Conv.Guard.Spec.W s ≤ 256; omega)
   have out : (loadField outputShape 16).W ρ = FirstCellInputs.blockWords s 30 := by
-    change loadVal .lw s.mem (Person.ConvGuard.oshP s + 16#64) = _
-    rw [Person.ConvGuard.lw_eq, outOD]
+    change loadVal .lw s.mem (Person.Conv.Guard.Spec.oshP s + 16#64) = _
+    rw [Person.Conv.Guard.Spec.lw_eq, outOD]
     exact small_signed_word _ odMax
   have filter : (loadField (.var 15) 4).W ρ = FirstCellInputs.blockWords s 30 := by
     change loadVal .lw s.mem (s.reg 15 + 4#64) = _
-    rw [Person.ConvGuard.lw_eq]
+    rw [Person.Conv.Guard.Spec.lw_eq]
     exact small_signed_word _ odMax
   have sameMin (a b : Tm) (same : a.W ρ = b.W ρ) :
       (minSigned a b).W ρ = b.W ρ := by
@@ -384,38 +384,38 @@ private theorem saved_shape_of_output {s u : State} {o : Rel.Side × Path}
   have chan := (sameMin _ _ (out.trans filter.symm)).trans filter
   have batch : (minSigned (loadField outputShape 4) (loadField (.var 13) 4)).W ρ = 1 := by
     have a : (loadField outputShape 4).W ρ = 1 := by
-      change loadVal .lw s.mem (Person.ConvGuard.oshP s + 4#64) = _
-      rw [Person.ConvGuard.lw_eq, out1]
+      change loadVal .lw s.mem (Person.Conv.Guard.Spec.oshP s + 4#64) = _
+      rw [Person.Conv.Guard.Spec.lw_eq, out1]
       rfl
     have b : (loadField (.var 13) 4).W ρ = 1 := by
       change loadVal .lw s.mem (s.reg 13 + 4#64) = _
-      change Person.ConvGuard.r32 s.mem (s.reg 13 + 4#64) = 1 at in1
-      rw [Person.ConvGuard.lw_eq, in1]
+      change Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 4#64) = 1 at in1
+      rw [Person.Conv.Guard.Spec.lw_eq, in1]
       rfl
     exact (sameMin _ _ (a.trans b.symm)).trans b
   have first : (Tm.ld .lwu (.mvar 0) (plus (.var 15) 8)).W ρ = 1 := by
     change loadVal .lwu s.mem (s.reg 15 + 8#64) = _
-    change Person.ConvGuard.r32 s.mem (s.reg 15 + 8#64) = 1 at hf8
-    rw [Person.ConvGuard.lwu_eq, hf8]
+    change Person.Conv.Guard.Spec.r32 s.mem (s.reg 15 + 8#64) = 1 at hf8
+    rw [Person.Conv.Guard.Spec.lwu_eq, hf8]
     rfl
   have subDepth : (loadField (.var 13) 16).W ρ = FirstCellInputs.blockWords s 31 := by
     change loadVal .lw s.mem (s.reg 13 + 16#64) = _
-    rw [Person.ConvGuard.lw_eq]
+    rw [Person.Conv.Guard.Spec.lw_eq]
     exact small_signed_word _ dMax
   have filterDepth : (loadField (.var 15) 16).W ρ = FirstCellInputs.blockWords s 31 := by
     change loadVal .lw s.mem (s.reg 15 + 16#64) = _
-    change Person.ConvGuard.r32 s.mem (s.reg 15 + 16#64) =
-      Person.ConvGuard.r32 s.mem (s.reg 13 + 16#64) at filterD
-    rw [Person.ConvGuard.lw_eq, filterD]
+    change Person.Conv.Guard.Spec.r32 s.mem (s.reg 15 + 16#64) =
+      Person.Conv.Guard.Spec.r32 s.mem (s.reg 13 + 16#64) at filterD
+    rw [Person.Conv.Guard.Spec.lw_eq, filterD]
     exact small_signed_word _ dMax
   have division :
       (Tm.rwop .divw (minSigned (loadField outputShape 16) (loadField (.var 15) 4))
         (.rwop .divw (loadField (.var 13) 16) (loadField (.var 15) 16))).W ρ =
           FirstCellInputs.blockWords s 30 := by
     simp only [Tm.W_rwop, chan, subDepth, filterDepth]
-    change evalRW .divw (BitVec.ofNat 64 (Person.ConvGuard.OD s))
-      (evalRW .divw (BitVec.ofNat 64 (Person.ConvGuard.D s))
-        (BitVec.ofNat 64 (Person.ConvGuard.D s))) = _
+    change evalRW .divw (BitVec.ofNat 64 (Person.Conv.Guard.Spec.OD s))
+      (evalRW .divw (BitVec.ofNat 64 (Person.Conv.Guard.Spec.D s))
+        (BitVec.ofNat 64 (Person.Conv.Guard.Spec.D s))) = _
     exact divide_channel _ _ dMin dMax odMax
   exact ⟨(pin 8 _ (by decide)).trans batch, (pin 40 _ (by decide)).trans hw,
     (pin 64 _ (by decide)).trans ww, (pin 72 _ (by decide)).trans division,
@@ -455,7 +455,7 @@ private theorem remaining_of_output {s u : State} {o : Rel.Side × Path}
     (rep : Rep (mach cLc) 1 (Gen.entryEnv (M := mach cLc) s) o.1 u)
     (sp : u.reg 2 = s.reg 2 - 352#64)
     (reads : EntryReads (Gen.entryEnv (M := mach cLc) s))
-    (guard : Person.ConvGuard.Guard s) : RemainingPins s u := by
+    (guard : Person.Conv.Guard.Basic.Guard s) : RemainingPins s u := by
   let ρ := Gen.entryEnv (M := mach cLc) s
   have pins := List.all_eq_true.mp remainingPins o member
   simp only [pc, beq_self_eq_true, ite_true, Bool.and_eq_true] at pins
@@ -479,25 +479,25 @@ private theorem remaining_of_output {s u : State} {o : Rel.Side × Path}
     have eq := congrArg V.W (strip_eval ρ reads h.1)
     rw [h.2] at eq
     exact (rep.2.2.1 i small).trans eq
-  have g := Person.ConvGuard.spec_of_guard s guard
+  have g := Person.Conv.Guard.Spec.spec_of_guard s guard
   obtain ⟨param10, param12, param2, param4, param20⟩ := g.params
-  change Person.ConvGuard.r16 s.mem (Rel.regN s 10 + (10 : Word)) = 1 at param10
-  change Person.ConvGuard.r16 s.mem (Rel.regN s 10 + (12 : Word)) = 1 at param12
-  change Person.ConvGuard.r16 s.mem (Rel.regN s 10 + (2 : Word)) = 0 at param2
-  change Person.ConvGuard.r16 s.mem (Rel.regN s 10 + (4 : Word)) = 0 at param4
+  change Person.Conv.Guard.Spec.r16 s.mem (Rel.regN s 10 + (10 : Word)) = 1 at param10
+  change Person.Conv.Guard.Spec.r16 s.mem (Rel.regN s 10 + (12 : Word)) = 1 at param12
+  change Person.Conv.Guard.Spec.r16 s.mem (Rel.regN s 10 + (2 : Word)) = 0 at param2
+  change Person.Conv.Guard.Spec.r16 s.mem (Rel.regN s 10 + (4 : Word)) = 0 at param4
   have lh (off : Word) :
       (param off).W ρ =
-        (Person.ConvGuard.r16 s.mem (Rel.regN s 10 + off)).signExtend 64 := rfl
+        (Person.Conv.Guard.Spec.r16 s.mem (Rel.regN s 10 + off)).signExtend 64 := rfl
   have fil : (Tm.ld .lwu (.mvar 0) (plus (.var 15) 12)).W ρ = 1#64 := by
     change loadVal .lwu s.mem (s.reg 15 + 12#64) = _
     have h := g.shapes.2.2.1
-    change Person.ConvGuard.r32 s.mem (s.reg 15 + 12#64) = 1 at h
-    rw [Person.ConvGuard.lwu_eq, h]
+    change Person.Conv.Guard.Spec.r32 s.mem (s.reg 15 + 12#64) = 1 at h
+    rw [Person.Conv.Guard.Spec.lwu_eq, h]
     rfl
   have scale : (Tm.ld .lw (.mvar 0) (plus (.var 10) 20)).W ρ = 128#64 := by
     change loadVal .lw s.mem (s.reg 10 + 20#64) = _
-    change Person.ConvGuard.r32 s.mem (s.reg 10 + 20#64) = 128 at param20
-    rw [Person.ConvGuard.lw_eq, param20]
+    change Person.Conv.Guard.Spec.r32 s.mem (s.reg 10 + 20#64) = 128 at param20
+    rw [Person.Conv.Guard.Spec.lw_eq, param20]
     rfl
   refine ⟨rep.2.1, ?_, ?_⟩
   · intro q hq
@@ -529,20 +529,20 @@ private theorem remaining_of_output {s u : State} {o : Rel.Side × Path}
     · exact reg 28 (.lit 0) (by decide) (by decide)
     · exact reg 1 (.var 1) (by decide) (by decide)
 
-private theorem tests_of_shape {s : State} (guard : Person.ConvGuard.Spec s) :
+private theorem tests_of_shape {s : State} (guard : Person.Conv.Guard.Spec.Spec s) :
     ∀ f ∈ tests, f.B (Gen.entryEnv (M := mach cLc) s) = true := by
   obtain ⟨inBatch, filterH, filterW, filterD, outBatch, outH, outW, outD⟩ := guard.shapes
   obtain ⟨h0, h1, w0, w1, d0, d1, _, c0, c1, _⟩ := guard.bounds
-  dsimp [Person.ConvGuard.H] at h0 h1
-  dsimp [Person.ConvGuard.W] at w0 w1
-  dsimp [Person.ConvGuard.D] at d0 d1
-  dsimp [Person.ConvGuard.OD] at c0 c1
-  let shape := Person.ConvGuard.oshP s
+  dsimp [Person.Conv.Guard.Spec.H] at h0 h1
+  dsimp [Person.Conv.Guard.Spec.W] at w0 w1
+  dsimp [Person.Conv.Guard.Spec.D] at d0 d1
+  dsimp [Person.Conv.Guard.Spec.OD] at c0 c1
+  let shape := Person.Conv.Guard.Spec.oshP s
   have inOne : loadVal .lw s.mem (Rel.regN s 13 + 4#64) = 1 := by
-    rw [Person.ConvGuard.lw_eq, inBatch]
+    rw [Person.Conv.Guard.Spec.lw_eq, inBatch]
     rfl
   have outOne : loadVal .lw s.mem (shape + 4#64) = 1 := by
-    rw [Person.ConvGuard.lw_eq, outBatch]
+    rw [Person.Conv.Guard.Spec.lw_eq, outBatch]
     rfl
   have hPos : (loadVal .lw s.mem (shape + 8#64)).slt 1 = false := by
     apply notLessOne
@@ -554,7 +554,7 @@ private theorem tests_of_shape {s : State} (guard : Person.ConvGuard.Spec s) :
     · rw [outW]; omega
   have depthEq : loadVal .lw s.mem (shape + 16#64) =
       loadVal .lw s.mem (Rel.regN s 15 + 4#64) := by
-    rw [Person.ConvGuard.lw_eq, Person.ConvGuard.lw_eq, outD]
+    rw [Person.Conv.Guard.Spec.lw_eq, Person.Conv.Guard.Spec.lw_eq, outD]
   have odPos : (loadVal .lw s.mem (Rel.regN s 15 + 4#64)).slt 1 = false :=
     notLessOne c0 c1
   have filterDepth : (0#64).slt (loadVal .lw s.mem (Rel.regN s 15 + 16#64)) = true := by
@@ -562,10 +562,10 @@ private theorem tests_of_shape {s : State} (guard : Person.ConvGuard.Spec s) :
     · rw [filterD]; exact d0
     · rw [filterD]; exact d1
   have filterH' : loadVal .lwu s.mem (Rel.regN s 15 + 8#64) = 1 := by
-    rw [Person.ConvGuard.lwu_eq, filterH]
+    rw [Person.Conv.Guard.Spec.lwu_eq, filterH]
     rfl
   have filterW' : loadVal .lwu s.mem (Rel.regN s 15 + 12#64) = 1 := by
-    rw [Person.ConvGuard.lwu_eq, filterW]
+    rw [Person.Conv.Guard.Spec.lwu_eq, filterW]
     rfl
   intro f member
   simp only [tests, List.mem_cons, List.not_mem_nil, or_false] at member
@@ -604,7 +604,7 @@ private theorem tests_of_shape {s : State} (guard : Person.ConvGuard.Spec s) :
   · exact filterDepth
 
 private theorem select_head {s : State} {o : Rel.Side × Path}
-    (guard : Person.ConvGuard.Spec s) (member : o ∈ Heads.leftOutputs)
+    (guard : Person.Conv.Guard.Spec.Spec s) (member : o ∈ Heads.leftOutputs)
     (reads : EntryReads (Gen.entryEnv (M := mach cLc) s))
     (path : o.2.Holds (Gen.entryEnv (M := mach cLc) s)) :
     o.1.pc = some 0x8d69c := by
@@ -630,9 +630,9 @@ private theorem preludeFrame :
 
 theorem guarded_rank_zero {s sf : State} {n : Nat}
     (pc : s.pc = 0x8d3e8) (live : s.exit = none) (link : aligned (s.reg 1) 4)
-    (guard : Person.ConvGuard.Guard s)
+    (guard : Person.Conv.Guard.Basic.Guard s)
     (outside : ∀ base width, (base = Rel.regN s 2 + 8#64 ∧ width = 8) ∨
-      (width = 4 ∧ ((∃ k ∈ [4#64, 8, 12, 16], base = Person.ConvGuard.oshP s + k) ∨
+      (width = 4 ∧ ((∃ k ∈ [4#64, 8, 12, 16], base = Person.Conv.Guard.Spec.oshP s + k) ∨
         (∃ k ∈ [4#64, 8, 12, 16], base = Rel.regN s 15 + k) ∨ (∃ k ∈ [4#64, 8, 12, 16], base = Rel.regN s 13 + k))) ∨
       (∃ k, (k, width) ∈ parameterReads ∧ base = Rel.regN s 10 + k) →
       ∀ i < width, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem (base + BitVec.ofNat 64 i))
@@ -665,7 +665,7 @@ theorem guarded_rank_zero {s sf : State} {n : Nat}
   · intro f hf
     cases hf
   · intro o member path u hu
-    have success := select_head (Person.ConvGuard.spec_of_guard s guard) member reads path
+    have success := select_head (Person.Conv.Guard.Spec.spec_of_guard s guard) member reads path
     have shares := LeftSharedSlots.of_output member success hu
     refine ⟨⟨pc_of_output hu success, LeftRankZero.rank_of_output member success hu⟩, ?_, Heads.left_kept_of_output member hu,
       shares, saved_parameters member success hu shares.sp reads,

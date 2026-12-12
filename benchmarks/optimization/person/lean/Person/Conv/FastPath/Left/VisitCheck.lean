@@ -9,13 +9,13 @@ open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! L's visit check (`visitOk`): the nonlinear queries come from a table proved by hand. -/
-namespace Person.ConvNest
+namespace Person.Conv.FastPath.Left.VisitCheck
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
-abbrev SL : Spec := { Person.ConvReorder.BCI.R.left with hints := Person.ConvReorder.RC.hints }
-abbrev oT := Person.ConvReorder.RC.out
-abbrev lT := Person.ConvReorder.RC.len
-abbrev limT := Person.ConvReorder.RC.lim
+abbrev SL : Spec := { Person.Conv.FastPath.Block.BCI.R.left with hints := Person.Conv.FastPath.Reorder.Block.RC.hints }
+abbrev oT := Person.Conv.FastPath.Reorder.Block.RC.out
+abbrev lT := Person.Conv.FastPath.Reorder.Block.RC.len
+abbrev limT := Person.Conv.FastPath.Reorder.Block.RC.lim
 def P0L : Path := factsPath SL.C.facts
 def csL : List Tm := SL.cells.map (SL.sT Person.Conv.FastPath.Reorder.LevelDecision.decV)
 def rAL : Tm := SL.sT Person.Conv.FastPath.Reorder.LevelDecision.decV SL.rank
@@ -44,4 +44,4 @@ theorem rAL_eq : rAL = .rop .add (.rop .mul (.rop .add (.rop .mul (.rop .add
 theorem factsL : [(.br .beq (.var 32) (.lit 0x0#64) : Tm), .br .bltu (.var 33) (.var 3), .br .bltu (.var 34) (.var 4),
     .br .bltu (.var 35) (.var 30)].all (· ∈ SL.C.facts) = true := by native_decide
 
-end Person.ConvNest
+end Person.Conv.FastPath.Left.VisitCheck

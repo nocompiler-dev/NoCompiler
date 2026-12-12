@@ -7,9 +7,9 @@ open NoCompiler.ISA.RV64.Rel
 replay at 0x8d69c. Alternative cuts remain explicit. -/
 namespace Person.Fast.LeftRankZero
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse Person.Conv.FastPath.Prelude.ReplayEndpoints.PersonEndpointUse
 open Person.Conv.FinalImage (cLc)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 private def slotTerm (o : Rel.Side) (off : Word) : Tm :=
   nf (.ld .ld o.mem (nf (.rop .add (get o 2) (.lit off))))

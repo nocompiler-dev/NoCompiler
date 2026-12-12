@@ -10,7 +10,7 @@ namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ agz_inDom agz_pc agz_exit step_congrZ)
 open Person.Conv.FinalImage (cLc)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 
 private theorem typed_after_prefix {P : Perm} {Q : State → Prop} {s u : State}
@@ -54,7 +54,7 @@ with the original typed return contract still available at the new cut. -/
 theorem original_nest_on_elf {OS : Type} {model : Model OS} {choose : Selector OS}
     {l : Config OS} {head first last : State} {Z : Word → Prop} {a}
     (T : Typed.TokEnv)
-    (entry : Entry Drc Person.ConvHot.ec l.cpu.integer)
+    (entry : Entry Drc Person.Program.Replacement.Hot.ec l.cpu.integer)
     (pre : (Person.Conv.Original.Exit.σL.spec T).pre a l.cpu.integer)
     (reads : ∀ x, ((Person.Conv.Original.Exit.σL.spec T).perm a l.cpu.integer).readable x → ¬ Z x)
     (took : Core.Steps (stepOf cLc) (inDom Drc) l.cpu.integer head)
@@ -83,7 +83,7 @@ The returned suffix starts at exactly the viewed state used by that proof. -/
 theorem original_rank_zero_view {OS : Type} {model : Model OS} {choose : Selector OS}
     {l : Config OS} {common finish : State} {Z : Word → Prop} {a}
     (T : Typed.TokEnv)
-    (entry : Entry Drc Person.ConvHot.ec l.cpu.integer)
+    (entry : Entry Drc Person.Program.Replacement.Hot.ec l.cpu.integer)
     (pre : (Person.Conv.Original.Exit.σL.spec T).pre a l.cpu.integer)
     (reads : ∀ x, ((Person.Conv.Original.Exit.σL.spec T).perm a l.cpu.integer).readable x → ¬ Z x)
     (data : AgZ Z l.cpu.integer common)
@@ -92,7 +92,7 @@ theorem original_rank_zero_view {OS : Type} {model : Model OS} {choose : Selecto
     (executable : ∀ u, inDom Drc u →
       (∃ i, cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary) :
     ∃ (u : Config OS) (v viewedFinish : State),
-      (∃ cut ∈ Person.Fast.LPrelude.cuts, v.pc = cut.1) ∧
+      (∃ cut ∈ Person.Conv.FastPath.Prelude.EntryReplay.LPrelude.cuts, v.pc = cut.1) ∧
       (v.pc = 0x8d69c → ∀ w : Nat → Word,
         Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0) ∧
       Core.Steps (Execution.step (machine model Person.Program.Original.imgL choose)) Execution.running
@@ -116,9 +116,9 @@ common data view and reaches the corresponding physical original state. -/
 theorem original_typed_rank_zero_view {OS : Type} {model : Model OS} {choose : Selector OS}
     {l : Config OS} {common finish : State} {Z : Word → Prop} {ι : Typed.Val} {F : Typed.TokFp}
     (T : Typed.TokEnv)
-    (entry : Entry Drc Person.ConvHot.ec l.cpu.integer)
+    (entry : Entry Drc Person.Program.Replacement.Hot.ec l.cpu.integer)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F l.cpu.integer)
-    (guard : Person.ConvGuard.Guard common)
+    (guard : Person.Conv.Guard.Basic.Guard common)
     (reads : ∀ x, ((Person.Conv.Original.Exit.σL.spec T).perm (ι, F) l.cpu.integer).readable x → ¬ Z x)
     (data : AgZ Z l.cpu.integer common)
     (run : Core.Run (stepOf cLc) (inDom Drc) l.cpu.integer finish)
@@ -143,7 +143,7 @@ theorem original_typed_rank_zero_view {OS : Type} {model : Model OS} {choose : S
   obtain ⟨n, counted⟩ := viewRun.toN
   have ra : l.cpu.integer.reg Reg.ra = common.reg Reg.ra := data.reg (some Reg.ra) rfl
   have sp : l.cpu.integer.reg Reg.sp = common.reg Reg.sp := data.reg (some Reg.sp) rfl
-  have virtualEntry : Entry Drc Person.ConvHot.ec common := by
+  have virtualEntry : Entry Drc Person.Program.Replacement.Hot.ec common := by
     refine ⟨(agz_pc data).symm.trans entry.pc, (agz_exit data).symm.trans entry.live, ?_, ?_, ?_⟩
     · rw [← ra]; exact entry.ret
     · rw [← ra]; exact entry.retAligned
@@ -174,7 +174,7 @@ theorem candidate_body_on_elf {OS : Type} {model : Model OS} {choose : Selector 
         (Person.Conv.FastPath.Prelude.InitialMap.Alternate v.cpu.integer ∧
           ¬ Person.Fast.CandidateBodyFrame.BodySelection r.cpu.integer ∧
           NoCompiler.Machine.MemoryFrame [⟨r.cpu.integer.reg 2, 136⟩] r.cpu.integer.mem v.cpu.integer.mem)) ∧
-      Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
+      Core.Steps (Execution.step (machine model Person.Program.Replacement.HotImage.imgR choose))
         Execution.running (.current r) (.current v) ∧
       ∃ m < n, Core.Run.N (stepOf Person.Conv.FinalImage.cRcF) (inDom Drc) m v.cpu.integer finish := by
   have high : (r.cpu.integer.reg 2).toNat < 2 ^ 60 := BitVec.lt_def.mp sp

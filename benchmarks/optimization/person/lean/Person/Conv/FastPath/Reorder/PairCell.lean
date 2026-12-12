@@ -24,16 +24,16 @@ route reads the symbolic end directly. -/
 namespace Person.Conv.FastPath.Reorder.PairCell
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
-open Person.Conv.FastPath.PairCell.Basic Person.ConvNest Person.Conv.FastPath.Reorder.Links Person.Conv.FastPath.Compare
+open Person.Conv.FastPath.PairCell.Basic Person.Conv.Arithmetic.Finish Person.Conv.FastPath.Left.CellValue Person.Conv.FastPath.Left.HeadWords Person.Conv.FastPath.Left.VisitCheck Person.Conv.FastPath.Left.VisitTable Person.Conv.FastPath.Right.VisitCheck Person.Conv.FastPath.Right.VisitTable Person.Conv.FastPath.Reorder.Links Person.Conv.FastPath.Compare
 open Person.Conv.FinalImage (cLc cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 
 abbrev originalCert := Person.Generated.Replay.Certificate.replayCert.R
 abbrev cert : ReorderCert := { originalCert with
   left := Person.Conv.FastPath.Left.Check.certSpec
   right := Person.Conv.FastPath.Right.Check.certSpec }
-abbrev mach := NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u
+abbrev mach := NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u
 
 variable (dec : Path → Tm → Option Bool) (w0 : Nat → Word) (NL NR : Nat)
 
@@ -91,17 +91,17 @@ private theorem checked_cell {valDec : Path → Tm → Option Bool} (sound : Dec
 
 /-- Extract the checked left byte using the concrete final-code exploration. -/
 theorem left_checked_cell {u u' : State} {x : Word}
-    (seg : cert.left.SegEnd mach NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Fast.PairCellLeft.checkedSegmentDec cLc Drc w0 u u')
+    (seg : cert.left.SegEnd mach NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Conv.FastPath.Left.PairCell.checkedSegmentDec cLc Drc w0 u u')
     (member : x ∈ cert.left.addrs mach u) :
-    Nonempty (CheckedCell cert.left cLc Person.Fast.PairCellLeft.checkedSegmentDec
+    Nonempty (CheckedCell cert.left cLc Person.Conv.FastPath.Left.PairCell.checkedSegmentDec
       Person.Generated.Replay.Left.replayValues w0 u u' x) :=
-  checked_cell Person.Fast.PairCellLeft.checkedSegmentDec w0 Person.Fast.PairCellLeft.valueDec_sound
-    (by decide) Person.Fast.PairCellLeft.checked_values seg member
+  checked_cell Person.Conv.FastPath.Left.PairCell.checkedSegmentDec w0 Person.Conv.FastPath.Left.PairCell.valueDec_sound
+    (by decide) Person.Conv.FastPath.Left.PairCell.checked_values seg member
 
 /-- The two checked candidate cells are the even and odd lane addresses in
 certificate order. This identifies the selected lane from the end check. -/
 private abbrev comparedRight (raw : Bool) : Spec :=
-  if raw then Person.Fast.PairCellRightSegment.spec else cert.right
+  if raw then Person.Conv.FastPath.Right.SegmentFrame.spec else cert.right
 
 private theorem compared_cells (raw : Bool) : (comparedRight raw).cells = cert.right.cells := by
   cases raw <;> rfl
@@ -234,7 +234,7 @@ private theorem below_output_agree {vals : List Tm} {u u' v : State} {x : Word}
     (y : Word) (hy : y.toNat < (l.env.w 29).toNat) : u.mem y = v.mem y := by
   have h : HeadW l.env := headW l.facts
   have e (k : Nat) (hk : k < 32) := l.regs k hk
-  have noWrap := Person.NestArith.nowrap h.O1
+  have noWrap := Person.Conv.Arithmetic.Below.nowrap h.O1
   have outSp := BitVec.le_def.mp h.Osp
   rw [BitVec.toNat_add, Nat.mod_eq_of_lt noWrap] at outSp
   obtain ⟨out, zone⟩ := Person.Conv.FastPath.Reorder.Links.outside y (l.env.w 29) (l.env.w 2)
@@ -271,7 +271,7 @@ theorem requant_words_agree {vals : List Tm} {u u' v : State} {x : Word}
         have hOD : (l.env.w 30).toNat ≤ 256 := BitVec.le_def.mp h.OD
         change 4 * (l.env.w 30).toNat < 2 ^ 64
         omega)
-    obtain ⟨addr, lt⟩ := Person.NestArith.below hn hb
+    obtain ⟨addr, lt⟩ := Person.Conv.Arithmetic.Below.below hn hb
       (k := 4 * (l.env.w 35).toNat + i) (by rw [hn4]; omega)
     rwa [addr]
   intro k hk
@@ -283,19 +283,19 @@ theorem requant_words_agree {vals : List Tm} {u u' v : State} {x : Word}
 
 /-- Interpret the checked original byte at its current pixel and channel. -/
 theorem left_finish {u u' : State} {x : Word}
-    (l : CheckedCell cert.left cLc Person.Fast.PairCellLeft.checkedSegmentDec
+    (l : CheckedCell cert.left cLc Person.Conv.FastPath.Left.PairCell.checkedSegmentDec
       Person.Generated.Replay.Left.replayValues w0 u u' x) :
-    u'.mem x = Person.Fast.finU w0 u.mem (l.env.w 35).toNat
+    u'.mem x = Person.Conv.Arithmetic.Finish.finU w0 u.mem (l.env.w 35).toNat
       (accL (l.env.w 31).toNat
         (fW u.mem (l.env.w 16) (l.env.w 31).toNat (l.env.w 35).toNat)
         (xIn u.mem (l.env.w 14) (l.env.w 31).toNat
           ((l.env.w 33).toNat * (l.env.w 4).toNat + (l.env.w 34).toNat))) := by
-  have value : l.value = Person.Fast.vLU := by
+  have value : l.value = Person.Conv.FastPath.Left.CellValue.vLU := by
     have h := (List.of_mem_zip l.cell).2
-    change l.value ∈ [Person.Fast.vLU] at h
+    change l.value ∈ [Person.Conv.FastPath.Left.CellValue.vLU] at h
     exact List.mem_singleton.mp h
   obtain ⟨out, memOut, path, facts⟩ := l.jumps
-  have checked := List.all_eq_true.mp Person.Fast.PairCellLeft.pins_checked out memOut
+  have checked := List.all_eq_true.mp Person.Conv.FastPath.Left.PairCellPins.pins_checked out memOut
   have one := List.length_eq_one_iff.mp (beq_iff_eq.mp (Bool.and_eq_true_iff.mp checked).1)
   obtain ⟨⟨jump, depth, start⟩, eq⟩ := one
   have member : (jump, depth, start) ∈ out.2.2 := by rw [eq]; simp
@@ -310,7 +310,7 @@ theorem left_finish {u u' : State} {x : Word}
     have h := headW l.facts
     have sp : (l.env.w 2).toNat < 2 ^ 60 := BitVec.lt_def.mp h.sp
     have outSp := BitVec.le_def.mp h.Osp
-    rw [BitVec.toNat_add, Nat.mod_eq_of_lt (Person.NestArith.nowrap h.O1)] at outSp
+    rw [BitVec.toNat_add, Nat.mod_eq_of_lt (Person.Conv.Arithmetic.Below.nowrap h.O1)] at outSp
     have below {y : Word} (hy : y.toNat < (l.env.w 29).toNat) : y.toNat < (l.env.w 2).toNat := by
       omega
     have stack : stackSt 2384 cert.left.start.mem = some 1 := by native_decide
@@ -321,8 +321,8 @@ theorem left_finish {u u' : State} {x : Word}
       have d8 : 8 ≤ (l.env.w 31).toNat := BitVec.le_def.mp h.D8
       omega
     rw [← l.written, value]
-    exact Person.Fast.valLU_core l.contract l.regs fact hg hN hk ha hw32
-      (J.pinOk_w Person.Fast.PairCellLeft.pinDec_sound pin path)
+    exact Person.Conv.FastPath.Left.CellValue.valLU_core l.contract l.regs fact hg hN hk ha hw32
+      (J.pinOk_w Person.Conv.FastPath.Left.PairCellPins.pinDec_sound pin path)
       (fun _ hy => J.memOk_m mem hy (by omega)) memEq
       h.y h.x h.oc h.H h.W h.OD h.D dLow (by omega)
       h.IN1 h.IN2 h.FL1 h.FL2 h.MU1 h.MU2 h.SH1 h.SH2 h.BI1 h.BI2
@@ -333,7 +333,7 @@ theorem right_mem_outside_stack {raw : Bool} {dec : Path → Tm → Option Bool}
     (outside : ¬ (⟨r.env.w 2, 2384⟩ : Region).mem y) :
     r.env.m 1 y = u.mem y := by
   have hold := compared_head raw r.facts
-  have hsp := (Person.ConvNest.headR hold).2.2.2.2.2.2.2.2.2
+  have hsp := (Person.Conv.FastPath.Right.VisitTable.headR hold).2.2.2.2.2.2.2.2.2
   have noWrap : (r.env.w 2).toNat + 2384 < 2 ^ 64 := by omega
   have stack : stackSt 2384 (comparedRight raw).start.mem = some 1 := by cases raw <;> native_decide
   have mem : u.mem = (comparedRight raw).start.mem.M r.env := r.start.2.2.2.2.1
@@ -370,7 +370,7 @@ theorem right_operand {raw : Bool} {decL decR : Path → Tm → Option Bool} {w0
     Person.Conv.FastPath.PairCell.Finish.pairOperand r.env e.val k =
       loadVal .lw v.mem (w0 k + BitVec.ofNat 64 (4 * (l.env.w 35).toNat)) := by
   have hk32 : k < 32 := by simp at hk; omega
-  have h : Person.ConvNest.HeadW l.env := Person.ConvNest.headW l.facts
+  have h : Person.Conv.FastPath.Left.HeadWords.HeadW l.env := Person.Conv.FastPath.Left.HeadWords.headW l.facts
   have bound : l.env.w k ≤ l.env.w k + 4 * l.env.w 30 ∧
       l.env.w k + 4 * l.env.w 30 ≤ l.env.w 29 := by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
@@ -387,7 +387,7 @@ theorem right_operand {raw : Bool} {decL decR : Path → Tm → Option Bool} {w0
   have od : (l.env.w 30).toNat ≤ 256 := BitVec.le_def.mp h.OD
   have scale : (4 * l.env.w 30).toNat = 4 * (l.env.w 30).toNat :=
     Person.Conv.FastPath.Reorder.Links.toNat_mul_lt _ _ (by change 4 * (l.env.w 30).toNat < 2 ^ 64; omega)
-  obtain ⟨atNat, below⟩ := Person.NestArith.below bound.1 bound.2
+  obtain ⟨atNat, below⟩ := Person.Conv.Arithmetic.Below.below bound.1 bound.2
     (k := 4 * (l.env.w 35).toNat + i) (by rw [scale]; omega)
   have lower := Nat.lt_of_lt_of_le below (BitVec.le_def.mp (BitVec.le_trans h.O1 h.Osp))
   have stack : (l.env.w 2).toNat < 2 ^ 60 := BitVec.lt_def.mp h.sp
@@ -422,7 +422,7 @@ theorem dot_inputs_agree {vals : List Tm} {u u' v : State} {x : Word}
   · intro i hi
     unfold Person.Conv.FastPath.Compare.xIn Person.Conv.FastPath.Compare.sb
     rw [← l.regs 14 (by decide)]
-    obtain ⟨addr, lt⟩ := Person.NestArith.below h.IN1 h.IN2
+    obtain ⟨addr, lt⟩ := Person.Conv.Arithmetic.Below.below h.IN1 h.IN2
       (k := p * (l.env.w 31).toNat + i) (by rw [prod3_small h.H h.W h.D]; exact offset_lt pixel hi)
     rw [low _ (by rwa [addr])]
   · intro i hi
@@ -433,7 +433,7 @@ theorem dot_inputs_agree {vals : List Tm} {u u' v : State} {x : Word}
         have hOD : (l.env.w 30).toNat ≤ 256 := BitVec.le_def.mp h.OD
         have hD : (l.env.w 31).toNat ≤ 256 := BitVec.le_def.mp h.D
         exact Nat.lt_of_le_of_lt (Nat.mul_le_mul hOD hD) (by decide))
-    obtain ⟨addr, lt⟩ := Person.NestArith.below h.FL1 h.FL2
+    obtain ⟨addr, lt⟩ := Person.Conv.Arithmetic.Below.below h.FL1 h.FL2
       (k := oc * (l.env.w 31).toNat + i) (by rw [size]; exact offset_lt channel hi)
     rw [low _ (by rwa [addr])]
 
@@ -485,7 +485,7 @@ theorem hcell_of_checked_values {rightDec valDecL valDecR : Path → Tm → Opti
 theorem candidate_finish {rightDec : Path → Tm → Option Bool} {v v' : State} {x : Word}
     (r : CheckedCell cert.right cRcF rightDec Person.Generated.Replay.Right.replayValues w0 v v' x)
     (e : Fin 2) (lane : cert.right.cells[e.val]? = some r.addr) :
-    (Person.Fast.finTU.W (Person.Conv.FastPath.PairCell.Finish.pairFinishEnv r.env e.val)).setWidth 8 =
+    (Person.Conv.Arithmetic.Finish.finTU.W (Person.Conv.FastPath.PairCell.Finish.pairFinishEnv r.env e.val)).setWidth 8 =
       v'.mem x := by
   have er := e.isLt
   have laneIndex : e.val = 0 ∨ e.val = 1 := by omega
@@ -513,11 +513,11 @@ theorem candidate_finish {rightDec : Path → Tm → Option Bool} {v v' : State}
 /-- At a matched cell, only the packed lane remains to be compared with
 the scalar accumulator. The checker supplies both actual written bytes. -/
 private theorem cell_of_lane_with {raw : Bool} {valsR : List Tm} {rightDec : Path → Tm → Option Bool} {u u' v v' : State} {x : Word}
-    (l : CheckedCell cert.left cLc Person.Fast.PairCellLeft.checkedSegmentDec
+    (l : CheckedCell cert.left cLc Person.Conv.FastPath.Left.PairCell.checkedSegmentDec
       Person.Generated.Replay.Left.replayValues w0 u u' x)
     (r : CheckedCell (comparedRight raw) cRcF rightDec valsR w0 v v' x)
     (e : Fin 2)
-    (written : (Person.Fast.finTU.W (Person.Conv.FastPath.PairCell.Finish.pairFinishEnv r.env e.val)).setWidth 8 =
+    (written : (Person.Conv.Arithmetic.Finish.finTU.W (Person.Conv.FastPath.PairCell.Finish.pairFinishEnv r.env e.val)).setWidth 8 =
       v'.mem x)
     (channel : l.env.w 35 = 2#64 * r.env.w 39 + BitVec.ofNat 64 e.val)
     (params : ∀ k ∈ [11, 12, 17],
@@ -532,7 +532,7 @@ private theorem cell_of_lane_with {raw : Bool} {valsR : List Tm} {rightDec : Pat
   rw [left_finish w0 l, ← written]
   apply congrArg (fun a : Word => a.setWidth 8)
   symm
-  refine Person.Fast.finTU_W (ρ := Person.Conv.FastPath.PairCell.Finish.pairFinishEnv r.env e.val)
+  refine Person.Conv.Arithmetic.Finish.finTU_W (ρ := Person.Conv.FastPath.PairCell.Finish.pairFinishEnv r.env e.val)
     (w0 := w0) (m := u.mem) (oc := (l.env.w 35).toNat) r.contract ?_
   have p (k : Nat) (hk : k ∈ [11, 12, 17]) : Person.Conv.FastPath.PairCell.Finish.pairOperand r.env e.val k =
       (opT (l.env.w 35).toNat (w0 k)).W (mEnv u.mem) := by
@@ -554,7 +554,7 @@ private theorem cell_of_lane_with {raw : Bool} {valsR : List Tm} {rightDec : Pat
   · exact p 17 (by decide)
 
 theorem cell_of_lane {rightDec : Path → Tm → Option Bool} {u u' v v' : State} {x : Word}
-    (l : CheckedCell cert.left cLc Person.Fast.PairCellLeft.checkedSegmentDec
+    (l : CheckedCell cert.left cLc Person.Conv.FastPath.Left.PairCell.checkedSegmentDec
       Person.Generated.Replay.Left.replayValues w0 u u' x)
     (r : CheckedCell cert.right cRcF rightDec Person.Generated.Replay.Right.replayValues w0 v v' x)
     (e : Fin 2) (laneAddr : cert.right.cells[e.val]? = some r.addr)
@@ -573,7 +573,7 @@ theorem cell_of_lane {rightDec : Path → Tm → Option Bool} {u u' v v' : State
 /-- Compare the scalar and packed accumulators at a matched address using
 the already-proved byte agreements for the input and the two filters. -/
 theorem lane_of_packed {raw : Bool} {valsR : List Tm} {rightDec : Path → Tm → Option Bool} {u u' v v' : State} {x : Word}
-    (l : CheckedCell cert.left cLc Person.Fast.PairCellLeft.checkedSegmentDec
+    (l : CheckedCell cert.left cLc Person.Conv.FastPath.Left.PairCell.checkedSegmentDec
       Person.Generated.Replay.Left.replayValues w0 u u' x)
     (r : CheckedCell (comparedRight raw) cRcF rightDec valsR w0 v v' x)
     (e : Fin 2) (channel : l.env.w 35 = 2#64 * r.env.w 39 + BitVec.ofNat 64 e.val)
@@ -644,19 +644,19 @@ abbrev sharedRightDec := decN cert.right.decX
 set_option maxHeartbeats 0 in
 private theorem shared_dot_entries :
     (cert.right.endsJ NoCompiler.ISA.RV64.Rel.Lowered.isa sharedRightDec cRcF Drc).all
-      Person.Fast.PairCellRightSegment.dotEntryOk = true := by
+      Person.Conv.FastPath.Right.SegmentFrame.dotEntryOk = true := by
   native_decide
 
 theorem packed_result : PackedResult w0 sharedRightDec := by
   intro v v' x r
   obtain ⟨e, member, path, jumps⟩ := r.jumps
   have checked := List.all_eq_true.mp shared_dot_entries e member
-  have head : Person.Fast.PairCellRightFrame.path.Holds r.env := by
-    have sub : Person.Fast.PairCellRightFrame.path.all
+  have head : Person.Conv.FastPath.Right.Frame.path.Holds r.env := by
+    have sub : Person.Conv.FastPath.Right.Frame.path.all
         ((factsPath cert.right.C.facts).contains ·) = true := by native_decide
     intro q hq
     exact r.facts q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
-  exact Person.Fast.PairCellRightSegment.packed_at_state
+  exact Person.Conv.FastPath.Right.SegmentPacked.packed_at_state
     checked r.regs r.start head path jumps r.buffers
 
 theorem hcell_of_packed {rightDec : Path → Tm → Option Bool}
@@ -664,9 +664,9 @@ theorem hcell_of_packed {rightDec : Path → Tm → Option Bool}
     (values : cert.right.valAt rightDec Person.Generated.Replay.Right.replayValues
       (cert.right.endsJ NoCompiler.ISA.RV64.Rel.Lowered.isa rightDec cRcF Drc) = true)
     (packed : PackedResult w0 rightDec) :
-    CellAgreement Person.Fast.PairCellLeft.checkedSegmentDec w0 NL NR rightDec := by
-  refine hcell_of_checked_values Person.Fast.PairCellLeft.checkedSegmentDec w0 NL NR
-    Person.Fast.PairCellLeft.valueDec_sound sound Person.Fast.PairCellLeft.checked_values values ?_
+    CellAgreement Person.Conv.FastPath.Left.PairCell.checkedSegmentDec w0 NL NR rightDec := by
+  refine hcell_of_checked_values Person.Conv.FastPath.Left.PairCell.checkedSegmentDec w0 NL NR
+    Person.Conv.FastPath.Left.PairCell.valueDec_sound sound Person.Conv.FastPath.Left.PairCell.checked_values values ?_
   intro _ _ _ _ _ _ _ _ _ _ _ l r e addr channel pixel params input filter
   have hDepth := fact_of r.facts (show Tm.br .beq (.var 31) (.rop .mul (.lit 8) (.var 42)) ∈
       cert.right.C.facts by native_decide)
@@ -685,19 +685,19 @@ theorem hcell_of_packed {rightDec : Path → Tm → Option Bool}
 
 set_option maxHeartbeats 0 in
 theorem shared_hcell :
-    CellAgreement Person.Fast.PairCellLeft.checkedSegmentDec w0 NL NR sharedRightDec := by
+    CellAgreement Person.Conv.FastPath.Left.PairCell.checkedSegmentDec w0 NL NR sharedRightDec := by
   apply hcell_of_packed w0 NL NR (decN_sound cert.right.decX_sound)
   · native_decide
   · exact packed_result w0
 
 /-- The existing sound visit table also checks the current left cut. -/
 theorem left_visit :
-    cert.left.visitOk NoCompiler.ISA.RV64.Rel.Lowered.isa (decTab Person.ConvNest.tabL Person.Conv.FastPath.Reorder.LevelDecision.decV)
+    cert.left.visitOk NoCompiler.ISA.RV64.Rel.Lowered.isa (decTab Person.Conv.FastPath.Left.VisitCheck.tabL Person.Conv.FastPath.Reorder.LevelDecision.decV)
       cert.out cert.len cert.lim = true :=
-  Person.ConvNest.hvL_tab
+  Person.Conv.FastPath.Left.VisitCheck.hvL_tab
 
-theorem left_visit_sound : DecSound (decTab Person.ConvNest.tabL Person.Conv.FastPath.Reorder.LevelDecision.decV) :=
-  decTab_sound Person.ConvNest.tabL_ok Person.Conv.FastPath.Reorder.LevelDecision.decV_sound
+theorem left_visit_sound : DecSound (decTab Person.Conv.FastPath.Left.VisitCheck.tabL Person.Conv.FastPath.Reorder.LevelDecision.decV) :=
+  decTab_sound Person.Conv.FastPath.Left.VisitTable.tabL_ok Person.Conv.FastPath.Reorder.LevelDecision.decV_sound
 
 /-- Use the nonoverlap rows for right-cell frame checks and retain the
 existing decision rows for the other visit obligations. -/
@@ -709,31 +709,31 @@ theorem right_visit :
 theorem right_visit_sound : DecSound Person.Conv.FastPath.Right.OutputZoneRows.visitDec :=
   Person.Conv.FastPath.Right.OutputZoneRows.visitDec_sound
 
-open Person.Fast.PairCellRightSegment in
+open Person.Conv.FastPath.Right.Segment Person.Conv.FastPath.Right.SegmentFrame Person.Conv.FastPath.Right.SegmentPacked in
 theorem right_frame_ok {v : State}
     (inv : spec.Inv mach NoCompiler.ISA.RV64.Rel.Lowered.isa w0 NR 0 v) :
-    (spec.toSide mach NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Fast.PairCellRightSegment.dec cRcF Drc w0 NR).Ok
+    (spec.toSide mach NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Conv.FastPath.Right.SegmentFrame.dec cRcF Drc w0 NR).Ok
       (cert.out.W (env0 w0)) (cert.len.W (env0 w0)).toNat (spec.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w0) := by
   have visit : spec.visitOk NoCompiler.ISA.RV64.Rel.Lowered.isa
       Person.Conv.FastPath.Right.OutputZoneRows.visitDec cert.out cert.len cert.lim = true := by
     native_decide
-  apply spec_ok_at (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) right_visit_sound
+  apply spec_ok_at (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u) right_visit_sound
     (by native_decide) visit w0 NR inv
   intro k u n sf head rank run
   obtain ⟨v, m, hm, tail, steps, frame, model, next, done⟩ :=
     segment_of_frame w0 NR k head rank run
   exact ⟨v, m, hm, tail, steps, ⟨steps, frame, model⟩, next, done⟩
 
-open Person.Fast.PairCellRightSegment in
+open Person.Conv.FastPath.Right.Segment Person.Conv.FastPath.Right.SegmentFrame Person.Conv.FastPath.Right.SegmentPacked in
 /-- Carry the entry shift bytes through the candidate's visits. -/
 def rightSide (v0 : State) : Reorder.Side State Byte :=
-  let base := spec.toSide mach NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Fast.PairCellRightSegment.dec cRcF Drc w0 NR
+  let base := spec.toSide mach NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Conv.FastPath.Right.SegmentFrame.dec cRcF Drc w0 NR
   { base with Inv := fun k v => base.Inv k v ∧
       (∀ i, i < (w0 30).toNat → ∀ j, j < 4 →
         v.mem (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) =
           v0.mem (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j)) }
 
-open Person.Fast.PairCellRightSegment in
+open Person.Conv.FastPath.Right.Segment Person.Conv.FastPath.Right.SegmentFrame Person.Conv.FastPath.Right.SegmentPacked in
 theorem right_side_ok {v0 : State} (inv : spec.Inv mach NoCompiler.ISA.RV64.Rel.Lowered.isa w0 NR 0 v0) :
     (rightSide w0 NR v0).Ok
       (cert.out.W (env0 w0)) (cert.len.W (env0 w0)).toNat (spec.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w0) := by
@@ -751,29 +751,29 @@ theorem right_side_ok {v0 : State} (inv : spec.Inv mach NoCompiler.ISA.RV64.Rel.
   · exact fun k u hu => ok.inside k u hu.1
   · exact fun k u hu => ok.notZ k u hu.1
 
-open Person.Fast.PairCellRightSegment in
+open Person.Conv.FastPath.Right.Segment Person.Conv.FastPath.Right.SegmentFrame Person.Conv.FastPath.Right.SegmentPacked in
 theorem candidate_cell {v v' : State} {x : Word}
-    (seg : spec.SegEnd mach NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Fast.PairCellRightSegment.dec cRcF Drc w0 v v')
+    (seg : spec.SegEnd mach NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Conv.FastPath.Right.SegmentFrame.dec cRcF Drc w0 v v')
     (member : x ∈ spec.addrs mach v) :
-    ∃ r : CheckedCell spec cRcF Person.Fast.PairCellRightSegment.dec values w0 v v' x,
+    ∃ r : CheckedCell spec cRcF Person.Conv.FastPath.Right.SegmentFrame.dec values w0 v v' x,
       r.env.w (fb 0) = accR (r.env.w 42).toNat
         (fW v.mem (w0 16) (w0 31).toNat (2 * (r.env.w 39).toNat))
         (fW v.mem (w0 16) (w0 31).toNat (2 * (r.env.w 39).toNat + 1))
         (xIn v.mem (w0 14) (w0 31).toNat (r.env.w 40).toNat) := by
-  obtain ⟨r⟩ := checked_cell Person.Fast.PairCellRightSegment.dec w0 dec_sound
+  obtain ⟨r⟩ := checked_cell Person.Conv.FastPath.Right.SegmentFrame.dec w0 dec_sound
     (by native_decide) values_checked seg member
   obtain ⟨e, he, path, jumps⟩ := r.jumps
   exact ⟨r, packed_at_state (dotEntry_checked he) r.regs r.start r.facts path jumps r.buffers⟩
 
-open Person.Fast.PairCellRightSegment Person.Conv.FastPath.PairCell.Finish in
+open Person.Conv.FastPath.Right.Segment Person.Conv.FastPath.Right.SegmentFrame Person.Conv.FastPath.Right.SegmentPacked Person.Conv.FastPath.PairCell.Finish in
 theorem candidate_written (T : Typed.TokEnv) {v0 v v' : State} {j : Nat} {x : Word}
-    (r : CheckedCell spec cRcF Person.Fast.PairCellRightSegment.dec values w0 v v' x)
+    (r : CheckedCell spec cRcF Person.Conv.FastPath.Right.SegmentFrame.dec values w0 v v' x)
     (inv : (rightSide w0 NR v0).Inv j v)
     (valid : ∀ i, i < (w0 30).toNat →
       let shift := loadVal .lw v0.mem (w0 12 + BitVec.ofNat 64 (4 * i))
       (-31 : Int) ≤ shift.toInt ∧ shift.toInt ≤ 31)
     (lane : Fin 2) (atLane : spec.cells[lane.val]? = some r.addr) :
-    (Person.Fast.finTU.W (pairFinishEnv r.env lane.val)).setWidth 8 = v'.mem x := by
+    (Person.Conv.Arithmetic.Finish.finTU.W (pairFinishEnv r.env lane.val)).setWidth 8 = v'.mem x := by
   obtain ⟨hi, shiftEq⟩ := shift_operand_eq r.facts r.regs r.start inv.2 lane
   have range : (-31 : Int) ≤ (pairOperand r.env lane.val 12).toInt ∧
       (pairOperand r.env lane.val 12).toInt ≤ 31 := by
@@ -799,12 +799,12 @@ theorem candidate_written (T : Typed.TokEnv) {v0 v v' : State} {j : Nat} {x : Wo
   rw [← selected]
   exact r.written
 
-open Person.Fast.PairCellRightSegment in
+open Person.Conv.FastPath.Right.Segment Person.Conv.FastPath.Right.SegmentFrame Person.Conv.FastPath.Right.SegmentPacked in
 theorem hcell_candidate (T : Typed.TokEnv) (v0 : State)
     (valid : ∀ i, i < (w0 30).toNat →
       let shift := loadVal .lw v0.mem (w0 12 + BitVec.ofNat 64 (4 * i))
       (-31 : Int) ≤ shift.toInt ∧ shift.toInt ≤ 31) :
-    let L := cert.left.toSide mach NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Fast.PairCellLeft.checkedSegmentDec cLc Drc w0 NL
+    let L := cert.left.toSide mach NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Conv.FastPath.Left.PairCell.checkedSegmentDec cLc Drc w0 NL
     let R := rightSide w0 NR v0
     ∀ i j u u' v v' x, L.Inv i u → R.Inv j v → L.Seg i u u' → R.Seg j v v' →
       x ∈ L.addrs u → x ∈ R.addrs v →
@@ -815,11 +815,11 @@ theorem hcell_candidate (T : Typed.TokEnv) (v0 : State)
   obtain ⟨l⟩ := left_checked_cell w0 segL.2.2 atL
   obtain ⟨r, packed⟩ := candidate_cell w0 segR.2.2 atR
   obtain ⟨e, addr, channel, pixel, pixelBound, pairBound⟩ :=
-    matched_coordinates (raw := true) Person.Fast.PairCellLeft.checkedSegmentDec w0 l r
-  have input := (dot_inputs_agree Person.Fast.PairCellLeft.checkedSegmentDec w0 l agree
+    matched_coordinates (raw := true) Person.Conv.FastPath.Left.PairCell.checkedSegmentDec w0 l r
+  have input := (dot_inputs_agree Person.Conv.FastPath.Left.PairCell.checkedSegmentDec w0 l agree
     pixelBound pairBound).1
   have filter b (hb : b ≤ 1) :=
-    (dot_inputs_agree Person.Fast.PairCellLeft.checkedSegmentDec w0 l agree pixelBound
+    (dot_inputs_agree Person.Conv.FastPath.Left.PairCell.checkedSegmentDec w0 l agree pixelBound
       (by omega : 2 * (r.env.w 39).toNat + b < (l.env.w 30).toNat)).2
   have hDepth := fact_of r.facts (show Tm.br .beq (.var 31) (.rop .mul (.lit 8) (.var 42)) ∈
       spec.C.facts by native_decide)
@@ -836,9 +836,9 @@ theorem hcell_candidate (T : Typed.TokEnv) (v0 : State)
     (by rw [l.regs 31 (by decide)]; exact packed)
   exact cell_of_lane_with (raw := true) w0 l r e
     (candidate_written w0 NR T r invR valid e addr) channel
-    (requant_words_agree Person.Fast.PairCellLeft.checkedSegmentDec w0 l agree) laneEq
+    (requant_words_agree Person.Conv.FastPath.Left.PairCell.checkedSegmentDec w0 l agree) laneEq
 
-open Person.Fast.PairCellRightSegment in
+open Person.Conv.FastPath.Right.Segment Person.Conv.FastPath.Right.SegmentFrame Person.Conv.FastPath.Right.SegmentPacked in
 /-- Compose both checked sides using the shift range at the candidate's first cut. -/
 theorem nest_of_hcell (T : Typed.TokEnv) {u0 v0 sfL sfR : State}
     (hNL : 0 < NL) (hNR : 0 < NR)
@@ -863,18 +863,18 @@ theorem nest_of_hcell (T : Typed.TokEnv) {u0 v0 sfL sfR : State}
   obtain ⟨_, runR⟩ := runR.toN
   have callsL : CallsOk mach NoCompiler.ISA.RV64.Rel.Lowered.isa.ra (cert.left.cfg NoCompiler.ISA.RV64.Rel.Lowered.isa cLc Drc) := by
     intro C hc
-    change C ∈ [Person.RqContract.callL] at hc
+    change C ∈ [Person.Requant.Contract.callL] at hc
     cases List.mem_singleton.mp hc
     exact Person.Conv.FinalImage.callL
-  have okL := spec_ok2 (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u)
-    Person.Fast.PairCellLeft.checkedSegmentDec_sound left_visit_sound
-    Person.Fast.PairCellLeft.check callsL left_visit w0 NL invL
+  have okL := spec_ok2 (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u)
+    Person.Conv.FastPath.Left.PairCell.checkedSegmentDec_sound left_visit_sound
+    Person.Conv.FastPath.Left.PairCell.check callsL left_visit w0 NL invL
   have okR := right_side_ok w0 NR invR
   have zone : spec.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w0 = cert.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w0 := by rfl
   rw [zone] at okR
   obtain ⟨uE, vE, exitL, exitR, stepsL, stepsR, same, ⟨_, _, tailL⟩, ⟨_, _, tailR⟩,
     liftL, liftR⟩ :=
-    reorder_sound (cert.left.toSide mach NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Fast.PairCellLeft.checkedSegmentDec cLc Drc w0 NL)
+    reorder_sound (cert.left.toSide mach NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Conv.FastPath.Left.PairCell.checkedSegmentDec cLc Drc w0 NL)
       (rightSide w0 NR v0) okL okR hNL hNR
       invL ⟨invR, fun _ _ _ _ => rfl⟩ runL runR agree (hcell_candidate w0 NL NR T v0 valid)
   refine ⟨uE, vE, stepsL, stepsR, Core.Run.ofN tailL, Core.Run.ofN tailR, exitL, exitR, same, ?_, ?_⟩

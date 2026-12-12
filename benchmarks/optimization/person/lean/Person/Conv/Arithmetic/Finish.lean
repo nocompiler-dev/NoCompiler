@@ -13,7 +13,7 @@ words; `var 10`/`13`/`15` AMAX, the output offset, AMIN; `var 17` the bias point
 bias). Both sides' symbolic out values are `finTU` at their operands. `σL`: L's operands at the oc
 head (the sum jump's result, the channel's words); `finEnv`: the operands read from memory `m`.
 -/
-namespace Person.ConvNest
+namespace Person.Conv.Arithmetic.Finish
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 
 /-- L's operands at the oc head: the sum jump's result, the channel `oc`'s words. -/
@@ -40,9 +40,9 @@ def finEnv (w0 : Nat → Word) (m : Word → Byte) (oc : Nat) (a : BitVec 32) : 
       if i = 203 then (opT oc (w0 17)).W (mEnv m) else w0 i
     h := fun _ _ => 0, m := fun _ => m, u := fun _ _ _ _ => 0 }
 
-end Person.ConvNest
+end Person.Conv.Arithmetic.Finish
 
-namespace Person.Fast
+namespace Person.Conv.Arithmetic.Finish
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 
 /-- Pure but for the uninterpreted functions: no memory, no heap values. -/
@@ -93,11 +93,11 @@ theorem finTU_vars : finTU.vars.all (fun i => [10, 13, 15, 17, 200, 201, 202, 20
   decide
 
 /-- requant's contract, as the machine reads `uf`. -/
-abbrev uq := Person.RqContract.u
+abbrev uq := Person.Requant.ContractCandidate.u
 
 /-- The operands (as `ConvNest.finEnv`) and requant's contract. -/
 def finEnvU (w0 : Nat → Word) (m : Word → Byte) (oc : Nat) (a : BitVec 32) : Env :=
-  { Person.ConvNest.finEnv w0 m oc a with u := uq }
+  { Person.Conv.Arithmetic.Finish.finEnv w0 m oc a with u := uq }
 
 /-- **The finish** of channel `oc` on accumulator `a`. -/
 def finU (w0 : Nat → Word) (m : Word → Byte) (oc : Nat) (a : BitVec 32) : BitVec 8 :=
@@ -113,4 +113,4 @@ theorem finTU_W {ρ : Env} {w0 : Nat → Word} {m : Word → Byte} {oc : Nat} {a
   have := List.all_eq_true.1 finTU_vars i (Tm.occ_vars hi)
   simpa using this
 
-end Person.Fast
+end Person.Conv.Arithmetic.Finish

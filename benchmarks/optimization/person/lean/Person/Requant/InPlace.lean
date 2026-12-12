@@ -13,7 +13,7 @@ candidate padded with `nop`s (`benchmarks/optimization/person/requant/requant_fa
 
 Composed, checked by the kernel; axioms: the standard ones, `bv_decide`'s native axioms (the
 region's 12 goals) and `native_decide`'s (the region's checks; benchmarks/optimization/person/README.md):
-- the region (`Person.RqFastL4.region_equiv`): the original's requant and the candidate agree on
+- the region (`Person.Requant.Region.region_equiv`): the original's requant and the candidate agree on
   every register but a1–a7 and on memory, from the original's signature (its argument ranges);
   path check `checkVH` with the 12 goals proved by `bv_decide` (`Person.Requant.Goals`);
 - the registers a1–a7 that the two leave different are dead: a dead map `K` (the tool's, from
@@ -47,12 +47,14 @@ initial state `s0`:
 
 set_option maxRecDepth 100000
 
-namespace Person.L4Fast
+namespace Person.Requant.InPlace
+open Person.Requant.Image
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open Person.Program.Original (elfL imgL fetchL byteL imgL_size)
-open Person.RqFastL4 (fnL fnR obsV region_equiv)
+open Person.Requant.Defs (fnL fnR)
+open Person.Requant.Region (obsV region_equiv)
 
 /-- **person L4, in place, the fast requant candidate.** For coupled Linux handoffs of person-orig
     and person-fast (person-orig with requant's 140 bytes replaced by the fast candidate) with
@@ -114,7 +116,7 @@ theorem person_l4_fast_cond (E : SysEnv) {inL inR : Linux.Input} {chL chR : Linu
       (entryHypE_typed hentry (rdHyp_of_noFp _ _ _ _ noFp_ok)) hmiss
       (deadStepHypOut_of_scanXE hdead hmiss hjump) hexit hsys⟩
 
-end Person.L4Fast
+end Person.Requant.InPlace
 
-#print axioms Person.L4Fast.person_l4_fast
-#print axioms Person.L4Fast.person_l4_fast_cond
+#print axioms Person.Requant.InPlace.person_l4_fast
+#print axioms Person.Requant.InPlace.person_l4_fast_cond

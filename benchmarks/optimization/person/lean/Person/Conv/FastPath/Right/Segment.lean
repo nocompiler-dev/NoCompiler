@@ -6,7 +6,8 @@ open NoCompiler.ISA.RV64
 The checked ends with the semantic buffer invariant (`segment_of_frame`), the byte values with the
 candidate's requant contract (`values_finish_shared`) and the shift array's frame (`shift_frame`). -/
 
-namespace Person.Fast.PairCellRightSegment
+namespace Person.Conv.FastPath.Right.Segment
+open Person.Conv.FastPath.Right.SegmentFrame Person.Conv.FastPath.Right.SegmentPacked
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (domSubAll_sub)
 open Person.Conv.FastPath.Right.Check (certSpec)
@@ -14,7 +15,7 @@ open Person.Generated.Replay.Right (replayCode)
 set_option maxRecDepth 200000
 
 private theorem end_paths :
-    ends.all (fun e => Person.Fast.PairCellRightFrame.path.all (e.2.1.contains ·)) = true := by
+    ends.all (fun e => Person.Conv.FastPath.Right.Frame.path.all (e.2.1.contains ·)) = true := by
   native_decide
 
 theorem buffer_after_end (e : End) (he : e ∈ ends) (B : BufInv) (hB : B ∈ spec.bufs)
@@ -23,7 +24,7 @@ theorem buffer_after_end (e : End) (he : e ∈ ends) (B : BufInv) (hB : B ∈ sp
     B.Holds spec.C.mem (ρ.cutUsing (pin spec.C [] e.1 e.1) (spec.C.memories e.1 e.1)) := by
   change B ∈ [bufferInv] at hB
   cases List.mem_singleton.mp hB
-  have facts : Person.Fast.PairCellRightFrame.path.Holds ρ := by
+  have facts : Person.Conv.FastPath.Right.Frame.path.Holds ρ := by
     intro q hq
     exact hp q (List.contains_iff_mem.mp (List.all_eq_true.mp (List.all_eq_true.mp end_paths e he) q hq))
   cases recs : mapRecs e.2.2 with
@@ -38,11 +39,11 @@ theorem buffer_after_end (e : End) (he : e ∈ ends) (B : BufInv) (hB : B ∈ sp
       have shape := (footprint_at he).2
       simp [mapFootprint, recs] at shape
 
-private abbrev endBaseDec := decTabSub Person.Fast.PairCellRightFrame.boundRows dec
+private abbrev endBaseDec := decTabSub Person.Conv.FastPath.Right.SegmentFootprints.boundRows dec
 abbrev endDec := Person.Conv.FastPath.LoadDecision.decS endBaseDec endBaseDec
 
 theorem endDec_sound : DecSound endDec :=
-  let h := decTabSub_sound Person.Fast.PairCellRightFrame.boundRows_sound dec_sound
+  let h := decTabSub_sound Person.Conv.FastPath.Right.SegmentFootprints.boundRows_sound dec_sound
   Person.Conv.FastPath.LoadDecision.decS_sound h h
 
 set_option maxHeartbeats 6000000 in
@@ -53,22 +54,22 @@ theorem checked_ends : ends.all (spec.endOkWith NoCompiler.ISA.RV64.Rel.Lowered.
 preservation. The candidate's symbolic exploration is shared by both. -/
 theorem segment_of_frame
     (w0 : Nat → Word) (N k : Nat) {u sf : State}
-    (inv : spec.Inv (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 N k u)
+    (inv : spec.Inv (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 N k u)
     (hk : k < N) {n : Nat}
-    (run : Core.Run.N ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u).step replayCode)
-      ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u).inD Person.ConvHot.Drc) n u sf) :
-    ∃ u' m, m < n ∧ Core.Run.N ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u).step replayCode)
-      ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u).inD Person.ConvHot.Drc) m u' sf ∧
-      Core.Steps ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u).step replayCode)
-        ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u).inD Person.ConvHot.Drc) u u' ∧
-      (∀ x, x ∉ spec.addrs (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) u →
+    (run : Core.Run.N ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u).step replayCode)
+      ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u).inD Person.Program.Replacement.Hot.Drc) n u sf) :
+    ∃ u' m, m < n ∧ Core.Run.N ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u).step replayCode)
+      ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u).inD Person.Program.Replacement.Hot.Drc) m u' sf ∧
+      Core.Steps ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u).step replayCode)
+        ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u).inD Person.Program.Replacement.Hot.Drc) u u' ∧
+      (∀ x, x ∉ spec.addrs (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u) u →
         ¬ spec.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x → u'.mem x = u.mem x) ∧
-      spec.SegEnd (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa dec replayCode Person.ConvHot.Drc w0 u u' ∧
-      (k + 1 < N → spec.Inv (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 N (k + 1) u') ∧
-      (k + 1 = N → spec.Exit (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 u') := by
+      spec.SegEnd (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u) NoCompiler.ISA.RV64.Rel.Lowered.isa dec replayCode Person.Program.Replacement.Hot.Drc w0 u u' ∧
+      (k + 1 < N → spec.Inv (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 N (k + 1) u') ∧
+      (k + 1 = N → spec.Exit (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 u') := by
   have nonempty := (Bool.and_eq_true_iff.mp footprints_checked).1
   have pre : spec.pre NoCompiler.ISA.RV64.Rel.Lowered.isa = true := by native_decide
-  cases hr : spec.runs NoCompiler.ISA.RV64.Rel.Lowered.isa dec replayCode Person.ConvHot.Drc with
+  cases hr : spec.runs NoCompiler.ISA.RV64.Rel.Lowered.isa dec replayCode Person.Program.Replacement.Hot.Drc with
   | none => simp [ends, Spec.endsJ, hr] at nonempty
   | some outs =>
     have accepted := hr
@@ -81,12 +82,12 @@ theorem segment_of_frame
     have buffer := buffer_after_end
     rw [explored] at checks buffer
     obtain ⟨v, m, hm, tail, steps, frame, seg, next⟩ :=
-      spec_seg_at_with (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) endDec_sound w0 N
+      spec_seg_at_with (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u) endDec_sound w0 N
         (fact := fun r => r.1.Fact r.2.1 r.2.2) (fun _ _ _ _ h => h)
         pre static checks
         (fun e he B hB _ _ _ _ _ _ ρ hp hH hm => buffer e he B hB ρ hp hH hm)
         (fun _ s _ _ ρ _ hw hu hret rep path walk =>
-          go_sound (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) dec_sound w0 calls _ _ _ _ _ outs
+          go_sound (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u) dec_sound w0 calls _ _ _ _ _ outs
             accepted ρ s _ hw hu hret rep path (by simp [Spec.start, cutSide]) (by simp) walk)
         k u n sf inv hk run
     exact ⟨v, m, hm, tail, steps, frame, by simpa only [Spec.SegEnd, explored] using seg, next⟩
@@ -107,7 +108,7 @@ theorem values_checked : spec.valAt dec values ends = true := by native_decide
 /-- Interpret the unconditional value terms using the existing lane finish. -/
 theorem values_finish (ρ : Env) (lane : Fin 2) :
     (values[lane.val]'(by exact lane.isLt)).W ρ =
-      Person.Fast.finTU.W (Person.Conv.FastPath.PairCell.Finish.pairFinishEnv
+      Person.Conv.Arithmetic.Finish.finTU.W (Person.Conv.FastPath.PairCell.Finish.pairFinishEnv
         { ρ with u := fun k => ρ.u (if k = 0 then 110 else k) } lane.val) := by
   let candidate : Env := { ρ with u := fun k => ρ.u (if k = 0 then 110 else k) }
   have small := lane.isLt
@@ -117,17 +118,17 @@ theorem values_finish (ρ : Env) (lane : Fin 2) :
   · simp only [h]
     exact Person.Conv.FastPath.PairCell.Finish.odd candidate
 
-open Person.Conv.FastPath.PairCell.Finish Person.RqContract in
+open Person.Conv.FastPath.PairCell.Finish Person.Requant.Contract Person.Requant.ContractCandidate Person.Requant.Equal Person.Requant.Shared in
 /-- Refine the unconditional candidate value to the shared finish for a valid shift. -/
 theorem values_finish_shared (T : Typed.TokEnv) (ρ : Env) (lane : Fin 2)
     (contract : ρ.u = u)
     (shift : (-31 : Int) ≤ (pairOperand ρ lane.val 12).toInt ∧
       (pairOperand ρ lane.val 12).toInt ≤ 31) :
     (values[lane.val]'(by exact lane.isLt)).W ρ =
-      Person.Fast.finTU.W (pairFinishEnv ρ lane.val) := by
+      Person.Conv.Arithmetic.Finish.finTU.W (pairFinishEnv ρ lane.val) := by
   have signed32 (x : BitVec 32) :
       -(2 ^ 31 : Int) ≤ (x.signExtend 64).toInt ∧ (x.signExtend 64).toInt < 2 ^ 31 := by
-    rw [RqK.ti_sext]
+    rw [Person.Requant.Tokens.ti_sext]
     exact ⟨BitVec.le_toInt x, BitVec.toInt_lt⟩
   have acc := signed32 (Person.Conv.FastPath.Compare.lane (ρ.w 1048576) lane.val)
   rw [← laneWord_eq ρ lane] at acc
@@ -146,7 +147,7 @@ theorem values_finish_shared (T : Typed.TokEnv) (ρ : Env) (lane : Fin 2)
     rw [contract]
     exact rq_eq T ⟨ha.1, ha.2, mult.1, mult.2, shift.1, shift.2⟩
   rw [values_finish]
-  simp only [Person.Fast.finTU, Tm.W, Tm.eval, V.B, V.W, pairFinishEnv, evalBr]
+  simp only [Person.Conv.Arithmetic.Finish.finTU, Tm.W, Tm.eval, V.B, V.W, pairFinishEnv, evalBr]
   have laneKeep : pairLaneWord { ρ with u := fun k => ρ.u (if k = 0 then 110 else k) } lane.val =
       pairLaneWord ρ lane.val := rfl
   have operandKeep (k : Nat) :
@@ -157,16 +158,16 @@ theorem values_finish_shared (T : Typed.TokEnv) (ρ : Env) (lane : Fin 2)
   · simp [biasZero, laneKeep, operandKeep, agree _ bias]
 
 private theorem shift_address_bounds {ρ : Env} {w0 : Nat → Word}
-    (facts : Person.Fast.PairCellRightFrame.path.Holds ρ) (regs : ∀ k, k < 32 → ρ.w k = w0 k)
+    (facts : Person.Conv.FastPath.Right.Frame.path.Holds ρ) (regs : ∀ k, k < 32 → ρ.w k = w0 k)
     {i j : Nat} (hi : i < (w0 30).toNat) (hj : j < 4) :
     let x := w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j
     x.toNat < (ρ.w 29).toNat ∧ x.toNat < (ρ.w 2).toNat ∧ (ρ.w 2).toNat < 2 ^ 60 := by
   let x := w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j
-  have lo := Person.ConvNest.fact_of facts (show Tm.bnot (.br .bltu
+  have lo := Person.Conv.FastPath.Left.VisitTable.fact_of facts (show Tm.bnot (.br .bltu
       (.rop .add (.var 12) (.rop .mul (.lit 4) (.var 30))) (.var 12)) ∈ spec.C.facts by native_decide)
-  have up := Person.ConvNest.fact_of facts (show Tm.bnot (.br .bltu (.var 29)
+  have up := Person.Conv.FastPath.Left.VisitTable.fact_of facts (show Tm.bnot (.br .bltu (.var 29)
       (.rop .add (.var 12) (.rop .mul (.lit 4) (.var 30)))) ∈ spec.C.facts by native_decide)
-  have od := Person.ConvNest.fact_of facts
+  have od := Person.Conv.FastPath.Left.VisitTable.fact_of facts
     (show Tm.bnot (.br .bltu (.lit 256) (.var 30)) ∈ spec.C.facts by native_decide)
   simp only [Tm.B_bnot, Tm.B_br, Tm.W_var, Tm.W_rop, Tm.W_lit, evalBr, evalR,
     Bool.not_eq_true', BitVec.ult] at lo up od
@@ -175,7 +176,7 @@ private theorem shift_address_bounds {ρ : Env} {w0 : Nat → Word}
     change (4 * (ρ.w 30).toNat) % 2 ^ 64 = _
     have small : (ρ.w 30).toNat ≤ 256 := Nat.le_of_not_gt (of_decide_eq_false od)
     exact Nat.mod_eq_of_lt (by omega)
-  obtain ⟨addr, below⟩ := Person.NestArith.below
+  obtain ⟨addr, below⟩ := Person.Conv.Arithmetic.Below.below
     (BitVec.le_def.mpr (Nat.le_of_not_gt (of_decide_eq_false lo)))
     (BitVec.le_def.mpr (Nat.le_of_not_gt (of_decide_eq_false up)))
     (k := 4 * i + j) (by change _ < (4#64 * ρ.w 30).toNat; rw [size, regs 30 (by decide)]; omega)
@@ -184,22 +185,22 @@ private theorem shift_address_bounds {ρ : Env} {w0 : Nat → Word}
     change (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j).toNat < _
     rw [addr, ← regs 12 (by decide)]
     exact below
-  have cut : Person.ConvNest.P0R.Holds ρ := by
-    have sub : Person.ConvNest.P0R.all
-        (fun q => Person.Fast.PairCellRightFrame.path.contains q) = true := by native_decide
+  have cut : Person.Conv.FastPath.Right.VisitCheck.P0R.Holds ρ := by
+    have sub : Person.Conv.FastPath.Right.VisitCheck.P0R.all
+        (fun q => Person.Conv.FastPath.Right.Frame.path.contains q) = true := by native_decide
     intro q hq
     exact facts q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
-  obtain ⟨_, _, _, _, _, _, _, _, outputStack, sp⟩ := Person.ConvNest.headR cut
-  have order := Person.ConvNest.fact_of facts (show Tm.bnot (.br .bltu
+  obtain ⟨_, _, _, _, _, _, _, _, outputStack, sp⟩ := Person.Conv.FastPath.Right.VisitTable.headR cut
+  have order := Person.Conv.FastPath.Left.VisitTable.fact_of facts (show Tm.bnot (.br .bltu
       (.rop .add (.var 29) (.rop .mul (.rop .mul (.var 3) (.var 4)) (.var 30)))
       (.var 29)) ∈ spec.C.facts by native_decide)
   simp only [Tm.B_bnot, Tm.B_br, Tm.W_var, Tm.W_rop, evalBr, evalR,
     Bool.not_eq_true', BitVec.ult] at order
   have noReverse := of_decide_eq_false order
-  rw [BitVec.toNat_add, (Person.ConvNest.offR cut).2.2.1] at noReverse
+  rw [BitVec.toNat_add, (Person.Conv.FastPath.Right.VisitTable.offR cut).2.2.1] at noReverse
   have xsp : x.toNat < (ρ.w 2).toNat := by
-    have nowrap := Person.NestArith.nowrap (BitVec.le_def.mpr (Nat.le_of_not_gt (of_decide_eq_false order)))
-    rw [(Person.ConvNest.offR cut).2.2.1] at nowrap
+    have nowrap := Person.Conv.Arithmetic.Below.nowrap (BitVec.le_def.mpr (Nat.le_of_not_gt (of_decide_eq_false order)))
+    rw [(Person.Conv.FastPath.Right.VisitTable.offR cut).2.2.1] at nowrap
     rw [Nat.mod_eq_of_lt nowrap] at outputStack
     omega
   exact ⟨xBelow, xsp, sp⟩
@@ -207,9 +208,9 @@ private theorem shift_address_bounds {ρ : Env} {w0 : Nat → Word}
 open Person.Conv.FastPath.PairCell.Finish in
 /-- The shift actually read by this lane equals the corresponding entry word. -/
 theorem shift_operand_eq {ρ : Env} {w0 : Nat → Word} {v : State} {entry : Word → Byte}
-    (facts : Person.Fast.PairCellRightFrame.path.Holds ρ)
+    (facts : Person.Conv.FastPath.Right.Frame.path.Holds ρ)
     (regs : ∀ k, k < 32 → ρ.w k = w0 k)
-    (start : Rep (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra ρ spec.start v)
+    (start : Rep (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra ρ spec.start v)
     (saved : ∀ i, i < (w0 30).toNat → ∀ j, j < 4 →
       v.mem (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) =
         entry (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j))
@@ -218,12 +219,12 @@ theorem shift_operand_eq {ρ : Env} {w0 : Nat → Word} {v : State} {entry : Wor
     i < (w0 30).toNat ∧
       pairOperand ρ lane.val 12 = loadVal .lw entry (w0 12 + BitVec.ofNat 64 (4 * i)) := by
   let i := 2 * (ρ.w 39).toNat + lane.val
-  have head : Person.ConvNest.P0R.Holds ρ := by
-    have sub : Person.ConvNest.P0R.all
-        (fun q => Person.Fast.PairCellRightFrame.path.contains q) = true := by native_decide
+  have head : Person.Conv.FastPath.Right.VisitCheck.P0R.Holds ρ := by
+    have sub : Person.Conv.FastPath.Right.VisitCheck.P0R.all
+        (fun q => Person.Conv.FastPath.Right.Frame.path.contains q) = true := by native_decide
     intro q hq
     exact facts q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
-  obtain ⟨_, _, channel, _, _, _, _, _, _, stack⟩ := Person.ConvNest.headR head
+  obtain ⟨_, _, channel, _, _, _, _, _, _, stack⟩ := Person.Conv.FastPath.Right.VisitTable.headR head
   have laneBound := lane.isLt
   have hi : i < (w0 30).toNat := by rw [← regs 30 (by decide)]; dsimp [i]; omega
   refine ⟨hi, ?_⟩
@@ -248,8 +249,8 @@ theorem shift_operand_eq {ρ : Env} {w0 : Nat → Word} {v : State} {entry : Wor
 /-- A candidate visit preserves the whole shift array, including the words
 read by later channel pairs. -/
 theorem shift_frame {w0 : Nat → Word} {N k : Nat} {u v : State}
-    (seg : (spec.toSide (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa dec replayCode
-      Person.ConvHot.Drc w0 N).Seg k u v) :
+    (seg : (spec.toSide (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u) NoCompiler.ISA.RV64.Rel.Lowered.isa dec replayCode
+      Person.Program.Replacement.Hot.Drc w0 N).Seg k u v) :
     ∀ i, i < (w0 30).toNat → ∀ j, j < 4 →
       v.mem (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) =
         u.mem (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) := by
@@ -271,4 +272,4 @@ theorem shift_frame {w0 : Nat → Word} {N k : Nat} {u v : State}
     rw [BitVec.sub_zero, ← regs 2 (by decide), BitVec.toNat_sub, Nat.mod_eq_of_lt (by omega)]
     omega
 
-end Person.Fast.PairCellRightSegment
+end Person.Conv.FastPath.Right.Segment

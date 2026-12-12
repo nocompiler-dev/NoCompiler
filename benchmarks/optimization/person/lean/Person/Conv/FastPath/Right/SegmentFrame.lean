@@ -7,20 +7,20 @@ The segment's spec (the replay certificate with the cut's facts), its footprints
 entry and the packed values it reads (`packed_values`, `packed_from_end`), and the frame of a
 segment without a map jump (`frame_without_map`, `preserve_without_map`). -/
 
-namespace Person.Fast.PairCellRightSegment
+namespace Person.Conv.FastPath.Right.SegmentFrame
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (domSubAll_sub)
 open Person.Conv.FastPath.Right.Check (certSpec)
 open Person.Generated.Replay.Right (replayCode)
 
 def spec : Spec := { certSpec with
-  C := { certSpec.C with facts := Person.Fast.PairCellRightFrame.cutFacts }
-  ccs := [Person.RqContract.callR0] }
+  C := { certSpec.C with facts := Person.Conv.FastPath.Right.Frame.cutFacts }
+  ccs := [Person.Requant.ContractCandidate.callR0] }
 
 /-- Use the candidate requant's own contract during segment exploration. -/
 abbrev dec := decN spec.decX
 
-abbrev ends := spec.endsJ NoCompiler.ISA.RV64.Rel.Lowered.isa dec replayCode Person.ConvHot.Drc
+abbrev ends := spec.endsJ NoCompiler.ISA.RV64.Rel.Lowered.isa dec replayCode Person.Program.Replacement.Hot.Drc
 
 def scratchSpec : Spec := { spec with wzone := some (0, 136) }
 
@@ -99,23 +99,23 @@ theorem footprints_checked : footprints = true := by native_decide
 theorem dec_sound : DecSound dec := decN_sound spec.decX_sound
 
 theorem calls :
-    CallsOk (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
-      (spec.cfg NoCompiler.ISA.RV64.Rel.Lowered.isa replayCode Person.ConvHot.Drc) := by
+    CallsOk (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
+      (spec.cfg NoCompiler.ISA.RV64.Rel.Lowered.isa replayCode Person.Program.Replacement.Hot.Drc) := by
   intro C member
-  change C ∈ [Person.RqContract.callR0] at member
+  change C ∈ [Person.Requant.ContractCandidate.callR0] at member
   cases List.mem_singleton.mp member
-  change CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
-    Person.Conv.FinalImage.cRcF Person.ConvHot.Drc Person.RqContract.callR0
-  have included := domSubAll_sub (D' := Person.RqContract.DL) (D := Person.ConvHot.Drc)
+  change CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.Requant.ContractCandidate.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
+    Person.Conv.FinalImage.cRcF Person.Program.Replacement.Hot.Drc Person.Requant.ContractCandidate.callR0
+  have included := domSubAll_sub (D' := Person.Requant.Contract.DL) (D := Person.Program.Replacement.Hot.Drc)
     (by native_decide)
   have bound := Person.Conv.Code.instrEqDom_sound
-    (c := Person.RqFastL4.codeR) (c' := Person.Conv.FinalImage.cRcF) (D := Person.RqContract.DL)
+    (c := Person.Requant.Defs.codeR) (c' := Person.Conv.FinalImage.cRcF) (D := Person.Requant.Contract.DL)
     (by native_decide)
-  apply CallC.sem_extend Person.RqContract.rqR0_sem
+  apply CallC.sem_extend Person.Requant.ContractCandidate.rqR0_sem
   · intro state live
     exact ⟨included state.pc live.1, live.2⟩
   · intro state next live
-    change Step Person.RqFastL4.codeR Perm.top state next ↔
+    change Step Person.Requant.Defs.codeR Perm.top state next ↔
       Step Person.Conv.FinalImage.cRcF Perm.top state next
     constructor
     · intro step
@@ -197,7 +197,7 @@ theorem packed_values {ρ : Env} (holds : bufferInv.Holds spec.C.mem ρ)
   rw [packed]
   unfold Person.Conv.FastPath.Compare.fW Person.Conv.FastPath.Compare.sb
   rw [BitVec.ofInt_add, BitVec.ofInt_mul, Person.Conv.FastPath.Folds.sext_ofInt64,
-    Person.Conv.FastPath.Folds.sext_ofInt64, Person.ConvNest.lb_val, Person.ConvNest.lb_val,
+    Person.Conv.FastPath.Folds.sext_ofInt64, Person.Conv.FastPath.Left.Accumulator.lb_val, Person.Conv.FastPath.Left.Accumulator.lb_val,
     BitVec.shiftLeft_eq_mul_twoPow]
   simp only [Nat.add_mul, Nat.one_mul, BitVec.ofNat_add, BitVec.ofNat_mul, BitVec.ofNat_toNat]
   congr 3 <;> ac_rfl
@@ -271,35 +271,35 @@ theorem frame_without_map {e : End} (he : e ∈ ends) (noMap : mapRecs e.2.2 = [
     exact False.elim (List.not_mem_nil hm)) scratch outputs
 
 private theorem cellWord (ρ : Env) (e : Fin 2) :
-    (if e = 0 then Person.ConvNest.c0R else Person.ConvNest.c1R).W ρ =
-      (Person.Fast.PairCellRightFrame.storeAddr e).W ρ := by
+    (if e = 0 then Person.Conv.FastPath.Right.VisitTable.c0R else Person.Conv.FastPath.Right.VisitTable.c1R).W ρ =
+      (Person.Conv.FastPath.Right.Frame.storeAddr e).W ρ := by
   have he := e.isLt
   rcases (show e.val = 0 ∨ e.val = 1 by omega) with h | h
   · have eq : e = 0 := Fin.ext h
     subst e
-    simp only [ite_true, Person.ConvNest.c0R, Person.Fast.PairCellRightFrame.storeAddr,
-      Person.Fast.PairCellRightFrame.evenStore, Tm.W_rop, Tm.W_var, Tm.W_lit, evalR]
+    simp only [ite_true, Person.Conv.FastPath.Right.VisitTable.c0R, Person.Conv.FastPath.Right.Frame.storeAddr,
+      Person.Conv.FastPath.Right.Frame.evenStore, Tm.W_rop, Tm.W_var, Tm.W_lit, evalR]
     bv_omega
   · have eq : e = 1 := Fin.ext h
     subst e
-    simp only [show (1 : Fin 2) ≠ 0 by decide, ite_false, Person.ConvNest.c1R,
-      Person.Fast.PairCellRightFrame.storeAddr, Person.Fast.PairCellRightFrame.evenStore,
+    simp only [show (1 : Fin 2) ≠ 0 by decide, ite_false, Person.Conv.FastPath.Right.VisitTable.c1R,
+      Person.Conv.FastPath.Right.Frame.storeAddr, Person.Conv.FastPath.Right.Frame.evenStore,
       Tm.W_rop, Tm.W_var, Tm.W_lit, evalR]
     bv_omega
 
 /-- The packed words begin at the top of the ordinary scratch footprint.
 The current pair's output cells are below the stack. -/
-theorem packed_byte_separated {ρ : Env} (path : Person.Fast.PairCellRightFrame.path.Holds ρ)
+theorem packed_byte_separated {ρ : Env} (path : Person.Conv.FastPath.Right.Frame.path.Holds ρ)
     {i : Word} (bound : i.toNat < 256) {j : Nat} (byte : j < 8) :
     let x := ρ.w 2 + 136#64 + 8#64 * i + BitVec.ofNat 64 j
     ¬ (zoneR (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) 0 136).mem x ∧
       (∀ c ∈ cells, c.W ρ ≠ x) := by
-  have head : Person.ConvNest.P0R.Holds ρ := by
-    have sub : Person.ConvNest.P0R.all
-        (fun q => Person.Fast.PairCellRightFrame.path.contains q) = true := by native_decide
+  have head : Person.Conv.FastPath.Right.VisitCheck.P0R.Holds ρ := by
+    have sub : Person.Conv.FastPath.Right.VisitCheck.P0R.all
+        (fun q => Person.Conv.FastPath.Right.Frame.path.contains q) = true := by native_decide
     intro q hq
     exact path q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
-  have sp := (Person.ConvNest.headR head).2.2.2.2.2.2.2.2.2
+  have sp := (Person.Conv.FastPath.Right.VisitTable.headR head).2.2.2.2.2.2.2.2.2
   let x := ρ.w 2 + 136#64 + 8#64 * i + BitVec.ofNat 64 j
   change ¬ (zoneR (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) 0 136).mem x ∧ ∀ c ∈ cells, c.W ρ ≠ x
   have offset : (136#64 + 8#64 * i + BitVec.ofNat 64 j).toNat = 136 + 8 * i.toNat + j := by
@@ -320,10 +320,10 @@ theorem packed_byte_separated {ρ : Env} (path : Person.Fast.PairCellRightFrame.
     rw [BitVec.sub_zero, relative, offset]
     omega
   · intro c member
-    have shape : cells = [Person.ConvNest.c0R, Person.ConvNest.c1R] := by native_decide
+    have shape : cells = [Person.Conv.FastPath.Right.VisitTable.c0R, Person.Conv.FastPath.Right.VisitTable.c1R] := by native_decide
     rw [shape] at member
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-    have below e := Person.Fast.PairCellRightFrame.storeAddr_below_sp path e
+    have below e := Person.Conv.FastPath.Right.Frame.storeAddr_below_sp path e
     rcases member with rfl | rfl
     · have eq := cellWord ρ 0
       simp only [ite_true] at eq
@@ -345,7 +345,7 @@ theorem preserve_without_map {e : End} (he : e ∈ ends) (noMap : mapRecs e.2.2 
     (nextMemory : next.m spec.C.mem = e.1.mem.M ρ)
     (base : B.base.W next = B.base.W ρ) (count : B.N.W next = B.N.W ρ)
     (contents : ∀ i, i < B.N.W next → B.Hv next i = B.Hv ρ i)
-    (headFacts : Person.Fast.PairCellRightFrame.path.Holds ρ)
+    (headFacts : Person.Conv.FastPath.Right.Frame.path.Holds ρ)
     (bufferAddress : B.base.W next = ρ.w 2 + 136#64)
     (depthBound : (B.N.W next).toNat ≤ 256) :
     B.Holds spec.C.mem next := by
@@ -358,30 +358,30 @@ theorem preserve_without_map {e : End} (he : e ∈ ends) (noMap : mapRecs e.2.2 
   exact frame_without_map he noMap path scratch outputs
 
 theorem below_output_separated {ρ : Env}
-    (facts : Person.Fast.PairCellRightFrame.path.Holds ρ) {x : Word}
+    (facts : Person.Conv.FastPath.Right.Frame.path.Holds ρ) {x : Word}
     (below : x.toNat < (ρ.w 29).toNat) :
     ¬ (zoneR (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) 0 136).mem x ∧ (∀ c ∈ cells, c.W ρ ≠ x) := by
-  have head : Person.ConvNest.P0R.Holds ρ := by
-    have sub : Person.ConvNest.P0R.all
-        (fun q => Person.Fast.PairCellRightFrame.path.contains q) = true := by native_decide
+  have head : Person.Conv.FastPath.Right.VisitCheck.P0R.Holds ρ := by
+    have sub : Person.Conv.FastPath.Right.VisitCheck.P0R.all
+        (fun q => Person.Conv.FastPath.Right.Frame.path.contains q) = true := by native_decide
     intro q hq
     exact facts q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
-  obtain ⟨_, _, _, _, _, _, _, _, outSp, sp⟩ := Person.ConvNest.headR head
-  have ordered := Person.ConvNest.fact_of facts (show Tm.bnot (.br .bltu
+  obtain ⟨_, _, _, _, _, _, _, _, outSp, sp⟩ := Person.Conv.FastPath.Right.VisitTable.headR head
+  have ordered := Person.Conv.FastPath.Left.VisitTable.fact_of facts (show Tm.bnot (.br .bltu
       (.rop .add (.var 29) (.rop .mul (.rop .mul (.var 3) (.var 4)) (.var 30))) (.var 29)) ∈
-      Person.Fast.PairCellRightFrame.cutFacts by native_decide)
+      Person.Conv.FastPath.Right.Frame.cutFacts by native_decide)
   simp only [Tm.B_bnot, Tm.B_br, Tm.W_var, Tm.W_rop, Tm.W_lit, evalBr,
     evalR, Bool.not_eq_true', BitVec.ult] at ordered
-  have noWrap := Person.NestArith.nowrap (BitVec.le_def.mpr
+  have noWrap := Person.Conv.Arithmetic.Below.nowrap (BitVec.le_def.mpr
     (Nat.le_of_not_gt (of_decide_eq_false ordered)))
-  rw [(Person.ConvNest.offR head).2.2.1] at noWrap
+  rw [(Person.Conv.FastPath.Right.VisitTable.offR head).2.2.1] at noWrap
   rw [Nat.mod_eq_of_lt noWrap] at outSp
   refine ⟨?_, ?_⟩
   · change ¬ (x - (ρ.w 2 - 0#64)).toNat < 136
     rw [BitVec.sub_zero, BitVec.toNat_sub, Nat.mod_eq_of_lt (by omega)]
     omega
   · intro c hc
-    have shape : cells = [Person.ConvNest.c0R, Person.ConvNest.c1R] := by native_decide
+    have shape : cells = [Person.Conv.FastPath.Right.VisitTable.c0R, Person.Conv.FastPath.Right.VisitTable.c1R] := by native_decide
     rw [shape] at hc
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl
@@ -389,45 +389,45 @@ theorem below_output_separated {ρ : Env}
       simp only [ite_true] at eq
       rw [eq]
       intro h
-      have lower := (Person.Fast.PairCellRightFrame.storeAddr_output_range facts 0).1
+      have lower := (Person.Conv.FastPath.Right.Frame.storeAddr_output_range facts 0).1
       rw [h] at lower
       omega
     · have eq := cellWord ρ 1
       simp only [show (1 : Fin 2) ≠ 0 by decide, ite_false] at eq
       rw [eq]
       intro h
-      have lower := (Person.Fast.PairCellRightFrame.storeAddr_output_range facts 1).1
+      have lower := (Person.Conv.FastPath.Right.Frame.storeAddr_output_range facts 1).1
       rw [h] at lower
       omega
 
 theorem filter_address_below {ρ : Env}
-    (facts : Person.Fast.PairCellRightFrame.path.Holds ρ) {channel i : Word}
+    (facts : Person.Conv.FastPath.Right.Frame.path.Holds ρ) {channel i : Word}
     (index : i.toNat < (ρ.w 31).toNat) (hc : channel.toNat < (ρ.w 30).toNat) :
     (ρ.w 16 + channel * ρ.w 31 + i).toNat < (ρ.w 29).toNat := by
-  have hd := Person.ConvNest.fact_of facts (show Tm.bnot (.br .bltu (.lit 256) (.var 31)) ∈
-    Person.Fast.PairCellRightFrame.cutFacts by native_decide)
-  have hO := Person.ConvNest.fact_of facts (show Tm.bnot (.br .bltu (.lit 256) (.var 30)) ∈
-    Person.Fast.PairCellRightFrame.cutFacts by native_decide)
-  have lo := Person.ConvNest.fact_of facts (show Tm.bnot (.br .bltu
+  have hd := Person.Conv.FastPath.Left.VisitTable.fact_of facts (show Tm.bnot (.br .bltu (.lit 256) (.var 31)) ∈
+    Person.Conv.FastPath.Right.Frame.cutFacts by native_decide)
+  have hO := Person.Conv.FastPath.Left.VisitTable.fact_of facts (show Tm.bnot (.br .bltu (.lit 256) (.var 30)) ∈
+    Person.Conv.FastPath.Right.Frame.cutFacts by native_decide)
+  have lo := Person.Conv.FastPath.Left.VisitTable.fact_of facts (show Tm.bnot (.br .bltu
       (.rop .add (.var 16) (.rop .mul (.var 30) (.var 31))) (.var 16)) ∈
-      Person.Fast.PairCellRightFrame.cutFacts by native_decide)
-  have hi := Person.ConvNest.fact_of facts (show Tm.bnot (.br .bltu (.var 29)
+      Person.Conv.FastPath.Right.Frame.cutFacts by native_decide)
+  have hi := Person.Conv.FastPath.Left.VisitTable.fact_of facts (show Tm.bnot (.br .bltu (.var 29)
       (.rop .add (.var 16) (.rop .mul (.var 30) (.var 31)))) ∈
-      Person.Fast.PairCellRightFrame.cutFacts by native_decide)
+      Person.Conv.FastPath.Right.Frame.cutFacts by native_decide)
   simp only [Tm.B_bnot, Tm.B_br, Tm.W_var, Tm.W_rop, Tm.W_lit, evalBr, evalR,
     Bool.not_eq_true', BitVec.ult] at hd hO lo hi
   have hd' : (ρ.w 31).toNat ≤ 256 := Nat.le_of_not_gt (of_decide_eq_false hd)
   have hO' : (ρ.w 30).toNat ≤ 256 := Nat.le_of_not_gt (of_decide_eq_false hO)
   have size : (ρ.w 30 * ρ.w 31).toNat = (ρ.w 30).toNat * (ρ.w 31).toNat :=
-    Person.NestArith.mulN' _ _ (Nat.lt_of_le_of_lt (Nat.mul_le_mul hO' hd') (by decide))
-  obtain ⟨addr, below⟩ := Person.NestArith.below
+    Person.Conv.Arithmetic.RightVisit.mulN' _ _ (Nat.lt_of_le_of_lt (Nat.mul_le_mul hO' hd') (by decide))
+  obtain ⟨addr, below⟩ := Person.Conv.Arithmetic.Below.below
     (BitVec.le_def.mpr (Nat.le_of_not_gt (of_decide_eq_false lo)))
     (BitVec.le_def.mpr (Nat.le_of_not_gt (of_decide_eq_false hi)))
     (k := channel.toNat * (ρ.w 31).toNat + i.toNat)
-    (by rw [size]; exact Person.NestArith.rowR hc index)
+    (by rw [size]; exact Person.Conv.Arithmetic.RightVisit.rowR hc index)
   simp only [BitVec.ofNat_add, BitVec.ofNat_mul, BitVec.ofNat_toNat,
     BitVec.setWidth_eq, ← BitVec.add_assoc] at addr
   rw [addr]
   exact below
 
-end Person.Fast.PairCellRightSegment
+end Person.Conv.FastPath.Right.SegmentFrame

@@ -8,7 +8,7 @@ existing pair finish (`finish_pair_progress`) with the requant arguments of
 namespace Person.Fast.RightCellReplay
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.Conv.FinalImage (cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 def finW (x a b c : Word) : Word := evalR .min (evalR .max (evalRW .addw x a) b) c
 
@@ -16,7 +16,7 @@ def A0 (f : State) : Word :=
   if zeroBiasT.B (envOf f) = true then lane0T.W (envOf f)
   else (Tm.rwop .addw biasET lane0T).W (envOf f)
 def rq0 (f : State) : Word :=
-  Person.RqContract.u 110 (A0 f) (multET.W (envOf f)) (shiftET.W (envOf f))
+  Person.Requant.ContractCandidate.u 110 (A0 f) (multET.W (envOf f)) (shiftET.W (envOf f))
 def byte0 (f : State) : Word := finW (rq0 f) (f.reg 25) (f.reg 27) (f.reg 9)
 def mem1 (f : State) : Word → Byte := Machine.writeLE f.mem (f.reg 23 - 1) (byte0 f).toNat 1
 def carry (f : State) : Word := carryT.W (envOf f)
@@ -28,19 +28,19 @@ def A1 (f : State) : Word :=
 def M1 (f : State) : Word := loadVal .lw (mem1 f) (evalR .add (f.reg 22) 0)
 def S1 (f : State) : Word := loadVal .lw (mem1 f) (evalR .add (f.reg 19) 0)
 def byte1 (f : State) : Word :=
-  finW (Person.RqContract.u 110 (A1 f) (M1 f) (S1 f)) (f.reg 25) (f.reg 27) (f.reg 9)
+  finW (Person.Requant.ContractCandidate.u 110 (A1 f) (M1 f) (S1 f)) (f.reg 25) (f.reg 27) (f.reg 9)
 
 private theorem regN_eq' {u : State} {r : Nat} (hr : r < 32) : Rel.regN u r = u.reg ⟨r, hr⟩ := by
   simp [Rel.regN, hr]
 
 private theorem rq_a0 {s u : State} (h : RequantPost s u) :
-    u.reg 10 = Person.RqContract.u 110 (s.reg 10) (s.reg 11) (s.reg 12) := by
+    u.reg 10 = Person.Requant.ContractCandidate.u 110 (s.reg 10) (s.reg 11) (s.reg 12) := by
   have := h.2.2.2 10 (by decide)
   rw [regN_eq' (by decide)] at this
   exact this
 
 private theorem rq_keep {s u : State} (h : RequantPost s u) (r : Nat) (hr : r < 32)
-    (hn : Person.RqContract.callR0.outs.lookup r = none) : u.reg ⟨r, hr⟩ = s.reg ⟨r, hr⟩ := by
+    (hn : Person.Requant.ContractCandidate.callR0.outs.lookup r = none) : u.reg ⟨r, hr⟩ = s.reg ⟨r, hr⟩ := by
   have := h.2.2.2 r hr
   rw [hn] at this
   simpa [Rel.regN, hr] using this
@@ -68,10 +68,10 @@ private theorem advance_transport' {s d u : State}
 private theorem requant_carried' {s u : State} (h : RequantPost s u)
     (r : Reg) (member : r ∈ PackDot.carried) : u.reg r = s.reg r := by
   have absent := List.all_eq_true.mp
-    (show PackDot.carried.all (fun r => (Person.RqContract.callR0.outs.lookup r.val).isNone) =
+    (show PackDot.carried.all (fun r => (Person.Requant.ContractCandidate.callR0.outs.lookup r.val).isNone) =
       true by decide +kernel) r member
   have pin := h.2.2.2 r.val r.isLt
-  cases found : Person.RqContract.callR0.outs.lookup r.val with
+  cases found : Person.Requant.ContractCandidate.callR0.outs.lookup r.val with
   | none =>
     rw [found] at pin
     simpa only [Rel.regN, r.isLt, dite_true] using pin
@@ -163,7 +163,7 @@ theorem finish_pair_bytes {s : State} (pc : s.pc = 0x10e4b8) (live : s.exit = no
         (evalR .add (loadVal .ld (mem1 s) (evalR .add (b.reg 2) 96)) 0)) (b.reg 8)) 0 = _
       rw [b8, regsB 2 (by decide)]
       rfl
-  have d10 : d.reg 10 = Person.RqContract.u 110 (A1 s) (M1 s) (S1 s) := by
+  have d10 : d.reg 10 = Person.Requant.ContractCandidate.u 110 (A1 s) (M1 s) (S1 s) := by
     rw [rq_a0 postD, c10, c11, c12]
   have memD : d.mem = mem1 s := postD.2.2.1.trans memC'
   refine ⟨u, m, ⟨⟨⟨⟨⟨pcU, pixelsU⟩, ?_⟩, advance_transport' regsU outD regsD⟩, branch⟩, ?_, ?_⟩,

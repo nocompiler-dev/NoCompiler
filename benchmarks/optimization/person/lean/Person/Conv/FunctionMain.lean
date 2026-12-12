@@ -9,8 +9,8 @@ open NoCompiler.ISA.RV64.Rel
 ConvPerChannel — the entry jump at `0x8d3e8` (the call into `nc_conv_patch`), the original's body
 at `0x8d3ec` (reached through the fallback `nc_fallback`: the trampoline `addi sp, sp, -352;
 j 0x8d3ec` at `0x10e61c`, the original's first instruction then the rest of it), requant at
-`0x8dbf4` (the fast one, `Person.RqFastL4.codeR`), and `conv_cand.o` linked at `0x10e000`
-(`Person.ConvGuard.codeI`). The original `cLc`: ConvPerChannel and requant from person-orig.
+`0x8dbf4` (the fast one, `Person.Requant.Defs.codeR`), and `conv_cand.o` linked at `0x10e000`
+(`Person.Conv.Guard.ImageCode.codeI`). The original `cLc`: ConvPerChannel and requant from person-orig.
 
 **The contract** (`Pre`, `Obs`):
 - LP64 entry: pc at the entry, `ra` outside the function's code and 4-aligned, `sp` 16-aligned
@@ -26,23 +26,26 @@ j 0x8d3ec` at `0x10e61c`, the original's first instruction then the rest of it),
 The theorems are in `Person.Conv.Function` (`conv_fn` for this program, `conv_fn_obj` for the `.o`
 linked against the original requant): with the guard true the fast path (`fast_same`), with it
 false the patch and guard leave every register but `t0..t6` and memory outside the 104 bytes
-below `sp` as the original's first instruction does (`Person.ConvGuard.guard_false_img`), and the
-original's body goes on (`Person.ConvFn.fallback_fast` / `fallback_orig`). -/
+below `sp` as the original's first instruction does (`Person.Conv.Guard.Image.guard_false_img`), and the
+original's body goes on (`Person.Conv.Fallback.FastRequant.fallback_fast` / `fallback_orig`). -/
 
 set_option maxRecDepth 100000
 
-namespace Person.ConvFn
+namespace Person.Conv.FunctionMain
+open Person.Conv.Contract
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
 open NoCompiler.Machine NoCompiler.Rel.Replacement
-open Person.ConvHot (Drc ec Dc Dq)
+open Person.Program.Replacement.Hot (Drc ec Dc Dq)
 open Person.Conv.FinalImage (cLc cRcF)
-open Person.ConvGuard (codeI DI eI codeA DA eA certAlI guard_false_img stepA codeA_run Hyp Guard)
+open Person.Conv.Guard.ImageCode (codeI DI eI codeA DA eA certAlI)
+open Person.Conv.Guard.Image (guard_false_img stepA codeA_run)
+open Person.Conv.Guard.Basic (Hyp Guard)
 open Person.Conv.Code (instrEqDomB instrEqDom_sound)
 
 /-- The candidate program's code over `Drc` (see the module comment). -/
 def cRF : Code :=
   ⟨0x8d3e8#64, #[Person.Conv.Code.jumpW] ++ cLc.words.extract 1 515 ++
-    Person.RqFastL4.codeR.words ++ Array.replicate 131296 0#32 ++ codeI.words⟩
+    Person.Requant.Defs.codeR.words ++ Array.replicate 131296 0#32 ++ codeI.words⟩
 
 /-- The original's body, which `cRcF` leaves as holes. -/
 def bodyD : Dom := [(0x8d3ec, 0x8db84 - 0x8d3ec)]
@@ -54,7 +57,7 @@ theorem c0_none (p : Word) : c0.instr p = none := by
 
 theorem drc_split (p : Word) (h : Drc.mem p) : (Dc ++ Dq).mem p ∨ bodyD.mem p := by
   unfold Machine.Dom.mem at h ⊢
-  simp only [Person.ConvHot.Drc, bodyD, List.any_append, Bool.or_eq_true] at h ⊢
+  simp only [Person.Program.Replacement.Hot.Drc, bodyD, List.any_append, Bool.or_eq_true] at h ⊢
   rcases h with (h | h) | h
   · exact .inl (.inl h)
   · exact .inr h
@@ -62,7 +65,7 @@ theorem drc_split (p : Word) (h : Drc.mem p) : (Dc ++ Dq).mem p ∨ bodyD.mem p 
 
 theorem dcq_drc (p : Word) (h : (Dc ++ Dq).mem p) : Drc.mem p := by
   unfold Machine.Dom.mem at h ⊢
-  simp only [Person.ConvHot.Drc, List.any_append, Bool.or_eq_true] at h ⊢
+  simp only [Person.Program.Replacement.Hot.Drc, List.any_append, Bool.or_eq_true] at h ⊢
   rcases h with h | h
   · exact .inl (.inl h)
   · exact .inr h
@@ -121,4 +124,4 @@ theorem jal_at_ecF : cRF.instr ec = some (.jal 0 0x80c18#21) := by
   exact e ▸ Person.Conv.Candidate.jal_at_ec
 
 
-end Person.ConvFn
+end Person.Conv.FunctionMain

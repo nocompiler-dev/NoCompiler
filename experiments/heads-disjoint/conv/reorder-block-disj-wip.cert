@@ -21,7 +21,7 @@ zone 0
 
 # requant (shared, 0x8dbf4): each call is one step (Gen summ), its 4 branches merged as ite
 call 0x8dbf4
-contract L 0x8dbf4 Person.RqContract.callL 10:0 11:1 12:2 13:3 14:4 15:5
+contract L 0x8dbf4 Person.Requant.Contract.callL 10:0 11:1 12:2 13:3 14:4 15:5
 
 reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   vars b y x oc FS IS OS j p P D8

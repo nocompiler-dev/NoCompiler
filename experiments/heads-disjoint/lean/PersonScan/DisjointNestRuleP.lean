@@ -8,9 +8,8 @@ invariant. Neither cut pins `ra`, but every replayed visit needs it aligned, so
 segment-chain properties of `reorder_sound`. -/
 namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast
 open Person.Conv.FinalImage (cLc cRcF)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 
 private abbrev M := PairCellReorder.mach
 private abbrev L := DisjointLeftVisit.spec
@@ -61,9 +60,9 @@ theorem disjoint_nest_of_visitsP {w : Nat → Word} {NL NR : Nat}
       (∀ F : State → State → Prop, (∀ a, F a a) → (∀ a b c, F a b → F b c → F a c) →
         (∀ k u u', (sideP R cRcF w NR rightModel PR).Inv k u →
           (sideP R cRcF w NR rightModel PR).Seg k u u' → F u u') → F r v) := by
-  have okL := spec_ok_atP (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) DisjointLeftVisit.dec_sound
+  have okL := spec_ok_atP (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u) DisjointLeftVisit.dec_sound
     (by decide +kernel) DisjointLeftVisit.visit_checked w NL startL visitsL
-  have okR := spec_ok_atP (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) DisjointVisit.dec_sound
+  have okR := spec_ok_atP (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.Requant.ContractCandidate.u) DisjointVisit.dec_sound
     (by decide +kernel) right_nest_visit w NR startR visitsR
   have zone : R.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w = L.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w := rfl
   rw [zone] at okR

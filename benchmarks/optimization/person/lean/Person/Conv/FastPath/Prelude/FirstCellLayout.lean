@@ -6,9 +6,8 @@ open NoCompiler.ISA.RV64
 /-! Output placement for the candidate cut. The placement facts refer to
 the actual byte spans of the output and of the block's stack allocation. -/
 namespace Person.Conv.FastPath.Prelude.FirstCellLayout
-open Person.Fast
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
-open Person.ConvNest
+open Person.Conv.FastPath.Left.VisitCheck Person.Conv.FastPath.Right.VisitTable
 
 def orderedOutput : Tm :=
   .bnot (.br .bltu (.var 2) (.rop .add oT lT))
@@ -19,7 +18,7 @@ def outputNoWrap : Tm := orT (NLemma.leT oT (.rop .add oT lT))
   (eqT (.rop .add oT lT) (.lit 0))
 
 def cutFacts : List Tm :=
-  PairCellRightFrame.cutFacts.filter (fun f => f != orderedOutput && f != strictOutputEnd) ++
+  Right.Frame.cutFacts.filter (fun f => f != orderedOutput && f != strictOutputEnd) ++
     outputNoWrap :: Person.Conv.FastPath.Right.OutputZoneRows.gapFacts
 
 def cut : Cut := { Person.Generated.Replay.Right.replaySpec.C with facts := cutFacts }
@@ -89,8 +88,8 @@ theorem placement_stable {a b : Env} (fixed : ∀ i, i < 32 → a.w i = b.w i)
 /-- Every packed byte lies inside the block frame and beyond the
 ordinary scratch. The two output cells need only miss that frame. -/
 theorem packed_byte_separated_of_cells {ρ : Env}
-    (outside : 2384 ≤ (Person.ConvNest.c0R.W ρ - ρ.w 2).toNat ∧
-      2384 ≤ (Person.ConvNest.c1R.W ρ - ρ.w 2).toNat)
+    (outside : 2384 ≤ (Person.Conv.FastPath.Right.VisitTable.c0R.W ρ - ρ.w 2).toNat ∧
+      2384 ≤ (Person.Conv.FastPath.Right.VisitTable.c1R.W ρ - ρ.w 2).toNat)
     {i : Word} (bound : i.toNat < 256) {j : Nat} (byte : j < 8) :
     let x := ρ.w 2 + 136#64 + 8#64 * i + BitVec.ofNat 64 j
     ¬ (zoneR (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) 0 136).mem x ∧
@@ -149,7 +148,7 @@ theorem initial_inv {w : Nat → Word} {p r : Env} {t v : State}
 /-- Populate the replacement facts from the actual byte intervals and
 retain the generated arithmetic and operand facts at the replay cut. -/
 theorem facts_of_ranges {ρ : Env}
-    (other : ∀ f ∈ PairCellRightFrame.cutFacts, f ≠ orderedOutput → f ≠ strictOutputEnd → f.B ρ = true)
+    (other : ∀ f ∈ Right.Frame.cutFacts, f ≠ orderedOutput → f ≠ strictOutputEnd → f.B ρ = true)
     (outNoWrap : (ρ.w 29).toNat + (lT.W ρ).toNat ≤ 2 ^ 64)
     (nonempty : 0 < (lT.W ρ).toNat)
     (disjoint : ∀ x, (⟨ρ.w 29, (lT.W ρ).toNat⟩ : Region).mem x →
@@ -170,15 +169,14 @@ theorem facts_of_ranges {ρ : Env}
 end Person.Conv.FastPath.Prelude.FirstCellLayout
 
 namespace Person.Conv.FastPath.Prelude.FirstCellLayout
-open Person.Fast
 open NoCompiler NoCompiler.Rel
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 
 /-- The block SP and return link are shared by the original state and the
 candidate data view because both are ordinary register observations. -/
 theorem common_binding {l r : State} {Z : Word → Prop} {w : Nat → Word}
-    (data : AgZ Z l r) (left : Person.ConvReorder.WB l w) :
-    Person.ConvReorder.WB r w := by
+    (data : AgZ Z l r) (left : Person.Conv.FastPath.Epilogue.WB l w) :
+    Person.Conv.FastPath.Epilogue.WB r w := by
   have sp : l.reg Reg.sp = r.reg Reg.sp := data.reg (some Reg.sp) rfl
   have link : l.reg Reg.ra = r.reg Reg.ra := data.reg (some Reg.ra) rfl
   change w 2 = r.reg 2 - 2384#64 ∧ w 1 = r.reg 1

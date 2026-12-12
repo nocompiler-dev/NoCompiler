@@ -6,7 +6,7 @@ open NoCompiler.ISA.RV64.Rel
 
 set_option maxHeartbeats 2500000
 
-namespace Person.Fast
+namespace Person.Conv.FastPath.Prelude.EntryReplay
 
 namespace LPrelude
 open NoCompiler NoCompiler.Rel
@@ -194,46 +194,46 @@ def sliceMatches (big small : Code) : Bool :=
       (big.fetch (small.base + BitVec.ofNat 64 (4 * i)) == some word) && (decode word).isSome
 
 private theorem right_slice (c : Code)
-    (same : sliceMatches Person.ConvGuard.codeI c = true) :
-    fetched Person.ConvHot.imgR c = true := by
+    (same : sliceMatches Person.Conv.Guard.ImageCode.codeI c = true) :
+    fetched Person.Program.Replacement.HotImage.imgR c = true := by
   apply List.all_eq_true.mpr
   intro i hi
   have h := List.all_eq_true.mp same i hi
   change (match c.words[i]? with
     | none => false
     | some word =>
-      (Person.ConvGuard.codeI.fetch (c.base + BitVec.ofNat 64 (4 * i)) == some word) &&
+      (Person.Conv.Guard.ImageCode.codeI.fetch (c.base + BitVec.ofNat 64 (4 * i)) == some word) &&
         (decode word).isSome) = true at h
-  change (Person.ConvHot.imgR.fetch (c.base + BitVec.ofNat 64 (4 * i)) ==
+  change (Person.Program.Replacement.HotImage.imgR.fetch (c.base + BitVec.ofNat 64 (4 * i)) ==
     (c.words[i]?).map (fun w => (.ordinary, w))) = true
   cases hw : c.words[i]? with
   | none => simp [hw] at h
   | some word =>
     rw [hw] at h
     obtain ⟨fetch, decode⟩ := Bool.and_eq_true_iff.mp h
-    exact beq_iff_eq.mpr (bound_word Person.ConvHot.bindI (beq_iff_eq.mp fetch) decode)
+    exact beq_iff_eq.mpr (bound_word Person.Program.Replacement.HotImage.bindI (beq_iff_eq.mp fetch) decode)
 
 theorem left_fetched : fetched Person.Program.Original.imgL LPrelude.code = true := by
   rw [fetched, fetchedWith, Person.Program.Original.fetchL]
   decide +kernel
 
-theorem jump_fetched : fetched Person.ConvHot.imgR RJump.code = true := by
-  rw [fetched, fetchedWith, Person.ConvHot.fetchR]
+theorem jump_fetched : fetched Person.Program.Replacement.HotImage.imgR RJump.code = true := by
+  rw [fetched, fetchedWith, Person.Program.Replacement.HotImage.fetchR]
   decide +kernel
 
-theorem patch_fetched : fetched Person.ConvHot.imgR RPatch.code = true := by
+theorem patch_fetched : fetched Person.Program.Replacement.HotImage.imgR RPatch.code = true := by
   exact right_slice _ (by decide +kernel)
 
-theorem repack_fetched : fetched Person.ConvHot.imgR RRepackStep.code = true := by
+theorem repack_fetched : fetched Person.Program.Replacement.HotImage.imgR RRepackStep.code = true := by
   exact right_slice _ (by decide +kernel)
 
-theorem post_fetched : fetched Person.ConvHot.imgR RPostMapGuarded.code = true := by
+theorem post_fetched : fetched Person.Program.Replacement.HotImage.imgR RPostMapGuarded.code = true := by
   exact right_slice _ (by decide +kernel)
 
-theorem setup_fetched : fetched Person.ConvHot.imgR RSetup.code = true :=
+theorem setup_fetched : fetched Person.Program.Replacement.HotImage.imgR RSetup.code = true :=
   right_slice _ (by decide +kernel)
 
-theorem split_body_fetched : fetched Person.ConvHot.imgR RBody.code = true :=
+theorem split_body_fetched : fetched Person.Program.Replacement.HotImage.imgR RBody.code = true :=
   right_slice _ (by decide +kernel)
 
 #print axioms jump_fetched
@@ -247,4 +247,4 @@ theorem split_body_fetched : fetched Person.ConvHot.imgR RBody.code = true :=
 #print axioms RPostMapGuarded.checked
 end PersonReplayChecks
 
-end Person.Fast
+end Person.Conv.FastPath.Prelude.EntryReplay

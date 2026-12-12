@@ -7,7 +7,8 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 set_option nocompiler.native true
 
-namespace Person.ConvGuard
+namespace Person.Conv.Guard.ImageAligned
+open Person.Conv.Guard.ImageCode
 open NoCompiler NoCompiler.Rel
 
 theorem rel_ok_AlI : check codeI DI eI codeA DA eA certAlI = true := by nocompiler_kernel
@@ -15,4 +16,4 @@ theorem rel_ok_AlI : check codeI DI eI codeA DA eA certAlI = true := by nocompil
 theorem partial_equiv_AlI : PartialEquiv codeI DI eI codeA DA eA certAlI.Pre certAlI.obs :=
   (check_soundU rel_ok_AlI).noUni (by native_decide)
 
-end Person.ConvGuard
+end Person.Conv.Guard.ImageAligned

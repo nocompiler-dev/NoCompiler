@@ -6,14 +6,15 @@ import Person.Requant.Region
 
 The candidate (`codeR`) executed symbolically once (`runR`). Its a0 is the original's function
 `uL 0` wherever the precondition holds (`rq_eq`): from the existing region equivalence
-(`Person.RqFastL4.region_equiv`) at an entry state built from the three arguments, with the two
+(`Person.Requant.Region.region_equiv`) at an entry state built from the three arguments, with the two
 runs read through the contracts. So a call of either requant gives a0 = `uf 0 a0 a1 a2`.
 -/
-namespace Person.RqContract
+namespace Person.Requant.ContractCandidate
+open Person.Requant.Contract
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 def runR : Option Side :=
-  summ NoCompiler.ISA.RV64.Rel.Lowered.isa Person.RqFastL4.codeR DL (fun op m a => .ld op m a) none 200 (CallC.entry 0x8dbf4)
+  summ NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Requant.Defs.codeR DL (fun op m a => .ld op m a) none 200 (CallC.entry 0x8dbf4)
 
 def tR : Side := runR.getD (CallC.entry 0)
 
@@ -50,7 +51,7 @@ theorem tR_pure : [10, 12, 13, 14, 15, 16, 17].all (fun r => (tR.regs r).pure' &
     (tR.regs r).vars.all (fun i => i == 10 || i == 11 || i == 12)) = true := by
   native_decide
 
-theorem rqR0_sem : CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra Person.RqFastL4.codeR DL callR0 := by
+theorem rqR0_sem : CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra Person.Requant.Defs.codeR DL callR0 := by
   refine CallC.sem_of_summ (NoCompiler.ISA.RV64.Rel.Lowered.symU u) rfl (fun _ => rfl) (fun _ _ _ => trivial)
     (fuel := 200) runR_eq (fun _ _ _ => True) (fun _ _ _ _ _ => trivial)
     (fun w h => by simp only [callR0, decide_eq_true_eq] at h; exact h) tR_pc tR_mem tR_keep ?_
@@ -73,4 +74,4 @@ theorem rqR0_sem : CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU u) NoCompile
   simp only [Bool.or_eq_true, beq_iff_eq] at this
   rcases this with (rfl | rfl) | rfl <;> simp [envA]
 
-end Person.RqContract
+end Person.Requant.ContractCandidate

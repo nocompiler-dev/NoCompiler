@@ -3,7 +3,7 @@ import Person.Conv.FastPath.Prelude.FirstCellLayout
 /-! Decoder rows for the right visit that use coordinates and count
 bounds independently of where the output is allocated. -/
 namespace Person.Conv.FastPath.Right.DisjointVisit
-open Person.ConvNest
+open Person.Conv.FastPath.Left.VisitCheck Person.Conv.FastPath.Left.VisitTable Person.Conv.FastPath.Right.VisitCheck Person.Conv.FastPath.Right.VisitTable
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Conv.FastPath.Right.OutputZoneRows (coordinate coordinateFacts gapRows gapRows_ok)
 
@@ -101,7 +101,7 @@ private theorem ownRows_ok : TabOk ownRows := by
   · rw [norm_B, eqT_B, NR_eq, lT_eq]
     obtain ⟨he, h3, h4, h5, h6⟩ := dimensions hP
     simp only [ Tm.W_rop, Tm.W_var, Tm.W_lit, Tm.W_rwop, evalR, beq_iff_eq]
-    have e := (NestArith.srlw_half (ρ.w 30) h6 he).1
+    have e := (Arithmetic.RightVisit.srlw_half (ρ.w 30) h6 he).1
     rw [h3]
     generalize evalRW .srlw (ρ.w 30) 1#64 = s at e ⊢
     rw [← e]
@@ -111,7 +111,7 @@ private theorem ownRows_ok : TabOk ownRows := by
     obtain ⟨he, h3, h4, h5, h6⟩ := dimensions hP
     simp only [ Tm.W_rop, Tm.W_var, Tm.W_lit, Tm.W_rwop, evalR]
     apply decide_eq_true
-    have e := (NestArith.srlw_half (ρ.w 30) h6 he).2
+    have e := (Arithmetic.RightVisit.srlw_half (ρ.w 30) h6 he).2
     have hP' : (ρ.w 41).toNat ≤ 16384 := by
       rw [h3, BitVec.toNat_mul, Nat.mod_eq_of_lt (by have := Nat.mul_le_mul h4 h5; omega)]
       have := Nat.mul_le_mul h4 h5; omega
@@ -150,13 +150,13 @@ private theorem crossRows_ok : TabOk crossRows := by
       have pP : (ρ.w 105).toNat = (ρ.w 3).toNat * (ρ.w 4).toNat := by rw [hPb]; exact hHW
       have := Nat.mul_le_mul (Nat.le_of_lt (by omega : (ρ.w 104).toNat < (ρ.w 3).toNat * (ρ.w 4).toNat)) h6
       omega
-    have qa := NestArith.mulN' (ρ.w 40) (ρ.w 30) (by omega)
-    have qb := NestArith.mulN' (ρ.w 104) (ρ.w 30) (by omega)
-    try simp only [NestArith.c0form] at e
-    have eN := NestArith.offEq _ _ _ _ _ _ _ _ _ qa qb (by omega) (by omega) j0 j1 (by simp) (by simp) e
+    have qa := Arithmetic.RightVisit.mulN' (ρ.w 40) (ρ.w 30) (by omega)
+    have qb := Arithmetic.RightVisit.mulN' (ρ.w 104) (ρ.w 30) (by omega)
+    try simp only [Arithmetic.RightVisit.c0form] at e
+    have eN := Arithmetic.RightVisit.offEq _ _ _ _ _ _ _ _ _ qa qb (by omega) (by omega) j0 j1 (by simp) (by simp) e
     try simp only [BitVec.toNat_ofNat] at eN
     have hpj : (ρ.w 40).toNat = (ρ.w 104).toNat ∧ (ρ.w 39).toNat = (ρ.w 103).toNat := by
-      exact NestArith.blk2 (by omega) (by omega) x0 x1 eN
+      exact Arithmetic.RightVisit.blk2 (by omega) (by omega) x0 x1 eN
     have ep : ρ.w 40 = ρ.w 104 := BitVec.eq_of_toNat_eq hpj.1
     have ej : ρ.w 39 = ρ.w 103 := BitVec.eq_of_toNat_eq hpj.2
     rw [ep, ej, hPa, hPb])
@@ -179,7 +179,7 @@ theorem dec_sound : DecSound dec :=
 
 /-- The same visit checker accepts the candidate's disjoint-layout cut. -/
 theorem visit_checked : Person.Conv.FastPath.Prelude.FirstCellLayout.spec.visitOk NoCompiler.ISA.RV64.Rel.Lowered.isa dec
-    Person.ConvReorder.BCI.R.out Person.ConvReorder.BCI.R.len Person.ConvReorder.BCI.R.lim = true := by
+    Person.Conv.FastPath.Block.BCI.R.out Person.Conv.FastPath.Block.BCI.R.len Person.Conv.FastPath.Block.BCI.R.lim = true := by
   decide +kernel
 
 #print axioms visit_checked

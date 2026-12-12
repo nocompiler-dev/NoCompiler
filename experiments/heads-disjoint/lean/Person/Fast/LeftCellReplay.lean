@@ -10,9 +10,9 @@ to the dot loop. The checker keeps both skip edges, and the coordinate
 bounds rule them out in the concrete entry state. -/
 namespace Person.Fast.LeftCellReplay
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse Person.Conv.FastPath.Prelude.ReplayEndpoints.PersonEndpointUse
 open Person.Conv.FinalImage (cLc)
-open Person.ConvHot (Drc)
+open Person.Program.Replacement.Hot (Drc)
 open NoCompiler.Rel.Reorder (zoneR inZoneH inZoneH_sound)
 
 def code : Code := ⟨0x8d69c, #[0x00000593#32, 0x00000613#32, 0x00000513#32, 0x04813683#32, 0x0c913023#32, 0x02d4c6bb#32, 0x036688bb#32, 0x06813703#32, 0x00872303#32, 0x00c7a803#32, 0x0107a683#32, 0x0087a283#32, 0x00c72783#32, 0x0ef13423#32, 0x01072783#32, 0x02d80833#32, 0x0dc13423#32, 0x03c282bb#32, 0x025802b3#32, 0x06013703#32, 0x00570933#32, 0x05813703#32, 0x011702b3#32, 0x0263833b#32, 0x02fd83bb#32, 0x0180006f#32, 0x00158593#32, 0x0016061b#32, 0x01090933#32, 0x0f013703#32, 0xeee580e3#32, 0x037608bb#32, 0x008888bb#32, 0x0008ae13#32, 0x0188aeb3#32, 0x001ece93#32, 0x01ceee33#32, 0xfc0e1ae3#32, 0x00000e93#32, 0x011308bb#32, 0x0e813703#32, 0x031708bb#32, 0x0e013703#32, 0x011708bb#32, 0x03178f3b#32, 0x00090893#32, 0x0180006f#32, 0x001e0e13#32, 0x001e8e9b#32, 0x00d888b3#32, 0x007f0f3b#32, 0xf93e0ee3#32, 0x03be8fbb#32, 0x014f8fbb#32, 0x000faa93#32, 0x001aca93#32, 0x019fafb3#32, 0x01faffb3#32, 0xfc0f8ae3#32, 0x01e280b3#32, 0x000b0a93#32, 0x00088f93#32]⟩
@@ -23,7 +23,7 @@ def tree : Gen.Replay :=
   (.next 0x8d69c 0x00000593 (.next 0x8d6a0 0x00000613 (.next 0x8d6a4 0x00000513 (.next 0x8d6a8 0x04813683 (.next 0x8d6ac 0x0c913023 (.next 0x8d6b0 0x02d4c6bb (.next 0x8d6b4 0x036688bb (.next 0x8d6b8 0x06813703 (.next 0x8d6bc 0x00872303 (.next 0x8d6c0 0x00c7a803 (.next 0x8d6c4 0x0107a683 (.next 0x8d6c8 0x0087a283 (.next 0x8d6cc 0x00c72783 (.next 0x8d6d0 0x0ef13423 (.next 0x8d6d4 0x01072783 (.next 0x8d6d8 0x02d80833 (.next 0x8d6dc 0x0dc13423 (.next 0x8d6e0 0x03c282bb (.next 0x8d6e4 0x025802b3 (.next 0x8d6e8 0x06013703 (.next 0x8d6ec 0x00570933 (.next 0x8d6f0 0x05813703 (.next 0x8d6f4 0x011702b3 (.next 0x8d6f8 0x0263833b (.next 0x8d6fc 0x02fd83bb (.next 0x8d700 0x0180006f (.next 0x8d718 0x037608bb (.next 0x8d71c 0x008888bb (.next 0x8d720 0x0008ae13 (.next 0x8d724 0x0188aeb3 (.next 0x8d728 0x001ece93 (.next 0x8d72c 0x01ceee33 (.fork 0x8d730 0xfc0e1ae3 (.stop (some 0x8d704)) (.next 0x8d734 0x00000e93 (.next 0x8d738 0x011308bb (.next 0x8d73c 0x0e813703 (.next 0x8d740 0x031708bb (.next 0x8d744 0x0e013703 (.next 0x8d748 0x011708bb (.next 0x8d74c 0x03178f3b (.next 0x8d750 0x00090893 (.next 0x8d754 0x0180006f (.next 0x8d76c 0x03be8fbb (.next 0x8d770 0x014f8fbb (.next 0x8d774 0x000faa93 (.next 0x8d778 0x001aca93 (.next 0x8d77c 0x019fafb3 (.next 0x8d780 0x01faffb3 (.fork 0x8d784 0xfc0f8ae3 (.stop (some 0x8d758)) (.next 0x8d788 0x01e280b3 (.next 0x8d78c 0x000b0a93 (.next 0x8d790 0x00088f93 (.stop (some 0x8d794))))))))))))))))))))))))))))))))))))))))))))))))))))))
 def seed : Path := factsPath []
 def outcomes :=
-  (Person.Fast.PersonFullUse.play code Person.ConvHot.Drc cuts fuel entry seed tree).getD []
+  (Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse.play code Person.Program.Replacement.Hot.Drc cuts fuel entry seed tree).getD []
 
 
 def rowWord : Tm := .rwop .addw (.var 8) (.lit 0)
@@ -80,10 +80,10 @@ theorem successfulBranch {ρ : Env} {o : Side × Path} (mem : o ∈ outcomes)
 
 
 
-theorem accepted : (Person.Fast.PersonFullUse.play code Drc cuts fuel entry seed tree).isSome = true := by decide +kernel
+theorem accepted : (Person.Conv.FastPath.Prelude.ReplayUse.PersonFullUse.play code Drc cuts fuel entry seed tree).isSome = true := by decide +kernel
 
 theorem linked : ∀ pc w, code.fetch pc = some w → cLc.fetch pc = some w :=
-  Person.Fast.PersonFinalMatches.matched (by decide +kernel)
+  Person.Conv.FastPath.Prelude.ReplayMatches.PersonFinalMatches.matched (by decide +kernel)
 
 
 private theorem stackChecked : outcomes.all (fun o => (base o.1.mem == .mvar 0) &&

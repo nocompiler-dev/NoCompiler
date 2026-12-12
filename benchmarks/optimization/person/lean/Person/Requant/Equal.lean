@@ -10,7 +10,8 @@ state built from the three arguments satisfies `region_equiv`'s entry condition;
 finished run from it ends with a0 = `uL 0` (its contract, `rqL_sem`), the matched candidate run
 with a0 = `uR 110` (`rqR0_sem`), and the region equivalence says the two a0 agree.
 -/
-namespace Person.RqContract
+namespace Person.Requant.Equal
+open Person.Requant.Contract Person.Requant.ContractCandidate
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.ISA.RV64.Rel.Replacement.Context
   NoCompiler.Deployment.RV64
 
@@ -35,33 +36,33 @@ theorem toInt_mod (a : Word) : ((a.toNat : Int)) % 18446744073709551616 = a.toIn
   rw [BitVec.toInt_eq_toNat_bmod]; unfold Int.bmod; simp only []; split <;> omega
 
 theorem pre_at (T : Typed.TokEnv) (s : State) (h : PreW (s.reg 10) (s.reg 11) (s.reg 12)) :
-    Person.RqFastL4.fnL.sig.Pre T
+    Person.Requant.Defs.fnL.sig.Pre T
       (fun v => if v = 0 then (s.reg 10).toInt else if v = 1 then (s.reg 11).toInt
         else (s.reg 12).toInt) (fun _ => []) s := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro p hp
-    simp only [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,
+    simp only [Person.Requant.Defs.fnL, Person.Requant.Defs.left.fn_rq, Person.Requant.Defs.left.sig_rq,
       List.mem_cons, List.mem_nil_iff, or_false] at hp
     rcases hp with rfl | rfl | rfl <;>
       simp (config := {decide := true}) [Typed.HasInt, Logic.IExpr.eval, toInt_mod]
   · show Logic.Constr.eval _ _ = true
-    simp [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,
+    simp [Person.Requant.Defs.fnL, Person.Requant.Defs.left.fn_rq, Person.Requant.Defs.left.sig_rq,
       Logic.Constr.eval, Logic.IExpr.eval]
     omega
   · intro c hc
-    simp [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,
+    simp [Person.Requant.Defs.fnL, Person.Requant.Defs.left.fn_rq, Person.Requant.Defs.left.sig_rq,
       Typed.Sig.entryCaps] at hc
   · intro i j hi
-    simp [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,
+    simp [Person.Requant.Defs.fnL, Person.Requant.Defs.left.fn_rq, Person.Requant.Defs.left.sig_rq,
       Typed.Sig.entryCaps] at hi
   · intro c hc
-    simp [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,
+    simp [Person.Requant.Defs.fnL, Person.Requant.Defs.left.fn_rq, Person.Requant.Defs.left.sig_rq,
       Typed.Sig.entryCaps] at hc
-  · simp [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq]
+  · simp [Person.Requant.Defs.fnL, Person.Requant.Defs.left.fn_rq, Person.Requant.Defs.left.sig_rq]
 
 theorem pre_st0 (T : Typed.TokEnv) {a b x : Word} (h : PreW a b x) :
-    Person.RqFastL4.fnL.sig.Pre T
+    Person.Requant.Defs.fnL.sig.Pre T
       (fun v => if v = 0 then a.toInt else if v = 1 then b.toInt else x.toInt) (fun _ => [])
       (st0 a b x) := by
   simpa (config := {decide := true}) only [st0_reg, ite_true, ite_false] using
@@ -71,7 +72,7 @@ theorem st0_args (a b x : Word) : Rel.regN (st0 a b x) 10 = a ∧ Rel.regN (st0 
     Rel.regN (st0 a b x) 12 = x ∧ Rel.regN (st0 a b x) 1 = 0 := by
   simp (config := {decide := true}) [Rel.regN, st0_reg]
 
-theorem regionD : regionDL Person.RqFastL4.fnL [] = DL := by decide +kernel
+theorem regionD : regionDL Person.Requant.Defs.fnL [] = DL := by decide +kernel
 
 /-- The end of a run reached at a pc outside `DL` is the run's last state. -/
 theorem runN_out {u0 : Nat → Word → Word → Word → Word} {c : Code} {m : Nat} {s f : State}
@@ -84,14 +85,14 @@ theorem runN_out {u0 : Nat → Word → Word → Word → Word} {c : Code} {m : 
     equivalence. -/
 theorem rq_eq (T : Typed.TokEnv) {a b x : Word} (h : PreW a b x) : uR 110 a b x = uL 0 a b x := by
   have hra : (st0 a b x).reg 1 = 0 := by simp (config := {decide := true}) [st0_reg]
-  have hE : NoCompiler.ISA.RV64.Entry (regionDL Person.RqFastL4.fnL []) Person.RqFastL4.fnL.entry (st0 a b x) :=
+  have hE : NoCompiler.ISA.RV64.Entry (regionDL Person.Requant.Defs.fnL []) Person.Requant.Defs.fnL.entry (st0 a b x) :=
     ⟨rfl, rfl, by rw [hra, regionD]; decide, by rw [hra]; decide,
       by rw [show (st0 a b x).reg Reg.sp = 0 by simp (config := {decide := true}) [st0_reg, Reg.sp]]; decide⟩
-  have hP : sigPreRdV Person.RqFastL4.fnL Person.RqFastL4.fnR T (fun _ => False) (st0 a b x) :=
+  have hP : sigPreRdV Person.Requant.Defs.fnL Person.Requant.Defs.fnR T (fun _ => False) (st0 a b x) :=
     ⟨(_, _), pre_st0 T h, fun _ _ h => h⟩
   have hAg : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ (fun _ => False) (st0 a b x) (st0 a b x) :=
     ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
-  obtain ⟨hex, hrun⟩ := Person.RqFastL4.region_equiv T (fun _ => False) _ _ hE hP hAg
+  obtain ⟨hex, hrun⟩ := Person.Requant.Region.region_equiv T (fun _ => False) _ _ hE hP hAg
   obtain ⟨l', hl', -⟩ := Core.Exec.run hex
   obtain ⟨r', hr', hag⟩ := hrun l' hl'
   have hu6 : ∀ k, k < 6 → u k = uL k := fun k hk => by funext a b x; simp [u, hk]
@@ -136,4 +137,4 @@ theorem rq_eq (T : Typed.TokEnv) {a b x : Word} (h : PreW a b x) : uR 110 a b x 
   have := hR.symm.trans (e1.symm.trans hL)
   simpa [u] using this
 
-end Person.RqContract
+end Person.Requant.Equal
