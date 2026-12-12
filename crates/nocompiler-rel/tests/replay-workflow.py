@@ -30,7 +30,7 @@ def replay(*args, unified=False, reject=None):
 
 
 def pack_elf(path):
-    """Place Examples.PackCorrect's existing checked words in a linked ELF fixture."""
+    """Place LeanExamples.PackCorrect's existing checked words in a linked ELF fixture."""
     source = (LEAN / "Examples" / "PackCorrect.lean").read_text()
     callee = re.search(r"def code : Code := ⟨0x2000, #\[(.*?)\]⟩", source, re.S)[1]
     caller = re.search(r"def replayCaller : Code := ⟨code.base, code.words \+\+ #\[(.*?)\]⟩", source)[1]

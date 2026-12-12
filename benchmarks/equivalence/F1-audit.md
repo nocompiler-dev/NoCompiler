@@ -189,7 +189,7 @@ FP (scalar s/d): arithmetic, `fmadd` family, `fabs/fneg/fsqrt/fcvt`, `fcmp/fcmpe
 int conversions, as uninterpreted functions of operand bits (FPCR 0).
 
 Rejected (stuck): **`crc32*`** (no case in `step1`; the `Crc/` library from #90 is used by
-`TypedTests/CrcAudit` only); one-operand ops `clz/cls/rbit/rev*` (the doc says only the DAG lacks
+`Tests/Typed/CrcAudit` only); one-operand ops `clz/cls/rbit/rev*` (the doc says only the DAG lacks
 them; the path checker lacks them too); 32-bit `extr`; SBFM other than `asr`/`sxt*`; `svc`,
 system, barriers; `ldr` literal; `ldnp/stnp`; exclusives and atomics; `ld2`–`ld4`, single-lane
 `ld1/st1`, `tbl`, permutes, `ext`, two-reg-misc, pairwise, saturating, rounding, narrowing,
@@ -368,8 +368,8 @@ default (4G vs 8G); `check.rs:9-11` says distinct bases are assumed disjoint (on
 | `a64-tflm.sh` | Lean path | 11 accept, 3 reject | TFLM/libfixmath across `-O0`, `-O2`, `-Os`, a53, n1 | no |
 | `a64-rust-infer.sh` | A64 Rust inference + Lean kernel | 17 route/diagnostic cases (9 proved, 7 expected `unknown`, 1 RV64 typed total) | small loops, spill, inference failure codes | **yes** |
 | `verify.sh` | `nocompiler equiv prove` (kernel) | 4 `verified-replacement`; 12 `not-established` (contract, size, partiality, nontermination, wrong result, audit-file failures), 1 `unsupported` (AArch64), 1 `tool-error` (ELF changed) | RV64 identity variants, `sum` vs end pointer, signature/contract changes, audit failures | **yes** |
-| `lean/RelTests/*` | Lean, `decide +kernel` | Basic: 9 groups (10 accepted checks, 6 rejected), Sum, SumTotal, EntryZone, A64Basic, Armv7em*, RegionSlice, … | hand-written small pairs | **yes** (default Lake targets) |
-| `examples/equivalence/*.s` | RV64 path checker | sum / end pointer / spill / wrong, copysum (certificate), diamonds, alias, sumalign, zone | hand-written | via verify/RelTests partly |
+| `lean/Tests/Rel/*` | Lean, `decide +kernel` | Basic: 9 groups (10 accepted checks, 6 rejected), Sum, SumTotal, EntryZone, A64Basic, Armv7em*, RegionSlice, … | hand-written small pairs | **yes** (default Lake targets) |
+| `examples/equivalence/*.s` | RV64 path checker | sum / end pointer / spill / wrong, copysum (certificate), diamonds, alias, sumalign, zone | hand-written | via verify/Tests.Rel partly |
 
 Not in the repository, cited only by the paper (§Evaluation, Table "What is proved"):
 the 42-pair C suite (clang `-O1/-O2/-Os/-O3` of seven functions, all accepted with inferred
@@ -418,7 +418,7 @@ refutation per load past a store, as `a64.sh` notes for `add16`). A first run of
 162 s on a machine with other agents' builds; the same Stage 1 took 0.6 s afterwards); the times
 above are from the rerun.
 
-Not run: `FIAT_LEAN=1`, `TFLM_LEAN=1` (native DagN and `--bv` theorems), `lean/RelTests` (built by
+Not run: `FIAT_LEAN=1`, `TFLM_LEAN=1` (native DagN and `--bv` theorems), `lean/Tests/Rel` (built by
 CI). Their last numbers are the paper's (Table "What is proved"): Fiat DAG theorems 0.8 s after
 start-up, TFLM `bv_equiv` 1.6–24 s, about 10 s Lean start-up per pair.
 
@@ -427,7 +427,7 @@ start-up, TFLM `bv_equiv` 1.6–24 s, about 10 s Lean start-up per pair.
 | Class | Present | Missing |
 |---|---|---|
 | C0 identity | `fix16_mul` vs itself, `const1` vs itself, `verify same` | systematic identity on every corpus function |
-| C1 controlled | RelTests/Basic (constant folding, strength reduction, spill, if-conversion, store merging, clamping, int32 extension), `sum` variants, NEON vs scalar, FP reordering negatives | unrolling with remainder, loop fusion/fission, vectorized loops, stack-slot changes in loops, scheduling across stores, table vs instruction, CRC, calls |
+| C1 controlled | Tests/Rel/Basic (constant folding, strength reduction, spill, if-conversion, store merging, clamping, int32 extension), `sum` variants, NEON vs scalar, FP reordering negatives | unrolling with remainder, loop fusion/fission, vectorized loops, stack-slot changes in loops, scheduling across stores, table vs instruction, CRC, calls |
 | C2 compiler pairs | A64 clang 15 `-O0..-Os`, `-mcpu` a53/n1 (12 + 3 + 3 functions); RV64 Fiat `-mtune` | GCC; clang vs GCC; RV64 `-O` levels in the repo; musl, TFLM beyond 3 kernels, Rust crates |
 | C3 AI-generated | Fiat pre-shift (RV64), TFLM/libfixmath rewrites (RV64) | AArch64 AI rewrites; loops (ESP-DSP not in tree) |
 | semantic negatives | 4 + 5 + 11 + 3 + 3 + verify 15 | negatives per transformation (wrong unroll remainder, wrong alias assumption, off-by-one bounds) |

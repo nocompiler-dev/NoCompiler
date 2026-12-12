@@ -60,9 +60,9 @@ jobs:
   # exit 143, 18-24 min in), so its "Save the Lean build" never ran and every run started
   # Lean from scratch again. Now:
   #   lean           lake build NoCompiler; saves it (on main) and hands it on as an artifact
-  #   lean-tests     the other default Lake targets (TypedTests; GuideExamples), each with its
-  #                  own build cache
-  #   rel-tests      RelTests, and the statement audit, which reads its modules
+  #   lean-tests     the other default Lake target (LeanExamples), with its own build cache
+  #   rel-tests      Tests (lean/Tests: typed, relational, deployment), and the statement
+  #                  audit, which reads its modules
   #   negatives      tests/regression/negative/cases.toml, beside rel-tests (needs only the lean artifact)
   #   rv-oracles     machine-model and typed-checker oracle tests, safety proof oracles
   #   rel-regressions  proof runtime, RV64 replacement and AArch64 inference regressions
@@ -109,7 +109,7 @@ jobs:
           retention-days: 1
           compression-level: 1
 
-  # The default Lake targets other than NoCompiler and RelTests, on top of
+  # The default Lake targets other than NoCompiler and Tests, on top of
   # the `lean` job's build. Each group keeps its own build cache (saved on main), restored
   # first and then overwritten by the artifact, so only the group's own modules are rebuilt.
   lean-tests:
@@ -122,10 +122,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # one leg: GuideExamples is one module and LeanExamples a few small files, not
-          # worth a runner of their own
-          - group: typed
-            targets: TypedTests GuideExamples LeanExamples
+          # one leg: LeanExamples is a few small files
+          - group: examples
+            targets: LeanExamples
     steps:
       - uses: actions/checkout@v4
       - name: Lean (elan and this group's cached build)
@@ -186,9 +185,9 @@ jobs:
           path: lean/.lake/build
           key: ${{ steps.lean.outputs.build-key }}
 
-  # RelTests, and the checks that read its modules: the statement audit runs Lean on
-  # RelTests.* and NoCompiler.* statements; Lean negative cases are RelTests/TypedTests
-  # modules whose kernel `example`s state the rejections (TypedTests: job lean-tests).
+  # Tests (lean/Tests), and the checks that read its modules: the statement audit runs Lean
+  # on Tests.* and NoCompiler.* statements; Lean negative cases are Tests modules whose
+  # kernel `example`s state the rejections.
   rel-tests:
     needs: lean
     runs-on: ubuntu-24.04
@@ -204,7 +203,7 @@ jobs:
         run: |
           sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update -q
           sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends clang jq lld llvm qemu-user
-      - name: Lean (elan and the RelTests cached build)
+      - name: Lean (elan and the Tests cached build)
         id: lean
         uses: ./.github/actions/lean
         with:
@@ -215,13 +214,13 @@ jobs:
           path: ${{ runner.temp }}/lean-build
       - run: scripts/ci/lean-build-artifact.sh unpack "$RUNNER_TEMP/lean-build"
       - name: Check deployment ELF fixture identities
-        working-directory: lean/RelTests/deployment-fixtures
+        working-directory: lean/Tests/deployment-fixtures
         run: sha256sum --check --strict SHA256SUMS
-      - name: Relational test modules
+      - name: Test modules
         id: lake
         working-directory: lean
-        run: ../scripts/ci/lake.sh build RelTests
-      - name: Save the RelTests Lean build
+        run: ../scripts/ci/lake.sh build Tests
+      - name: Save the Tests Lean build
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.lake.outcome == 'success' && steps.lean.outputs.build-hit != 'true' }}
         uses: actions/cache/save@v4
         with:

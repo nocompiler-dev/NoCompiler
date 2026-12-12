@@ -1,4 +1,4 @@
-# Whole-program replacement test with a typed main (RelTests/ReplaceRV64Main): main saves ra and
+# Whole-program replacement test with a typed main (Tests/Rel/ReplaceRV64Main): main saves ra and
 # s1, calls f and g twice in a loop, restores and returns; f and g are the replaced regions.
 #: fn main []
 #:   frame  16 slots 0, 8

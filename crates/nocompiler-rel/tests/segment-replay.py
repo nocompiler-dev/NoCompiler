@@ -157,13 +157,13 @@ end ReplayWitness
             "import NoCompiler.ISA.RV64.Rel.Composition.Replay.Elf\n"
             "import NoCompiler.ISA.RV64.Rel.Composition.Replay.Summary\n"
             "import NoCompiler.Tactic.SegmentVC\nimport ReplayWitness\n"
-            "import Examples.SumCorrect\nimport Examples.AsyncLoop\nimport Examples.PackCorrect\n"
+            "import LeanExamples.SumCorrect\nimport LeanExamples.AsyncLoop\nimport LeanExamples.PackCorrect\n"
             + "".join(artifacts) + r"""
 open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel
 
-example : Straight.code = Examples.SumCorrect.code := rfl
-example : Branches.code = Examples.AsyncLoop.right := rfl
-example : Scratch.code = Examples.PackCorrect.code := rfl
+example : Straight.code = LeanExamples.SumCorrect.code := rfl
+example : Branches.code = LeanExamples.AsyncLoop.right := rfl
+example : Scratch.code = LeanExamples.PackCorrect.code := rfl
 
 example : Branches.outcomes.length = 2 := rfl
 example : Seeded.outcomes.length = 1 := rfl
@@ -230,10 +230,10 @@ theorem linked_mixed_replay {s sf : State} {n : Nat} (initial : RV64Mixed.State)
   segment_vcs
   exact pc
 
-example : PackCall.code = Examples.PackCorrect.replayCaller := rfl
-example : PackCall.tree = Examples.PackCorrect.replayCallTree := rfl
-example : PackSuffix.tree = Examples.PackCorrect.replayPackSuffixTree := rfl
-example : PackSuffix.seed = Examples.PackCorrect.replayPackedSeed := rfl
+example : PackCall.code = LeanExamples.PackCorrect.replayCaller := rfl
+example : PackCall.tree = LeanExamples.PackCorrect.replayCallTree := rfl
+example : PackSuffix.tree = LeanExamples.PackCorrect.replayPackSuffixTree := rfl
+example : PackSuffix.seed = LeanExamples.PackCorrect.replayPackedSeed := rfl
 
 example : Automatic.outcomes.length = 2 := by decide +kernel
 example : replayElfBound ChangedElf.imageSize ChangedElf.imageRead ChangedElf.code = false :=
@@ -294,16 +294,16 @@ end
 
 #print axioms Linked.certified
 #print axioms linked_mixed_replay
-#print axioms Examples.SumCorrect.sum_correct
-#print axioms Examples.SumCorrect.sum_correct_nat
-#print axioms Examples.AsyncLoop.loop_equiv
+#print axioms LeanExamples.SumCorrect.sum_correct
+#print axioms LeanExamples.SumCorrect.sum_correct_nat
+#print axioms LeanExamples.AsyncLoop.loop_equiv
 #print axioms Automatic.checked
 #print axioms automatic_typed_replay
 #print axioms NoCompiler.ISA.RV64.Rel.consume_replaySliceWith
 #print axioms NoCompiler.ISA.RV64.Rel.replayPrefix_of_point
 #print axioms NoCompiler.ISA.RV64.Rel.replay_summary_replay
-#print axioms Examples.PackCorrect.replay_verified_pack_call
-#print axioms Examples.PackCorrect.replay_pack_block
+#print axioms LeanExamples.PackCorrect.replay_verified_pack_call
+#print axioms LeanExamples.PackCorrect.replay_pack_block
 #print axioms NoCompiler.Rel.Gen.replay_sound
 #print axioms NoCompiler.ISA.RV64.Rel.consume_replayWith
 #print axioms scratch_replay

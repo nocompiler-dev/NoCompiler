@@ -31,7 +31,6 @@ import NoCompiler.ISA.RV64.Rel.Checker.Total
 import NoCompiler.ISA.RV64.Rel.Composition.CallObs
 import NoCompiler.ISA.RV64.Rel.Composition.Point
 import NoCompiler.ISA.RV64.Rel.Composition.Refinement
-import NoCompiler.ISA.RV64.Rel.Composition.RegionPair
 import NoCompiler.ISA.RV64.Rel.Composition.Replay.Elf
 import NoCompiler.ISA.RV64.Rel.Composition.Replay.Summary
 import NoCompiler.ISA.RV64.Rel.Composition.Replay.Workflow

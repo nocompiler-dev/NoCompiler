@@ -1,7 +1,7 @@
 //! The AArch64 counterpart of `exec.rs`: every function the AArch64
 //! checker accepts is run on the linked image, from random entry states that satisfy its
 //! signature, by upstream's evaluator under nocompiler's step relation (`ISA.AArch64.Step c P`, the
-//! relation the theorems are about; `lean/tools/A64Exec.lean`, built as `lake build a64exec`).
+//! relation the theorems are about; `lean/Tests/ISA/AArch64/Exec.lean`, built as `lake build a64exec`).
 //! `P` is the signature's permission (the capabilities' ranges, `rw` for writes, the stack below
 //! the entry `sp`), the memory `P` names is mapped with the matching hardware permission
 //! (`ISA.AArch64.Mapped`), and the run must stay in the code region of the function and its callees.
@@ -240,7 +240,7 @@ fn sample(
 }
 
 // ---------------------------------------------------------------------------------------------
-// the machine (lean/tools/A64Exec.lean)
+// the machine (lean/Tests/ISA/AArch64/Exec.lean)
 
 struct Driver {
     _child: Child,

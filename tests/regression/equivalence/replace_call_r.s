@@ -1,5 +1,5 @@
 # Whole-program replacement where the replaced function calls an unchanged one
-# (RelTests/ReplaceCallCtx): main calls f; f (replaced) saves ra, calls g (unchanged, the same
+# (Tests/Rel/ReplaceCallCtx): main calls f; f (replaced) saves ra, calls g (unchanged, the same
 # code at the same address in both programs) and doubles its result.
 #: fn main []
 #:   frame  16 slots 8
