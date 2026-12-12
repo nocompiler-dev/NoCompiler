@@ -2,7 +2,7 @@
 //!
 //! `docs/audit/statements.toml` lists every public end-to-end theorem with each of its
 //! hypotheses: name, category, where it comes from, and its Lean type. The audit reads the
-//! statements Lean actually elaborated (`lean/tools/Statements.lean`) and fails when
+//! statements Lean actually elaborated (`crates/nocompiler-audit/lean/Statements.lean`) and fails when
 //!
 //! * a listed theorem is missing, or its hypotheses (names, order, types) differ from the file;
 //! * a hypothesis is in a forbidden category (a property the checker should establish, or a
@@ -100,7 +100,7 @@ pub struct Hypothesis {
     pub passthrough: bool,
 }
 
-/// One statement as `lean/tools/Statements.lean` prints it.
+/// One statement as `crates/nocompiler-audit/lean/Statements.lean` prints it.
 #[derive(Debug, Deserialize)]
 pub struct Statement {
     pub name: String,

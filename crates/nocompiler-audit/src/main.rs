@@ -17,7 +17,7 @@ skeleton    print file entries for theorems not yet listed (categories left as T
 
 --root DIR          repository root (default: the current directory)
 --file FILE         hypothesis file (default: ROOT/docs/audit/statements.toml)
---statements JSONL  use this output of lean/tools/Statements.lean instead of running Lean
+--statements JSONL  use this output of crates/nocompiler-audit/lean/Statements.lean instead of running Lean
 NOCOMPILER_LAKE     the lake command (default: lake)";
 
 fn lean_statements(root: &Path, module: &str, names: &[&str]) -> Result<String, String> {
@@ -28,7 +28,7 @@ fn lean_statements(root: &Path, module: &str, names: &[&str]) -> Result<String, 
             "env",
             "lean",
             "--run",
-            "tools/Statements.lean",
+            "../crates/nocompiler-audit/lean/Statements.lean",
             module,
             "--",
         ])

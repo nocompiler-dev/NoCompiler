@@ -3,7 +3,7 @@ import Lean
 Prints the statement of Lean theorems for the statement audit (`nocompiler audit statements`,
 docs/audit/statements.md). Usage, from `lean/`:
 
-    lake env lean --run tools/Statements.lean MODULE... -- CONSTANT...
+    lake env lean --run ../crates/nocompiler-audit/lean/Statements.lean MODULE... -- CONSTANT...
 
 The modules are imported (their `.olean` files must be built), then one JSON object per constant
 is printed on its own line: the leading binders of the statement (name, binder kind, whether it
