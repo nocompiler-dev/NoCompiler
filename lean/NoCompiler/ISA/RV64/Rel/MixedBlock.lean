@@ -138,7 +138,7 @@ def blockSide (entry : Word) : Side :=
 
 def blockEnv (s : State) : Env :=
   { Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s with w := fun r =>
-      if r = 1 then 0 else if r = 63 then s.reg 1 else regN s r }
+      (if r = 1 then 0 else if r = 63 then s.reg 1 else regN s r) }
 
 private theorem blockRep {s : State} {entry : Word}
     (pc : s.pc = entry) (live : s.exit = none) :

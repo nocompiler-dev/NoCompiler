@@ -1,6 +1,6 @@
 import Person.Conv.FinalImage
 import Person.Generated.Typed.ConvBody
-import NoCompiler.Typed.CapFacts
+import NoCompiler.Typed.Point.Capability
 import Person.Conv.Guard.Spec
 import NoCompiler.ISA.RV64.Rel.Replacement.Congr
 open NoCompiler.ISA.RV64

@@ -1,6 +1,6 @@
 import NoCompiler.Rel.Checker.TypeView
 import NoCompiler.Typed.Point.Basic
-import NoCompiler.Typed.CapFacts
+import NoCompiler.Typed.Point.Capability
 
 namespace NoCompiler.Typed.PointFact
 open NoCompiler.Typed NoCompiler.Logic

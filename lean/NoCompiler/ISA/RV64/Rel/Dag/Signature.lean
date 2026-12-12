@@ -2,6 +2,7 @@ import NoCompiler.ISA.RV64.Rel.Checker.SigPre
 import NoCompiler.ISA.RV64.Rel.Dag.Sound
 import NoCompiler.ISA.RV64.Rel.Dag.NRun
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness
+open NoCompiler.Machine
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 

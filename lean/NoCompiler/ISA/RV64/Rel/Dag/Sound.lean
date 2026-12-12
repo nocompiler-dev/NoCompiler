@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Symbolic.Dag.LinSound
-import NoCompiler.ISA.RV64.Model.Mem
+import NoCompiler.Machine.Memory.Lemmas
 import NoCompiler.ISA.RV64.Rel.Dag.Basic
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel

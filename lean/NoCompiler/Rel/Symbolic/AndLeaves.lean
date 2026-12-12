@@ -17,7 +17,7 @@ def andLeaves : Tm → List Tm
   | .b2w c => [c]
   | _ => []
 
-theorem bool64_ne_zero {b : Bool} (h : bool64 b ≠ 0) : b = true := by
+theorem bool64_eq_true_of_ne_zero {b : Bool} (h : bool64 b ≠ 0) : b = true := by
   cases b <;> simp_all [bool64]
 
 theorem andLeaves_sound (ρ : Env) (t : Tm) : t.W ρ ≠ 0 → ∀ c ∈ andLeaves t, c.B ρ = true := by
@@ -34,17 +34,17 @@ theorem andLeaves_sound (ρ : Env) (t : Tm) : t.W ρ ≠ 0 → ∀ c ∈ andLeav
     intro h c hc
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
     subst hc
-    exact bool64_ne_zero h
+    exact bool64_eq_true_of_ne_zero h
   | case3 a b =>
     intro h c hc
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
     subst hc
-    exact bool64_ne_zero h
+    exact bool64_eq_true_of_ne_zero h
   | case4 c' =>
     intro h c hc
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
     subst hc
-    exact bool64_ne_zero h
+    exact bool64_eq_true_of_ne_zero h
   | case5 => intro _ c hc; simp at hc
 
 end NoCompiler.Rel

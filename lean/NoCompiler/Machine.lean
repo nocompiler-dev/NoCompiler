@@ -13,6 +13,7 @@ import NoCompiler.Machine.Lowering
 import NoCompiler.Machine.Bytes
 import NoCompiler.Machine.BytesMul
 import NoCompiler.Machine.Memory.NoWrap
+import NoCompiler.Machine.Memory.Lemmas
 import NoCompiler.Machine.MOp.Transfer
 
 /-! The machine model shared by every ISA: words, memory (regions, permissions, domains, little-endian
