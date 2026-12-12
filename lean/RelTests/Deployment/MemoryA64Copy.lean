@@ -1,4 +1,6 @@
 import RelTests.Deployment.MemoryChecks
+open NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF
+open NoCompiler.Machine
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 
@@ -88,26 +90,26 @@ private theorem armCopyExec (extra : Bool) (s : Arm64.State) (P : NoCompiler.Per
 private def armCopyElf (extra : Bool) : Elf :=
   let bytes := if extra then deployment_elf "aarch64-copy-right.elf"
     else deployment_elf "aarch64-copy-left.elf"
-  (parseElfWith LinuxA64.pageRules 183 bytes).getD (if extra then armRight else armLeft)
+  (parseElfWith NoCompiler.Deployment.Linux.AArch64.pageRules 183 bytes).getD (if extra then armRight else armLeft)
 
 private theorem armCopyBound (extra : Bool) : codeCheck (armCopyElf extra) (armCopy extra) = true := by
   cases extra <;> decide +kernel
 
-private def armCopyEntry (extra : Bool) (input : Linux.Input) (choice : LinuxA64.Choice)
+private def armCopyEntry (extra : Bool) (input : NoCompiler.Deployment.Linux.RV64.Input) (choice : NoCompiler.Deployment.Linux.AArch64.Choice)
     (src dst link : Word) : Arm64.State :=
-  let s := LinuxA64.initial (armCopyElf extra) input choice
+  let s := NoCompiler.Deployment.Linux.AArch64.initial (armCopyElf extra) input choice
   let s := s.writeReg64 (.gpr 1) src
   let s := s.writeReg64 (.gpr 0) dst
   s.writeReg64 (.gpr 30) link
 
 private def armCopyGrant (src dst : Word) : NoCompiler.Perm := ⟨[⟨src,8⟩], [⟨dst,8⟩]⟩
 
-private theorem armCopyEffect (extra : Bool) (input : Linux.Input) (choice : LinuxA64.Choice)
-    (_legal : (LinuxA64.target testPolicy (armCopyElf extra)).legal input choice)
+private theorem armCopyEffect (extra : Bool) (input : NoCompiler.Deployment.Linux.RV64.Input) (choice : NoCompiler.Deployment.Linux.AArch64.Choice)
+    (_legal : (NoCompiler.Deployment.Linux.AArch64.target testPolicy (armCopyElf extra)).legal input choice)
     (src dst link : Word) {svc : Arm64.State → Arm64.State}
     (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
     let s := armCopyEntry extra input choice src dst link
-    Linux.GrantFits (armCopyElf extra) choice.toLayout (armCopyGrant src dst) →
+    NoCompiler.Deployment.Linux.RV64.GrantFits (armCopyElf extra) choice.toLayout (armCopyGrant src dst) →
     ¬ (body (armCopy extra)).mem link →
     ∀ t, NoCompiler.ISA.AArch64.HwRun svc (body (armCopy extra)) s t → ¬ InD (body (armCopy extra)) t →
       NoCompiler.ISA.AArch64.Rel.view t.mem =
@@ -119,7 +121,7 @@ private theorem armCopyEffect (extra : Bool) (input : Linux.Input) (choice : Lin
   have wr : P.canWrite dst 8 :=
     Machine.Perm.canWrite_of_covers (r := ⟨dst,8⟩) (by simp [P, armCopyGrant]) (by simp [Machine.Region.covers])
   have mapped : Mapped P s.mem :=
-    LinuxA64.mapped (fun _ h => fits.pageReadable h) (fun _ h => fits.pageWritable h)
+    NoCompiler.Deployment.Linux.AArch64.mapped (fun _ h => fits.pageReadable h) (fun _ h => fits.pageWritable h)
   have mr : s.mem.canRead src 8 = true :=
     canRead_of_bytes _ _ _ (fun i hi => mapped.1 _ (rd i hi))
   have mw : s.mem.canWrite dst 8 = true :=
@@ -135,9 +137,9 @@ private theorem armCopyEffect (extra : Bool) (input : Linux.Input) (choice : Lin
     have good := codeCheck_exec (armCopyBound extra) inCode
     simp only [Elf.execByte, Bool.and_eq_true] at good
     have page := fits.pageWritable written
-    simp [Linux.pageWrite, Linux.pageExec, good.1] at page
+    simp [NoCompiler.Deployment.Linux.RV64.pageWrite, NoCompiler.Deployment.Linux.RV64.pageExec, good.1] at page
   have result := NoCompiler.ISA.AArch64.Exec.hw_final handler checked
-    (LinuxA64.loaded (armCopyBound extra) input choice.toLayout) codeProtected run final
+    (NoCompiler.Deployment.Linux.AArch64.loaded (armCopyBound extra) input choice.toLayout) codeProtected run final
   have inputWord : read64 (NoCompiler.ISA.AArch64.Rel.view s.mem) src = s.mem.read64 src := by
     unfold read64
     rw [NoCompiler.ISA.AArch64.Rel.readLE_view8, BitVec.ofNat_toNat, BitVec.setWidth_eq]
@@ -146,15 +148,15 @@ private theorem armCopyEffect (extra : Bool) (input : Linux.Input) (choice : Lin
 /-- Each AArch64 image uses its own mappings and addresses. If source bytes
 match, all finished hardware runs write the same destination word and
 preserve memory outside their respective destination windows. -/
-theorem armCopyIndependent (inputL inputR : Linux.Input) (left right : LinuxA64.Choice)
-    (legalL : (LinuxA64.target testPolicy (armCopyElf false)).legal inputL left)
-    (legalR : (LinuxA64.target testPolicy (armCopyElf true)).legal inputR right)
+theorem armCopyIndependent (inputL inputR : NoCompiler.Deployment.Linux.RV64.Input) (left right : NoCompiler.Deployment.Linux.AArch64.Choice)
+    (legalL : (NoCompiler.Deployment.Linux.AArch64.target testPolicy (armCopyElf false)).legal inputL left)
+    (legalR : (NoCompiler.Deployment.Linux.AArch64.target testPolicy (armCopyElf true)).legal inputR right)
     (srcL srcR dstL dstR linkL linkR : Word) {svc : Arm64.State → Arm64.State}
     (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
     let sL := armCopyEntry false inputL left srcL dstL linkL
     let sR := armCopyEntry true inputR right srcR dstR linkR
-    Linux.GrantFits (armCopyElf false) left.toLayout (armCopyGrant srcL dstL) →
-    Linux.GrantFits (armCopyElf true) right.toLayout (armCopyGrant srcR dstR) →
+    NoCompiler.Deployment.Linux.RV64.GrantFits (armCopyElf false) left.toLayout (armCopyGrant srcL dstL) →
+    NoCompiler.Deployment.Linux.RV64.GrantFits (armCopyElf true) right.toLayout (armCopyGrant srcR dstR) →
     ¬ (body armCopyL).mem linkL → ¬ (body armCopyR).mem linkR →
     BytesAgree (NoCompiler.ISA.AArch64.Rel.view sL.mem) (NoCompiler.ISA.AArch64.Rel.view sR.mem) srcL srcR 8 →
     ∀ l r, NoCompiler.ISA.AArch64.HwRun svc (body armCopyL) sL l → NoCompiler.ISA.AArch64.HwRun svc (body armCopyR) sR r →

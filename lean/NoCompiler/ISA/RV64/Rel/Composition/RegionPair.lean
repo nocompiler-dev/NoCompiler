@@ -1,6 +1,7 @@
 import NoCompiler.Rel.Symbolic.Dag.Lin
 import NoCompiler.ISA.RV64.Rel.Checker.SigPre
-import NoCompiler.ISA.RV64.Model.Mem
+import NoCompiler.Machine.Memory.Lemmas
+open NoCompiler.Machine
 open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic hiding Cert

@@ -1,5 +1,5 @@
 import NoCompiler.ISA.RV64.Model.Mixed
-import NoCompiler.Deployment.MixedBinding
+import NoCompiler.Deployment.Binding.RV64Mixed
 
 open NoCompiler
 open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched execInteger Allowed)
@@ -82,9 +82,9 @@ private def retSlice : Image := ⟨0x1000, #[0x67, 0, 3, 0]⟩
 private def linkedRet : Image := ⟨0x1000, #[0x67, 0, 3, 0, 0x13, 1]⟩
 example : retSlice.fetch 0x1002 = none := by decide +kernel
 example : linkedRet.fetch 0x1002 = some (.ordinary, 0x01130003) := by decide +kernel
-example : NoCompiler.Deployment.mixedFetchCheck retSlice linkedRet [(0x1000,4)] = true :=
+example : NoCompiler.Deployment.Binding.mixedFetchCheck retSlice linkedRet [(0x1000,4)] = true :=
   by decide +kernel
-example : NoCompiler.Deployment.mixedFetchCheck retSlice ⟨0x1000, #[0x67, 0, 2, 0]⟩
+example : NoCompiler.Deployment.Binding.mixedFetchCheck retSlice ⟨0x1000, #[0x67, 0, 2, 0]⟩
     [(0x1000,4)] = false := by decide +kernel
 
 /-! ### Decode extension: compressed word loads/stores, LR/SC/AMO, unmodeled steps

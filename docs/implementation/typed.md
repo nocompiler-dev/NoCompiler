@@ -35,7 +35,7 @@ The meaning ⟦σ⟧ of a signature is a `Spec` (pre-, post-condition and footpr
 | `VerifiedImg.hw` | `Meets` carries to the hardware step when the image is loaded and writable memory avoids the code |
 | `PointFacts.Sound` | the checker's point facts hold at every reached state (used by the relational checker) |
 
-Each ISA has the same theorems over its own step relation; the ISA-independent parts (type language, point types, transfer over micro-operations, call composition) are proved once ([soundness.md](soundness.md)).
+Each ISA has the same theorems over its own step relation. The ISA-independent parts (type language, point types, transfer over micro-operations, call composition) are proved once; the checker's own soundness (per-instruction steps, memory, calls) is still proved per ISA ([soundness.md](soundness.md)).
 
 ## Where it lives
 
@@ -46,7 +46,7 @@ Each ISA has the same theorems over its own step relation; the ISA-independent p
 | `NoCompiler.Machine.*` | memory regions and permissions, access safety, micro-operations, `IsaLowering` |
 | `NoCompiler.Typed.Language`, `NoCompiler.Typed.Semantics` | the type language (`Cap`, `Borrow`, `Sig`, …) and its meaning (`CapW`, `SigW`, ⟦σ⟧) |
 | `NoCompiler.Typed.Interface` | the pre- and post-condition of a signature, once for all ISAs |
-| `NoCompiler.Typed.Point.*`, `NoCompiler.Typed.PointFacts` | point types, the generic transfer and its soundness, point facts (`PointFacts.Sound`) for the relational checker |
+| `NoCompiler.Typed.Point.*`, `NoCompiler.Typed.Point.Facts` | point types, the generic transfer and its soundness, point facts (`PointFacts.Sound`) for the relational checker |
 | `NoCompiler.ISA.{RV64,AArch64,Armv7EM}.Typed` | per ISA: the checker (`Fn`, `Prog`, `Fn.check`), its `Meets` and the soundness theorems |
 
 `Logic`, `Machine` and `Typed` import no ISA; an ISA's checker implements `Typed.Interface` and `PointFacts`.

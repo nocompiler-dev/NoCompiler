@@ -1,7 +1,8 @@
-import NoCompiler.Deployment.RV64.Liveness.DeadStack
+import NoCompiler.Deployment.Analysis.Liveness.RV64.DeadStack
 import NoCompiler.Rel.Reorder.Certificate
 import NoCompiler.ISA.RV64.Rel.LoweredSound
 import NoCompiler.ISA.RV64.Rel.Composition.CallProof
+open NoCompiler.Deployment.Analysis.Liveness.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -21,7 +22,7 @@ open NoCompiler.ISA.RV64.Rel
 -/
 
 namespace Person.Conv.Compose
-open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ run_congrZ)
 open NoCompiler.Rel.Reorder

@@ -19,7 +19,7 @@ conv's caller, outside the hot region `Drc`. -/
 
 namespace Person.Conv.FastPath.CandidateBody
 open NoCompiler NoCompiler.Machine NoCompiler.Typed NoCompiler.ISA.RV64.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
-open NoCompiler.Deployment.RV64
+
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open Person.Program.Replacement.Hot (Drc)
 open Person.Conv.FinalImage (cRcF)

@@ -5,6 +5,7 @@ import Person.Fast.FirstCellScalars
 import Person.Fast.OperandGapFacts
 import Person.Conv.FastPath.Right.DisjointVisit
 import Person.Fast.DisjointLeftVisit
+open NoCompiler.Deployment.Linux.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -755,7 +756,7 @@ common candidate data view. The original path is also retained in the
 physical Linux process for lifting its later segments. -/
 theorem paired_rank_zero_heads {OS : Type} {model : Model OS}
     {chooseL chooseR : Selector OS} (T : Typed.TokEnv)
-    {l body : NoCompiler.Deployment.Linux.Config OS} {r finishL finishR : State}
+    {l body : NoCompiler.Deployment.Linux.RV64.Config OS} {r finishL finishR : State}
     {Z : Word → Prop} {ι : Typed.Val} {F : Typed.TokFp} {n : Nat}
     (entryL : Entry Person.Program.Replacement.Hot.Drc Person.Program.Replacement.Hot.ec l.cpu.integer)
     (entryB : Entry Person.Conv.FastPath.CandidateBody.DmB 0x10e2e0 body.cpu.integer)
@@ -777,10 +778,10 @@ theorem paired_rank_zero_heads {OS : Type} {model : Model OS}
     (mapL : ((Person.Conv.Original.Exit.σL.spec T).perm (ι, F) l.cpu.integer).le (model.permissions l.os))
     (execL : ∀ u, inDom Person.Program.Replacement.Hot.Drc u →
       (∃ i, Person.Conv.FinalImage.cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary)
-    (accessR : NoCompiler.Deployment.Linux.ReplayAccess Person.Conv.FinalImage.cRcF Person.Program.Replacement.Hot.Drc
+    (accessR : NoCompiler.Deployment.Linux.RV64.ReplayAccess Person.Conv.FinalImage.cRcF Person.Program.Replacement.Hot.Drc
       model.permissions model.executable body) :
     let w := Person.Fast.FirstCellInputs.blockWords l.cpu.integer
-    ∃ (headL headR : NoCompiler.Deployment.Linux.Config OS) (virtualL virtualFinish : State) (NL NR : Nat),
+    ∃ (headL headR : NoCompiler.Deployment.Linux.RV64.Config OS) (virtualL virtualFinish : State) (NL NR : Nat),
       0 < NL ∧ 0 < NR ∧
       Person.Fast.DisjointLeftVisit.spec.Inv Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w NL 0 virtualL ∧
       rightNestSpec.Inv Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w NR 0 headR.cpu.integer ∧

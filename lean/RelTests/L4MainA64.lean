@@ -1,6 +1,7 @@
-import NoCompiler.Deployment.LinuxReplacementA64
-import NoCompiler.Deployment.L2
+import NoCompiler.Deployment.Linux.AArch64.Replacement
+import NoCompiler.Deployment.Replacement.InPlace.L2
 import RelTests.ReplaceMainA64
+open NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -21,30 +22,30 @@ def bytes (b : Bool) : ByteArray :=
   if b then elf_file "../../examples/deployment/a64-main_r.elf" else elf_file "../../examples/deployment/a64-main_l.elf"
 
 def image (b : Bool) : Elf :=
-  (parseElfWith LinuxA64.pageRules LinuxA64.machine (bytes b)).getD ⟨ByteArray.empty, LinuxA64.pageRules, 0, 0, 0, 0, []⟩
+  (parseElfWith NoCompiler.Deployment.Linux.AArch64.pageRules NoCompiler.Deployment.Linux.AArch64.machine (bytes b)).getD ⟨ByteArray.empty, NoCompiler.Deployment.Linux.AArch64.pageRules, 0, 0, 0, 0, []⟩
 
-theorem parses (b : Bool) : parseElfWith LinuxA64.pageRules LinuxA64.machine (bytes b) = some (image b) := by
-  cases b <;> exact Image.eq_some_getD (by decide +kernel)
+theorem parses (b : Bool) : parseElfWith NoCompiler.Deployment.Linux.AArch64.pageRules NoCompiler.Deployment.Linux.AArch64.machine (bytes b) = some (image b) := by
+  cases b <;> exact NoCompiler.Deployment.Replacement.InPlace.eq_some_getD (by decide +kernel)
 
-theorem parsedOnTarget (b : Bool) : (image b).ParsedFor LinuxA64.pageRules LinuxA64.machine := by
+theorem parsedOnTarget (b : Bool) : (image b).ParsedFor NoCompiler.Deployment.Linux.AArch64.pageRules NoCompiler.Deployment.Linux.AArch64.machine := by
   have raw : (image b).bytes = bytes b := by cases b <;> rfl
   unfold Elf.ParsedFor
   rw [raw]
   exact parses b
 
-def sampleInput : Linux.Input := ⟨[[112]], [], 42⟩
+def sampleInput : NoCompiler.Deployment.Linux.RV64.Input := ⟨[[112]], [], 42⟩
 
-def samplePolicy : Linux.Policy := ⟨128, 0x1000⟩
+def samplePolicy : NoCompiler.Deployment.Linux.RV64.Policy := ⟨128, 0x1000⟩
 
-def sampleLayout : Linux.Layout :=
-  let layout : Linux.Layout := ⟨0x700000, 0x701000, 0x700100, 0x700400, 0x700380, [],
+def sampleLayout : NoCompiler.Deployment.Linux.RV64.Layout :=
+  let layout : NoCompiler.Deployment.Linux.RV64.Layout := ⟨0x700000, 0x701000, 0x700100, 0x700400, 0x700380, [],
     fun _ => 0, []⟩
-  { layout with auxiliary := Linux.requiredAux (image false) layout }
+  { layout with auxiliary := NoCompiler.Deployment.Linux.RV64.requiredAux (image false) layout }
 
 theorem sampleLegal (b : Bool) (machineState : Arm64.State) :
-    (LinuxA64.target samplePolicy (image b)).legal sampleInput ⟨sampleLayout, machineState⟩ := by
+    (NoCompiler.Deployment.Linux.AArch64.target samplePolicy (image b)).legal sampleInput ⟨sampleLayout, machineState⟩ := by
   refine ⟨parsedOnTarget b, ?_⟩
-  change Linux.Legal samplePolicy (image b) sampleInput sampleLayout
+  change NoCompiler.Deployment.Linux.RV64.Legal samplePolicy (image b) sampleInput sampleLayout
   clear machineState
   constructor
   all_goals first
@@ -56,7 +57,7 @@ theorem sampleLegal (b : Bool) (machineState : Arm64.State) :
         cases b <;> decide +kernel
       exact of_decide_eq_true (List.all_eq_true.mp checked seg member)
     | intro pair required
-      have auxiliary : Linux.requiredAux (image b) sampleLayout = sampleLayout.auxiliary := by
+      have auxiliary : NoCompiler.Deployment.Linux.RV64.requiredAux (image b) sampleLayout = sampleLayout.auxiliary := by
         cases b <;> decide +kernel
       exact auxiliary ▸ required
     | simp [sampleInput]
@@ -73,7 +74,7 @@ private theorem entryAddress (b : Bool) : (image b).entry = 0x210120 := by
 
 private theorem zeroOutside : ¬ D.mem 0 := by decide +kernel
 
-def certificate : LinuxA64.ReplacementCertificate (bytes false) (bytes true) where
+def certificate : NoCompiler.Deployment.Linux.AArch64.ReplacementCertificate (bytes false) (bytes true) where
   imageL := image false
   imageR := image true
   parsesL := parses false
@@ -105,12 +106,12 @@ def certificate : LinuxA64.ReplacementCertificate (bytes false) (bytes true) whe
 
 /-- From their distinct checked Linux handoffs, the ELF candidate is safe, fault free and total
     and every final outcome is matched by the original. -/
-theorem l4 (T : Typed.TokEnv) {inL inR : Linux.Input} {l r : LinuxA64.Choice} {policy : Linux.Policy}
-    (coupled : Linux.CoupledA64 inL inR l r) (aux : l.auxiliary = r.auxiliary)
-    (legalL : (LinuxA64.target policy (image false)).legal inL l)
-    (legalR : (LinuxA64.target policy (image true)).legal inR r) :
-    let s := LinuxA64.initial (image false) inL l
-    let t := LinuxA64.initial (image true) inR r
+theorem l4 (T : Typed.TokEnv) {inL inR : NoCompiler.Deployment.Linux.RV64.Input} {l r : NoCompiler.Deployment.Linux.AArch64.Choice} {policy : NoCompiler.Deployment.Linux.RV64.Policy}
+    (coupled : NoCompiler.Deployment.Linux.AArch64.CoupledA64 inL inR l r) (aux : l.auxiliary = r.auxiliary)
+    (legalL : (NoCompiler.Deployment.Linux.AArch64.target policy (image false)).legal inL l)
+    (legalR : (NoCompiler.Deployment.Linux.AArch64.target policy (image true)).legal inR r) :
+    let s := NoCompiler.Deployment.Linux.AArch64.initial (image false) inL l
+    let t := NoCompiler.Deployment.Linux.AArch64.initial (image true) inR r
     (code false).LoadedA s.mem ∧ (code true).LoadedA t.mem ∧
     TotalRefine (NoCompiler.ISA.AArch64.Step (code false) top) (NoCompiler.ISA.AArch64.Step (code true) top)
       (NoCompiler.ISA.AArch64.InD D) (NoCompiler.ISA.AArch64.InD D) Obs s t ∧
@@ -123,17 +124,17 @@ theorem l4 (T : Typed.TokEnv) {inL inR : Linux.Input} {l r : LinuxA64.Choice} {p
 
 /-- With a contract-respecting syscall handler, the candidate ELF is memory-safe and
     every hardware execution terminates with the checked postcondition. -/
-theorem candidateHw (T : Typed.TokEnv) (input : Linux.Input) (choice : LinuxA64.Choice)
-    {policy : Linux.Policy} (legal : (LinuxA64.target policy (image true)).legal input choice)
+theorem candidateHw (T : Typed.TokEnv) (input : NoCompiler.Deployment.Linux.RV64.Input) (choice : NoCompiler.Deployment.Linux.AArch64.Choice)
+    {policy : NoCompiler.Deployment.Linux.RV64.Policy} (legal : (NoCompiler.Deployment.Linux.AArch64.target policy (image true)).legal input choice)
     {svc : Arm64.State → Arm64.State} (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
-    let s := LinuxA64.initial (image true) input choice
+    let s := NoCompiler.Deployment.Linux.AArch64.initial (image true) input choice
     let spec := NoCompiler.ISA.AArch64.Typed.Sig.spec (main true).sig T
     (∀ t, NoCompiler.ISA.AArch64.HwRun svc D s t → NoCompiler.ISA.AArch64.InD D t →
       (∃ t', NoCompiler.ISA.AArch64.HwStep svc t t') ∧
       ∀ t', NoCompiler.ISA.AArch64.HwStep svc t t' → NoCompiler.ISA.AArch64.Step (code true) (spec.perm mainArgs s) t t') ∧
     (∀ t, NoCompiler.ISA.AArch64.HwRun svc D s t → ¬ NoCompiler.ISA.AArch64.InD D t → spec.Done mainArgs s t) ∧
     ¬ ∃ f : Nat → Arm64.State, f 0 = s ∧ ∀ n, NoCompiler.ISA.AArch64.InD D (f n) ∧ NoCompiler.ISA.AArch64.HwStep svc (f n) (f (n + 1)) := by
-  let s := LinuxA64.initial (image true) input choice
+  let s := NoCompiler.Deployment.Linux.AArch64.initial (image true) input choice
   have limits := noFootprint (σ := (main true).sig) rfl rfl T mainArgs s (code true)
   exact certificate.hardware T input choice legal handler (mainPre true T s) limits.1 limits.2
 

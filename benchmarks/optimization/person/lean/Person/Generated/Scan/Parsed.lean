@@ -1,4 +1,5 @@
 import Person.Program.Original
+open NoCompiler.Deployment.ELF
 
 /-!
 `elfL` (person-orig, written from readelf) is what the parser reads from the file, kernel-checked
@@ -6,7 +7,7 @@ through the header-only parser (`ElfHeaders.parsedFor`, #154): only the ELF head
 program-header table are read, through the embedded file tree; the size is a number.
 -/
 namespace Person.Generated.Scan.Parsed
-open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.RV64.Elf Person.Program.Original
+open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.ELF.RV64 Person.Program.Original
 
 deriving instance DecidableEq for Segment
 deriving instance DecidableEq for ElfHeaders

@@ -1,6 +1,8 @@
-# One soundness proof for every ISA
+# Soundness across ISAs: shared layers and per-ISA proofs
 
-The typed and relational checkers run on three instruction sets (RV64, AArch64, ARMv7E-M / Thumb-2). Their soundness is proved once, over a shared micro-operation language; what each ISA proves is only that its instructions *are* sequences of micro-operations. The per-ISA obligation states what an instruction does (addresses, widths, alignment, register, flag and pc updates, faults), never why a checker is right. This page explains the layers and how they depend on each other; the machine models themselves are in [isa.md](isa.md).
+This page describes the target design and marks where the code is today ([architecture.md](../architecture.md), "Target design and current state"): the relational checker is proved once and instantiated per ISA; the typed checker's soundness is still proved per ISA on top of the shared layers below.
+
+The typed and relational checkers run on three instruction sets (RV64, AArch64, ARMv7E-M / Thumb-2). In the target, their soundness is proved once, over a shared micro-operation language; what each ISA proves is only that its instructions *are* sequences of micro-operations. The per-ISA obligation states what an instruction does (addresses, widths, alignment, register, flag and pc updates, faults), never why a checker is right. This page explains the layers and how they depend on each other; the machine models themselves are in [isa.md](isa.md).
 
 ```mermaid
 flowchart TD
@@ -55,7 +57,7 @@ Each ISA also supplies its ABI (stack pointer and its alignment, link register a
 - **Calls.** `Core.CallProof` proves once the checked call entry, the ABI and loan contract, composition with the callee's guarantee, and return and resumption. Each ISA gives a thin `CallTarget` adapter.
 - **Relational step.** The relational checker's symbolic step is obtained from the lowering, and its soundness is `NoCompiler.Rel.Symbolic.MicroOp.sym_sound` for any `IsaLowering`; an `opaque` operation becomes an uninterpreted function, equal on both sides for equal arguments ([relational-checker.md](relational-checker.md)).
 
-The public theorems (`Fn.check_sound`, `Prog.check_sound`, the relational `check_sound`) are instances, stated over each ISA's own step relation.
+The public theorems are stated over each ISA's own step relation. The relational `check_sound` is an instance of the generic proof. `Fn.check_sound` and `Prog.check_sound` are today proved per ISA (`ISA/<ISA>/Typed/Checker/Soundness/`), using the shared transfer, call composition and point driver where the ISA has moved to them.
 
 ## Point invariants on every prefix
 

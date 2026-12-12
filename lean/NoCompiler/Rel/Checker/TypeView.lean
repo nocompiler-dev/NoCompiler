@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Checker.SigHyps
-import NoCompiler.Typed.PointFacts
+import NoCompiler.Typed.Point.Facts
 
 /-!
 # What a typed checker's point type says, independent of the instruction set
@@ -9,7 +9,7 @@ program points (unary facts at cuts, assume points). Each typed checker has its 
 (RV64 `STy`, AArch64 `NoCompiler.ISA.AArch64.Typed.Ty`, Thumb-2 `NoCompiler.ISA.Armv7EM.Typed.Ty`); what the relational checker reads from them
 is the same: registers that hold `int(e)`, the Presburger facts over the type's variables, which
 entry register holds which variable, and the byte capabilities held (bounds, and separation of the
-exclusive ones). `Typed.PointFact` (`Typed/PointFacts.lean`) is that common part; this file decides
+exclusive ones). `Typed.PointFact` (`Typed/Point/Facts.lean`) is that common part; this file decides
 entailment from it.
 
 * `PointFact.entails side V t`: one Presburger query (`Query.decide`) refuting `¬ t` together with

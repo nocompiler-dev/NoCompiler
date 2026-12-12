@@ -108,6 +108,11 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Val
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Values
 import NoCompiler.ISA.AArch64.Typed.Sem
 import NoCompiler.ISA.AArch64.Typed.Api
+import NoCompiler.ISA.AArch64.Rel.Hand
+import NoCompiler.ISA.AArch64.Rel.Replacement.Checker
+import NoCompiler.ISA.AArch64.Rel.Replacement.Context
+import NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion
+import NoCompiler.ISA.AArch64.Typed.Assuming
 
 /-!
 `NoCompiler.ISA.AArch64`: AArch64: the machine over the vendored Arm64 semantics, extensions, lowering, the typed

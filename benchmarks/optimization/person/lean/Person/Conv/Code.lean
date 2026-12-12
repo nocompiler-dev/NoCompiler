@@ -3,7 +3,8 @@ import Person.Requant.InPlace
 import Person.Generated.HotPatch.Elf
 import Person.Conv.Guard.ImageCode
 import NoCompiler.ISA.RV64.Rel.Replacement.Context
-import NoCompiler.Deployment.RV64.OutOfPlace.Basic
+import NoCompiler.Deployment.Replacement.OutOfPlace.Basic
+open NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -28,7 +29,7 @@ set_option maxRecDepth 100000
 
 namespace Person.Conv.Code
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.Deployment.ELF.RV64
 open Person.Generated.HotPatch.Elf (imgL imgR Drc fetchL fetchR candBytes)
 
 /-! ## Binding a code piece by piece -/
@@ -167,8 +168,8 @@ theorem hneR : ∀ u, inDom Drc u → cRc.instr u.pc ≠ some .ecall := noEcall_
 theorem bindA : bindB imgL Person.Conv.Guard.ImageCode.codeA = true := by
   rw [bindB_eq, fetchL]; decide +kernel
 
-theorem bindJump : NoCompiler.Deployment.RV64.OutOfPlace.Zone.bindJumpB imgR 0x8d3e8#64
+theorem bindJump : NoCompiler.Deployment.Replacement.OutOfPlace.RV64.Zone.bindJumpB imgR 0x8d3e8#64
     Person.Conv.Guard.ImageCode.eI = true := by
-  rw [NoCompiler.Deployment.RV64.OutOfPlace.Zone.bindJumpB_eq, fetchR]; decide +kernel
+  rw [NoCompiler.Deployment.Replacement.OutOfPlace.RV64.Zone.bindJumpB_eq, fetchR]; decide +kernel
 
 end Person.Conv.Code

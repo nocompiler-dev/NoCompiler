@@ -2,7 +2,7 @@ import NoCompiler.Typed.Soundness.Address
 import NoCompiler.Typed.Semantics.Capability
 import NoCompiler.Typed.Semantics.Signature
 import NoCompiler.ISA.RV64.Typed.Sem
-import NoCompiler.ISA.RV64.Model.Mem
+import NoCompiler.Machine.Memory.Lemmas
 import NoCompiler.ISA.RV64.Model.Lemmas
 open NoCompiler.ISA.RV64
 

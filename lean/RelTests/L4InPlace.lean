@@ -1,5 +1,5 @@
 import RelTests.L4Main
-import NoCompiler.Deployment.RV64.Linux.InPlace
+import NoCompiler.Deployment.Replacement.InPlace.RV64.Linux
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -13,7 +13,7 @@ regions; `main`'s typed certificate is not used). Composed, all checked by the k
 - the shared code by the context table `CU` (`ctxOkU`), `main`'s `ret` a dynamic jump (`dyns`);
 - the regions by their typed and rel certificates (`mainOkU`);
 - the two processes start from their own initial states, equal but for memory in the replaced
-  bytes (`NoCompiler.Deployment.RV64.Linux.InPlace.refine_inplace`, from `Linux.coupled_inplace`); the results are
+  bytes (`NoCompiler.Deployment.Replacement.InPlace.RV64.Linux.refine_inplace`, from `NoCompiler.Deployment.Replacement.InPlace.Linux.coupled_inplace`); the results are
   equal but for memory there.
 
 This closes the gap noted in `L4Main` (L3 stated for one start state). The statement is
@@ -26,7 +26,7 @@ set_option maxRecDepth 100000
 
 namespace RelTests.L4InPlace
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.ISA.RV64.Rel.Replacement.Untyped NoCompiler.Deployment.RV64.Linux.InPlace
+open NoCompiler.ISA.RV64.Rel.Replacement.Untyped NoCompiler.Deployment.Replacement.InPlace.RV64.Linux
 open RelTests.ReplaceMainCtx (cL cR eF eG rs tables)
 open RelTests.L4Main (elfL elfR same loadedL loadedR)
 
@@ -70,19 +70,19 @@ theorem miss_ok : CU.pcs.all (loadMissSB 0x11150 0x11164 0x20000 (2 ^ 64 - 4096)
     state `sR`, the results equal but for memory in `f`'s and `g`'s bytes, under H-total,
     H-entry, H-sp (`sp` in `[0x20000, 2^64 - 4096)` at the shared states) and H-dyn on the
     original's run from `sL`. -/
-theorem l4_inplace {inL inR : Linux.Input} {chL chR : LinuxRV64.Choice}
-    (h : Linux.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary) (T : Typed.TokEnv)
+theorem l4_inplace {inL inR : NoCompiler.Deployment.Linux.RV64.Input} {chL chR : NoCompiler.Deployment.Linux.RV64.Choice}
+    (h : NoCompiler.Deployment.Linux.RV64.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary) (T : Typed.TokEnv)
     (htot : Core.Exec (stepOf cL) (inDom CU.domL) (fun _ => True)
-      (LinuxRV64.initial elfL inL chL))
-    (hentry : EntryHyp stepOf CU cL rs T (LinuxRV64.initial elfL inL chL))
-    (hsp : SpHyp stepOf CU cL 0x20000 (2 ^ 64 - 4096) (LinuxRV64.initial elfL inL chL))
-    (hdyn : DynHyp stepOf CU cL (LinuxRV64.initial elfL inL chL)) :
-    cL.Loaded (LinuxRV64.initial elfL inL chL).mem ∧
-    cR.Loaded (LinuxRV64.initial elfR inR chR).mem ∧
+      (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL))
+    (hentry : EntryHyp stepOf CU cL rs T (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL))
+    (hsp : SpHyp stepOf CU cL 0x20000 (2 ^ 64 - 4096) (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL))
+    (hdyn : DynHyp stepOf CU cL (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL)) :
+    cL.Loaded (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL).mem ∧
+    cR.Loaded (NoCompiler.Deployment.Linux.RV64.initial elfR inR chR).mem ∧
     Core.TotalRefine (stepOf cL) (stepOf cR) (inDom CU.domL) (inDom CU.domR)
       (InvZ CU (codeZone 0x11150 0x11164)
-        (ReachedK stepOf CU cL (LinuxRV64.initial elfL inL chL)))
-      (LinuxRV64.initial elfL inL chL) (LinuxRV64.initial elfR inR chR) :=
+        (ReachedK stepOf CU cL (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL)))
+      (NoCompiler.Deployment.Linux.RV64.initial elfL inL chL) (NoCompiler.Deployment.Linux.RV64.initial elfR inR chR) :=
   ⟨loadedL inL chL.toLayout, loadedR inR chR.toLayout,
     refine_inplace machOf ctx_ok main_ok tables entries det_R T h same aux entry_main htot hentry
       (fun _ _ _ _ _ _ h _ => absurd rfl h) (missHyp_of_sp_all hsp miss_ok) (fpHyp_of_noFp no_fp)

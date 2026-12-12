@@ -1,10 +1,10 @@
-import NoCompiler.Deployment.L2
-import NoCompiler.Deployment.BareMetal.Thumb.Replacement
+import NoCompiler.Deployment.Replacement.InPlace.L2
+import NoCompiler.Deployment.BareMetal.Armv7EM.Replacement
 import CERTIFICATE_MODULE
 
 namespace RelCheck
 
-open NoCompiler.Deployment.BareMetal.Thumb.Flash
+open NoCompiler.Deployment.BareMetal.Armv7EM.Flash
 
 set_option maxRecDepth 32000
 

@@ -5,7 +5,7 @@ import NoCompiler.Typed.Point.Slots
 import NoCompiler.Typed.Point.Held
 import NoCompiler.Core.Rank
 import NoCompiler.Typed.Soundness.State
-import NoCompiler.Typed.CapFacts
+import NoCompiler.Typed.Point.Capability
 
 /-
 The invariant of a checked AArch64 function at a point (`Holds`), and what carries it: the

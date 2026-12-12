@@ -1,10 +1,11 @@
 import Person.Conv.FinalImage
 import Person.Generated.Mask.Conv
 import NoCompiler.ISA.RV64.Rel.Replacement.CongrRegs
-import NoCompiler.Deployment.RV64.Liveness.DeadStackScan
+import NoCompiler.Deployment.Analysis.Liveness.RV64.DeadStackScan
 import NoCompiler.ISA.RV64.Rel.Replacement.Adapter
 import NoCompiler.Machine.Bytes
 import Person.Program.Replacement.Hot
+open NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -27,7 +28,7 @@ but for `t0..t6`.
 namespace Person.Conv.Fallback.Lockstep
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Machine NoCompiler.ISA.RV64.Rel.Replacement.Congr
-open NoCompiler.Deployment.RV64 (instrDst exec_reg_other reg_setReg_self reg_setReg_ne)
+open NoCompiler.Deployment.Analysis.Liveness.RV64 (instrDst exec_reg_other reg_setReg_self reg_setReg_ne)
 open Person.Conv.FinalImage (cLc)
 open Person.Generated.Mask.Conv (K calls exits)
 

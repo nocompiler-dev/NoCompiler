@@ -19,7 +19,7 @@ open @P@.R
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 
 @OOP_XDEF@/-- **New-segment L4 under tool-checked image scans, original-program obligations, H-phdr, and environment locality.** -/
-theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : @CHOICETYPE@}
+theorem l4_contracts (E : SysEnv) {inL inR : NoCompiler.Deployment.Linux.RV64.Input} {chL chR : @CHOICETYPE@}
     (h : @COUPLED@ inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
     @FPBINDER@(T : Typed.TokEnv)
     (hphdr : PhdrHyp E imgO imgL Zp (@INITO@) (@INITL@))
@@ -50,7 +50,7 @@ theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : @CHOICETYPE
   have hno : ∀ l, ReachedM E imgL fullDom (@INITL@) l → @LIVE_PRED@ l → D.mem (@PC_OF@) →
       @NOSYSNAME@ imgL.fetch (@PC_OF@) = true := by
     intro l reach hl hD
-    rw [← dom_eq, NoCompiler.Deployment.RV64.OutOfPlace.dom_mem_append] at hD
+    rw [← dom_eq, NoCompiler.Deployment.Replacement.OutOfPlace.RV64.dom_mem_append] at hD
     rcases hD with hL | hR
     · exact hscan_nosys _ hL
     · exact absurd hR (hinv reach hl).1
@@ -80,7 +80,7 @@ theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : @CHOICETYPE
 #print axioms l4_contracts
 
 /-- **Whole-program refinement** of the two ELF files (= `l4_contracts`; the library theorem is
-    `NoCompiler.Deployment.RV64.wholeProgramRefinement`). -/
+    `NoCompiler.Deployment.Replacement.InPlace.RV64.wholeProgramRefinement`). -/
 theorem wholeProgramRefinement : type_of% @l4_contracts := @l4_contracts
 
 #print axioms wholeProgramRefinement

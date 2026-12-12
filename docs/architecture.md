@@ -46,9 +46,36 @@ Rules the layout keeps:
 - `Machine.Word64` and `Machine.Memory.{Basic,Access}` are trusted definitions in `lean/isa/shared/`; the rest of `Machine` is proved.
 - Only `ISA/<ISA>/` and `Deployment/` import an ISA model. `Logic`, `Machine`, `Core`, `Typed` and `Rel` are ISA-independent: they reach an ISA only through `IsaLowering` ([soundness.md](implementation/soundness.md)).
 - `Core` knows a state type and a transition relation, nothing about machines or checkers.
-- A checker's soundness is proved once in `Typed` or `Rel`; an ISA instance proves its lowering and instantiates the theorems ([isa.md](implementation/isa.md)).
+- Target: a checker's soundness is proved once in `Typed` or `Rel`; an ISA instance proves its lowering and instantiates the theorems ([isa.md](implementation/isa.md)). Where the code stands today: below.
 - Concrete binaries (ELF parsing, binding, relocation, patching, process start-up) are `Deployment`; the abstract replacement theorem (function equivalence gives program equivalence) is `Rel`.
 - Namespaces follow module paths: `NoCompiler.Rel.Symbolic.MicroOp` is in `NoCompiler/Rel/Symbolic/MicroOp/`.
+
+### Target design and current state
+
+The target: each checker is defined and proved sound once, over the micro-operation lowering; an ISA
+supplies its model, its lowering proof (`IsaLowering`), its ABI and decoding adequacy, and instantiates
+the theorems. What holds today:
+
+- **ISA independence: holds.** No module of `Logic`, `Machine`, `Core`, `Typed` or `Rel` imports an
+  ISA.
+- **Relational checker: holds.** The checker is `NoCompiler.Rel.Gen.checkWith` (RV64 with the zone
+  checks, `Gen.checkWithZoneChecks`), proved once in `Rel/Checker/Gen/Sound`; the per-ISA
+  `check_sound` in `ISA/{RV64/Rel/Checker/Soundness, AArch64/Rel/Main, Armv7EM/Rel/Main}` instantiate it
+  with the lowered ISA. Per-ISA relational code beyond the instance: RV64's signature lift
+  (`ISA/RV64/Rel/Checker/SigPre`) and composition (`ISA/RV64/Rel/Composition`: replay, segments, write
+  footprints, region pairs); AArch64's shared-graph checker (`ISA/AArch64/Rel/Dag*`) and signature lift
+  (`ISA/AArch64/Rel/SigPre`).
+- **Typed checker: not yet.** Shared today: the type language and signature meaning
+  (`Typed.Interface`), point types and the transfer over micro-operations (`Typed.Point`,
+  `Machine.MOp.Transfer`), call composition (`Core.CallProof`) and the point driver (`Core.Reach`). Each
+  ISA still proves its own checker sound (`Fn.check_sound`, `Prog.check_sound`) over its own step
+  relation:
+  - RV64: `ISA/RV64/Typed/Checker/Soundness/*` (39 modules: per-instruction steps, memory, calls,
+    byte tracking, arithmetic, ranks);
+  - AArch64: `ISA/AArch64/Typed/Checker/Soundness/*` (25 modules: steps, loads and stores, pairs, SIMD,
+    calls);
+  - ARMv7E-M: `ISA/Armv7EM/Typed/Checker/Soundness/*` (4 modules; its step proof goes through the shared
+    transfer, `Soundness/Transfer`).
 
 Lake libraries: `NoCompiler` (default) and the ISA model libraries; tests (`RelTests`, `TypedTests`), `L4Gen` and the benchmark libraries (e.g. `Person`, built per target: `lake build Person.Targets.Function`) are not default targets. Person's whole-program conv theorems were removed: their per-pc dead stack window (`DeadStackJumpHyp`) is context-insensitive, so the hypothesis is false on the current scan data (benchmarks/optimization/person/README.md, "Building").
 

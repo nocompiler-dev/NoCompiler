@@ -28,20 +28,20 @@ open NoCompiler.Tactic
 #nocompiler_native_guard NoCompiler.ISA.Armv7EM.Rel.check NoCompiler.ISA.Armv7EM.Rel.checkV
   NoCompiler.ISA.Armv7EM.Rel.checkVH
 -- deployment: the ELF parse and binding checks of `equiv prove --scope deployment`
-#nocompiler_native_guard NoCompiler.Deployment.Image.parse NoCompiler.Deployment.Image.rvBind
-  NoCompiler.Deployment.Image.thumbBind NoCompiler.Deployment.parseElfWith
-  NoCompiler.Deployment.Image.linuxCheck NoCompiler.Deployment.Elf.sameOutside
+#nocompiler_native_guard NoCompiler.Deployment.ELF.Image.parse NoCompiler.Deployment.Binding.rvBind
+  NoCompiler.Deployment.Binding.thumbBind NoCompiler.Deployment.ELF.parseElfWith
+  NoCompiler.Deployment.Binding.linuxCheck NoCompiler.Deployment.ELF.Elf.sameOutside
 -- L4 / multi-region generated region checks (RV64 and AArch64)
 #nocompiler_native_guard NoCompiler.Rel.refuteQuery NoCompiler.Rel.sigEntails
   NoCompiler.ISA.RV64.Rel.sigPreOk2 NoCompiler.ISA.RV64.Rel.sigWeaker
   NoCompiler.ISA.RV64.Rel.Replacement.Context.outsAll NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL
-  NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDR NoCompiler.Deployment.RV64.noFpR
-  NoCompiler.Deployment.RV64.freePre NoCompiler.Deployment.RV64.segCovers
+  NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDR NoCompiler.Deployment.Replacement.InPlace.RV64.noFpR
+  NoCompiler.Deployment.Analysis.ControlFlow.RV64.freePre NoCompiler.Deployment.Replacement.InPlace.RV64.segCovers
   NoCompiler.ISA.AArch64.Rel.checkUV NoCompiler.ISA.AArch64.Rel.typedLeafOk NoCompiler.ISA.AArch64.Rel.uniOkWith
   NoCompiler.ISA.AArch64.Rel.sigEntails NoCompiler.ISA.AArch64.Rel.sigPreOk2 NoCompiler.ISA.AArch64.Rel.sigWeaker
-  NoCompiler.Deployment.AArch64.Scan.outsAll NoCompiler.Deployment.AArch64.Scan.regionDL
-  NoCompiler.Deployment.AArch64.Scan.regionDR NoCompiler.Deployment.AArch64.Scan.noFpR
-  NoCompiler.Deployment.AArch64.Scan.noFlagsAuxCode
+  NoCompiler.Deployment.Analysis.Scan.AArch64.outsAll NoCompiler.Deployment.Analysis.Scan.AArch64.regionDL
+  NoCompiler.Deployment.Analysis.Scan.AArch64.regionDR NoCompiler.Deployment.Analysis.Scan.AArch64.noFpR
+  NoCompiler.Deployment.Analysis.Scan.AArch64.noFlagsAuxCode
 
 -- the guard itself: an `@[implemented_by]` checker is refused
 /-- error: native guard failed:

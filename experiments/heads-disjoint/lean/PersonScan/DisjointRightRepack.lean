@@ -1,5 +1,6 @@
 import PersonScan.DisjointRightVisits
 import PersonScan.RightRepackPins
+open NoCompiler.Machine
 open NoCompiler.ISA.RV64
 
 /-! The right side's repack step (`RightNextPairStep`) and the full `VisitsP` for the right

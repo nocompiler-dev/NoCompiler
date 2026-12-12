@@ -214,7 +214,7 @@ theorem seeded_replay {s sf : State} {n : Nat}
   exact pc
 
 noncomputable def linkedImage : RV64Mixed.Image :=
-  NoCompiler.Deployment.RV64.Elf.textImage (NoCompiler.Deployment.RV64.Elf.treeBytes 7 Linked.imageSize Linked.imageTree)
+  NoCompiler.Deployment.ELF.RV64.textImage (NoCompiler.Deployment.ELF.RV64.treeBytes 7 Linked.imageSize Linked.imageTree)
     0x100078 0x78 8
 
 theorem linked_mixed_replay {s sf : State} {n : Nat} (initial : RV64Mixed.State)

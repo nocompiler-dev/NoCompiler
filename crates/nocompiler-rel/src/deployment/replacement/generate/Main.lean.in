@@ -23,7 +23,7 @@ open @P@.R
 theorem zone_below (x : Word) (h : Z x) : x.toNat < @HI@ := inRegion_lt h
 
 /-- **L4 under tool-checked image scans, the original program's obligations and environment locality.** -/
-theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : @CHOICETYPE@}
+theorem l4_contracts (E : SysEnv) {inL inR : NoCompiler.Deployment.Linux.RV64.Input} {chL chR : @CHOICETYPE@}
     (h : @COUPLED@ inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
     @FPBINDER@(T : Typed.TokEnv)
     (hscan_cfi : @CFISCAN_TY@)
@@ -52,7 +52,7 @@ theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : @CHOICETYPE
 #print axioms l4_contracts
 
 /-- **Whole-program refinement** of the two ELF files (= `l4_contracts`; the library theorem is
-    `NoCompiler.Deployment.RV64.wholeProgramRefinement`). -/
+    `NoCompiler.Deployment.Replacement.InPlace.RV64.wholeProgramRefinement`). -/
 theorem wholeProgramRefinement : type_of% @l4_contracts := @l4_contracts
 
 #print axioms wholeProgramRefinement

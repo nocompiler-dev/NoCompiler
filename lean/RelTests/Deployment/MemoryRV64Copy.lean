@@ -1,4 +1,6 @@
 import RelTests.Deployment.MemoryChecks
+open NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF
+open NoCompiler.Machine
 open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Fixtures.Memory
@@ -92,13 +94,13 @@ private def rvCopyElf (extra : Bool) : Elf :=
 private theorem rvCopyBound (extra : Bool) : codeCheck (rvCopyElf extra) (rvCopy extra) = true := by
   cases extra <;> decide +kernel
 
-private def rvCopyGrant (_ : Linux.Input) (s : State) : Perm :=
+private def rvCopyGrant (_ : NoCompiler.Deployment.Linux.RV64.Input) (s : State) : Perm :=
   ⟨[⟨s.reg Reg.a1,8⟩], [⟨s.reg Reg.a0,8⟩]⟩
 
-private theorem rvCopyEffect (extra : Bool) (input : Linux.Input) (choice : LinuxRV64.Choice)
-    (legal : (LinuxRV64.target testPolicy (rvCopyElf extra)).legal input choice) :
-    let s := LinuxRV64.initial (rvCopyElf extra) input choice
-    Linux.GrantFits (rvCopyElf extra) choice.toLayout (rvCopyGrant input s) →
+private theorem rvCopyEffect (extra : Bool) (input : NoCompiler.Deployment.Linux.RV64.Input) (choice : NoCompiler.Deployment.Linux.RV64.Choice)
+    (legal : (NoCompiler.Deployment.Linux.RV64.target testPolicy (rvCopyElf extra)).legal input choice) :
+    let s := NoCompiler.Deployment.Linux.RV64.initial (rvCopyElf extra) input choice
+    NoCompiler.Deployment.Linux.RV64.GrantFits (rvCopyElf extra) choice.toLayout (rvCopyGrant input s) →
     aligned (s.reg Reg.a1) 8 → aligned (s.reg Reg.a0) 8 →
     aligned (s.reg Reg.ra) 4 → ¬ (body (rvCopy extra)).mem (s.reg Reg.ra) →
     ∀ t, HwRun (body (rvCopy extra)) s t → Final (body (rvCopy extra)) t →
@@ -110,25 +112,25 @@ private theorem rvCopyEffect (extra : Bool) (input : Linux.Input) (choice : Linu
     Machine.Perm.canWrite_of_covers (r := ⟨s.reg Reg.a0,8⟩) (by simp [rvCopyGrant]) (by simp [Machine.Region.covers])
   have atEntry : s.pc = (rvCopy extra).base := by cases extra <;> rfl
   have checked := rvCopyExec extra s (rvCopyGrant input s) atEntry rfl ha hb rd wr hra ret
-  have codeLoaded := codeCheck_loaded (rvCopyBound extra) (Linux.initialBacking input choice.toLayout)
-  have execPage : ∀ x, (rvCopy extra).mem x → (LinuxRV64.pages (rvCopyElf extra) choice).exec x := by
+  have codeLoaded := codeCheck_loaded (rvCopyBound extra) (NoCompiler.Deployment.Linux.RV64.initialBacking input choice.toLayout)
+  have execPage : ∀ x, (rvCopy extra).mem x → (NoCompiler.Deployment.Linux.RV64.pages (rvCopyElf extra) choice).exec x := by
     intro x hx
     have good := codeCheck_exec (rvCopyBound extra) hx
     simp only [Elf.execByte, Bool.and_eq_true] at good
-    simp [LinuxRV64.pages, Linux.pageExec, good.1]
+    simp [NoCompiler.Deployment.Linux.RV64.pages, NoCompiler.Deployment.Linux.RV64.pageExec, good.1]
   exact checked.hw_final codeLoaded
-    (RV64.Pages.protect execPage ⟨fun _ rd => fits.pageReadable rd, fun _ wr => fits.pageWritable wr⟩)
+    (NoCompiler.Deployment.Binding.RV64.Pages.protect execPage ⟨fun _ rd => fits.pageReadable rd, fun _ wr => fits.pageWritable wr⟩)
     run final
 
 /-- Copy one word between independent source and destination addresses in two
 real ELF images. Page and alignment hypotheses are local to each execution. -/
-theorem rvCopyIndependent (inputL inputR : Linux.Input) (left right : LinuxRV64.Choice)
-    (legalL : (LinuxRV64.target testPolicy (rvCopyElf false)).legal inputL left)
-    (legalR : (LinuxRV64.target testPolicy (rvCopyElf true)).legal inputR right) :
-    let sL := LinuxRV64.initial (rvCopyElf false) inputL left
-    let sR := LinuxRV64.initial (rvCopyElf true) inputR right
-    Linux.GrantFits (rvCopyElf false) left.toLayout (rvCopyGrant inputL sL) →
-    Linux.GrantFits (rvCopyElf true) right.toLayout (rvCopyGrant inputR sR) →
+theorem rvCopyIndependent (inputL inputR : NoCompiler.Deployment.Linux.RV64.Input) (left right : NoCompiler.Deployment.Linux.RV64.Choice)
+    (legalL : (NoCompiler.Deployment.Linux.RV64.target testPolicy (rvCopyElf false)).legal inputL left)
+    (legalR : (NoCompiler.Deployment.Linux.RV64.target testPolicy (rvCopyElf true)).legal inputR right) :
+    let sL := NoCompiler.Deployment.Linux.RV64.initial (rvCopyElf false) inputL left
+    let sR := NoCompiler.Deployment.Linux.RV64.initial (rvCopyElf true) inputR right
+    NoCompiler.Deployment.Linux.RV64.GrantFits (rvCopyElf false) left.toLayout (rvCopyGrant inputL sL) →
+    NoCompiler.Deployment.Linux.RV64.GrantFits (rvCopyElf true) right.toLayout (rvCopyGrant inputR sR) →
     aligned (sL.reg Reg.a1) 8 → aligned (sL.reg Reg.a0) 8 →
     aligned (sR.reg Reg.a1) 8 → aligned (sR.reg Reg.a0) 8 →
     aligned (sL.reg Reg.ra) 4 → aligned (sR.reg Reg.ra) 4 →
