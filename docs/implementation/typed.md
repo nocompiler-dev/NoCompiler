@@ -35,7 +35,7 @@ The meaning ⟦σ⟧ of a signature is a `Spec` (pre-, post-condition and footpr
 | `VerifiedImg.hw` | `Meets` carries to the hardware step when the image is loaded and writable memory avoids the code |
 | `PointFacts.Sound` | the checker's point facts hold at every reached state (used by the relational checker) |
 
-Each ISA has the same theorems over its own step relation; the ISA-independent parts (type language, point types, transfer over micro-operations, call composition) are proved once ([soundness.md](soundness.md)).
+Each ISA has the same theorems over its own step relation. The ISA-independent parts (type language, point types, transfer over micro-operations, call composition) are proved once; the checker's own soundness (per-instruction steps, memory, calls) is still proved per ISA ([soundness.md](soundness.md)).
 
 ## Where it lives
 

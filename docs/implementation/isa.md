@@ -52,7 +52,7 @@ Results are stated over `Armv7em.Step prof c P` (fetch 16/32-bit instructions fr
 
 ## Adding an ISA
 
-An ISA plugs into the shared proofs through one interface; everything above it is proved once ([soundness.md](soundness.md)). What a new ISA has to supply, in order:
+An ISA plugs into the shared proofs through one interface. Above it, the relational checker is proved once; the typed checker's soundness is still proved per ISA today ([soundness.md](soundness.md), [architecture.md](../architecture.md) "Target design and current state"). What a new ISA has to supply, in order:
 
 1. **The model** (trusted; `lean/isa/<isa>/`): instruction decoding, instruction semantics, the machine state, a permission-checked step `Step c P` that fetches from the code image, and a hardware step that fetches from memory. List its files in the trusted base ([trust.md](../trust.md)) and test it: differential runs against QEMU, the decoder against LLVM (including bit flips), and deliberately wrong semantics that the tests must catch.
 2. **Adequacy** (proved): the permission-checked step agrees with the hardware step on a loaded image, so results stated over `Step` carry to the hardware (`VerifiedImg.hw` for RV64).
