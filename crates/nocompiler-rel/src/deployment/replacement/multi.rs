@@ -191,7 +191,10 @@ impl MultiSpec {
         } else {
             &self.module_root
         };
-        let dir = crate::deployment::replacement::generate::module_dir(&self.lean, &format!("{root}.{}", self.name));
+        let dir = crate::deployment::replacement::generate::module_dir(
+            &self.lean,
+            &format!("{root}.{}", self.name),
+        );
         if dir.exists() && !self.overwrite {
             return Err(format!(
                 "{} exists (--overwrite replaces it)",

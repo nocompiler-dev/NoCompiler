@@ -130,16 +130,24 @@ pub(crate) fn module_dir(lean: &std::path::Path, root: &str) -> PathBuf {
 
 /// `root` is a dotted module prefix whose first component a `lean_lib` of `lakefile` covers
 /// (its name or a glob `"FIRST.+"`).
-pub(crate) fn check_module_root(lakefile_path: &std::path::Path, lakefile: &str, root: &str) -> Result<(), String> {
+pub(crate) fn check_module_root(
+    lakefile_path: &std::path::Path,
+    lakefile: &str,
+    root: &str,
+) -> Result<(), String> {
     let ok_ident = |c: &str| {
         c.chars().next().is_some_and(char::is_alphabetic)
             && c.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
     };
     if !root.split('.').all(ok_ident) {
-        return Err(format!("--module-root {root}: not a dotted Lean module name"));
+        return Err(format!(
+            "--module-root {root}: not a dotted Lean module name"
+        ));
     }
     let first = root.split('.').next().unwrap_or_default();
-    if lakefile.contains(&format!("name = \"{first}\"")) || lakefile.contains(&format!("\"{first}.+\"")) {
+    if lakefile.contains(&format!("name = \"{first}\""))
+        || lakefile.contains(&format!("\"{first}.+\""))
+    {
         return Ok(());
     }
     Err(format!(
