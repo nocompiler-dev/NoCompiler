@@ -20,7 +20,7 @@ than at those call sites:
   site. An `auipc`/`lui` into `x0` writes nothing.
 
 Relocations are checked outside the kernel: the generator requires an `ET_EXEC` image without
-`.rela`/`.rel` sections (crates/nocompiler-rel/src/l4gen.rs).
+`.rela`/`.rel` sections (crates/nocompiler-rel/src/deployment/replacement/generate.rs).
 
 The scan does not imply H-call (an address can be computed arithmetically or read from outside
 the file); it rules out a function-pointer table, a relocation and an `la`.
