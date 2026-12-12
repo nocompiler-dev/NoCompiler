@@ -61,5 +61,7 @@ pub use registers::*;
 pub(crate) use reorder::*;
 use std::collections::BTreeMap;
 
+pub mod edit;
+pub mod inference;
 #[cfg(test)]
 mod tests;

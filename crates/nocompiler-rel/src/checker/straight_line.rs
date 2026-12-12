@@ -11,7 +11,7 @@
 //! to be disjoint, as the certificate's precondition states) or at a constant distance that
 //! misses it; a load of the initial memory is an atom both sides share.
 
-use crate::emu::Code;
+use crate::isa::rv64::emu::Code;
 use nocompiler_rv::isa::{BrOp, IOp, Instr, LdOp, ROp, RWOp, ShOp, ShWOp, StOp, UOp};
 use std::collections::HashMap;
 
@@ -52,11 +52,11 @@ pub struct Graph {
     pub input: Option<u64>,
     /// The precondition a typed signature states (regions, input ranges), if one is given:
     /// it then decides which bases are disjoint, and bounds the input words it covers.
-    pub pre: Option<crate::sigpre::SigPre>,
+    pub pre: Option<crate::checker::sigpre::SigPre>,
     /// Bounds of chosen atoms (the variables of a lemma being checked).
     pub var_bounds: HashMap<A, u128>,
     /// Rewrite lemmas, and how often each was used.
-    pub lemmas: std::rc::Rc<Vec<crate::rules::Lemma>>,
+    pub lemmas: std::rc::Rc<Vec<crate::isa::rv64::rules::Lemma>>,
     pub used: HashMap<String, usize>,
     depth: u32,
     /// Normal forms for bit-split sums (srl/and of sums, disjoint or, bounded overflows).
@@ -372,7 +372,7 @@ impl Graph {
             return None;
         }
         self.depth += 1;
-        let r = crate::rules::rewrite(self, name, args, k);
+        let r = crate::isa::rv64::rules::rewrite(self, name, args, k);
         self.depth -= 1;
         r
     }
@@ -512,7 +512,7 @@ impl Graph {
     /// The register-register operations.
     pub fn rop(&mut self, op: ROp, x: V, y: V) -> V {
         if let (Some(a), Some(b)) = (self.as_const(x), self.as_const(y)) {
-            return self.konst(crate::emu::rop_pub(op, a, b));
+            return self.konst(crate::isa::rv64::emu::rop_pub(op, a, b));
         }
         match op {
             ROp::Add => self.add(x, y),
@@ -988,8 +988,8 @@ pub fn check(
     outs: &[usize],
     zone: u64,
     input: Option<u64>,
-    pre: Option<crate::sigpre::SigPre>,
-    lemmas: std::rc::Rc<Vec<crate::rules::Lemma>>,
+    pre: Option<crate::checker::sigpre::SigPre>,
+    lemmas: std::rc::Rc<Vec<crate::isa::rv64::rules::Lemma>>,
     entry: EntryFacts,
 ) -> Verdict {
     let normal = std::env::var("REL_NO_NORMAL").is_err();
@@ -1535,7 +1535,7 @@ pub(crate) fn smt_equal_under(
     // not seen
     // the entry facts given as SMT terms
     for fact in &g.entry.assume {
-        for (r, name) in crate::infer::ABI.iter().enumerate() {
+        for (r, name) in crate::certificate::inference::ABI.iter().enumerate() {
             let tok = format!("reg_{name}");
             if !fact.contains(&tok) || defs.iter().any(|d| d.contains(&format!("({tok} "))) {
                 continue;
@@ -1668,7 +1668,7 @@ pub fn show(g: &Graph, v: V, depth: usize) -> String {
 }
 
 fn show_atom(g: &Graph, a: A, depth: usize) -> String {
-    const REG: [&str; 32] = crate::infer::ABI;
+    const REG: [&str; 32] = crate::certificate::inference::ABI;
     if depth == 0 {
         return format!("@{a}");
     }
@@ -1853,7 +1853,7 @@ fn simulate(g: &Graph, regs: &[u64; 32], seed: u64, bound: Option<u64>) -> Vec<u
                     _ => None,
                 }
                 .unwrap_or_else(|| match rop_of(n) {
-                    Some(op) => crate::emu::rop_pub(op, a0, a1),
+                    Some(op) => crate::isa::rv64::emu::rop_pub(op, a0, a1),
                     None => mix(a0 ^ a1.rotate_left(17) ^ seed ^ n.len() as u64),
                 })
             }

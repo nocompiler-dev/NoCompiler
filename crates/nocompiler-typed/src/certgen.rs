@@ -475,6 +475,44 @@ theorem meets_{function} (T : TokEnv){hyp} :
     Ok(module)
 }
 
+/// The certificates a log run prints for one function (function index 0, so a tag is the point):
+/// `module` evaluates the function's checks with every type in `CertMode.log k` (point `k`; the
+/// entry edge `999999`) and prints `DONE <function> …`. For a module that is not the record's own
+/// check (e.g. a copy table's `pointOk`, benchmarks/memory-safety/musl-rv64 `tabcerts.py`).
+pub struct LogTables {
+    /// The run's `DONE <function> …` line, after the function name.
+    pub done: String,
+    /// Per point (`None` = the entry edge), the `CertMode` literal `.table [..] [..] [..]`.
+    pub tables: BTreeMap<Option<usize>, String>,
+}
+
+/// Run `module` (`lake lean`, `LEAN_TIMEOUT` / `CERTGEN_MEM` as for `generate`) and collect
+/// [`LogTables`] for `function` of `size` points.
+pub fn log_tables(
+    lean_dir: &Path,
+    module: &str,
+    function: &str,
+    size: usize,
+) -> Result<LogTables, String> {
+    if size > ENTRY {
+        return Err(format!("certgen: {function}: size exceeds tag space"));
+    }
+    let output = evaluate(lean_dir, module).map_err(|e| format!("certgen: {e}"))?;
+    let prefix = format!("DONE {function} ");
+    let done = output
+        .lines()
+        .find_map(|line| line.strip_prefix(&prefix))
+        .ok_or_else(|| format!("certgen: the run printed no `DONE {function}` line"))?
+        .to_owned();
+    let tables = read_tables(&output, &[(function, size)])
+        .pop()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(point, table)| ((point != ENTRY).then_some(point), table.render()))
+        .collect();
+    Ok(LogTables { done, tables })
+}
+
 pub fn generate(lean_dir: &Path, input: &str) -> Result<String, String> {
     let Rv64Certificates {
         shared: mut module,
@@ -556,4 +594,44 @@ fn evaluate(lean_dir: &Path, module: &str) -> Result<String, Box<dyn std::error:
     }
     // A failed search for one point is not evidence. The kernel checks the resulting module.
     Ok(job.out)
+}
+
+#[cfg(test)]
+mod log_table_tests {
+    use super::*;
+
+    /// The tables the retired lean/scripts/certgen.py (`parse_log` + `table`) wrote for this log, which
+    /// `safe cert-tables` replaces: duplicates dropped, a broken line ignored, the entry tag.
+    #[test]
+    fn tables_match_the_python_generator() {
+        let log = "CERT 3 2 NoCompiler.Typed.STy.le x y ::: [0, 1] ::: [CStep.a 1]\n\
+                   CERT 3 2 NoCompiler.Typed.STy.le x y ::: [0, 1] ::: [CStep.a 1]\n\
+                   CERT 3 1 goal2 ::: [0] ::: [CStep.b]\n\
+                   CERT 5 1 broken ::: [0]\n\
+                   SPLIT 3 1 [none, some 2] NoCompiler.Typed.g3\n\
+                   ENT 3 NoCompiler.Typed.e3\n\
+                   SPLIT 6 0 [none] g6\n\
+                   ENT 7 e7\n\
+                   CERT 999999 0 entrygoal ::: [] ::: [CStep.c]\n\
+                   DONE f true [true, true]\n";
+        let tables = read_tables(log, &[("f", 8)]).pop().unwrap();
+        let rendered: Vec<_> = tables.iter().map(|(k, t)| (*k, t.render())).collect();
+        assert_eq!(
+            rendered,
+            [
+                (
+                    3,
+                    ".table [(STy.le x y, 2, [0, 1], [CStep.a 1]), (goal2, 1, [0], [CStep.b])] \
+                     [(g3, 1, [none, some 2])] [e3]"
+                        .to_owned()
+                ),
+                (6, ".table [] [(g6, 0, [none])] []".to_owned()),
+                (7, ".table [] [] [e7]".to_owned()),
+                (
+                    ENTRY,
+                    ".table [(entrygoal, 0, [], [CStep.c])] [] []".to_owned()
+                ),
+            ]
+        );
+    }
 }

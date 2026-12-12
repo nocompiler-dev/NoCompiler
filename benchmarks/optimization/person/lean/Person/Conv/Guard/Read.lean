@@ -107,6 +107,7 @@ theorem regN_eq {a b : State} (hr : ∀ x, a.reg x = b.reg x) : regN a = regN b 
 end Person.Conv.Guard.Read
 
 namespace Person.Conv.Guard.Read
+open Person.Conv.Guard.Basic
 open NoCompiler NoCompiler.Rel
 
 /-- `ld(sp + 8)`: the eighth argument (a structure's address) on the stack. -/

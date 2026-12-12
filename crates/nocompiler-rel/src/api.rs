@@ -5,8 +5,13 @@
 //!   region equivalence a hand-written proof must give, whatever the checkers say.
 //! - [`expected_for`]: the statement `proof check FILE --theorem T --for ORIG.elf:FUNC CAND.s`
 //!   binds the theorem to (the same obligation, over a fresh export).
+//! - [`VerifyArgs`], [`VerificationMode`], [`ReplacementOptions`]: the options of an `equiv`
+//!   verification run, for callers that build one.
 
 use std::path::{Path, PathBuf};
+
+/// The verification options `nocompiler proof` builds (the rest of the crate is internal).
+pub use crate::equivalence::{ReplacementOptions, VerificationMode, VerifyArgs};
 
 use nocompiler_proof::artifact::Artifact;
 use nocompiler_proof::check::ExpectedStatement;
@@ -36,7 +41,7 @@ fn instance_name(req: &ExportRequest) -> String {
         return req.name.clone();
     }
     let func = (!req.func.contains(':')).then_some(req.func.as_str());
-    crate::prove::l4_name(&req.elf.display().to_string(), func.or(Some("Region")))
+    crate::equivalence::l4_name(&req.elf.display().to_string(), func.or(Some("Region")))
 }
 
 /// `proof export`: writes `<ROOT>.<NAME>.{Region, Obligation}` and returns the report (modules,

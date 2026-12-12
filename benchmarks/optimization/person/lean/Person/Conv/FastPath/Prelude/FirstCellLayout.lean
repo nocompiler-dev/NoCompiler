@@ -169,6 +169,7 @@ theorem facts_of_ranges {ρ : Env}
 end Person.Conv.FastPath.Prelude.FirstCellLayout
 
 namespace Person.Conv.FastPath.Prelude.FirstCellLayout
+open Person.Conv.FastPath.Left.VisitCheck Person.Conv.FastPath.Right.VisitTable
 open NoCompiler NoCompiler.Rel
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 

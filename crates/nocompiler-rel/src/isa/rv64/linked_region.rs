@@ -2,7 +2,7 @@
 //! This report is diagnostic. Neither equal encodings nor a matching direct
 //! edge changes the proof verdict.
 
-use crate::emu::Code;
+use crate::isa::rv64::emu::Code;
 use nocompiler_rv::isa::{Instr, RA};
 use serde_json::{Value, json};
 

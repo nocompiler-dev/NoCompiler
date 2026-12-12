@@ -11,9 +11,11 @@ use nocompiler_ir::{
 
 use crate::{
     certificate::REGS_A64,
-    emu::Mark,
-    infer::{Registers, Rng, Run, buffer_facts_for, buffers_of, loop_candidates, loop_points},
-    prove::Side,
+    certificate::inference::{
+        Registers, Rng, Run, buffer_facts_for, buffers_of, loop_candidates, loop_points,
+    },
+    equivalence::Side,
+    isa::rv64::emu::Mark,
 };
 
 const ABI: Registers = Registers {

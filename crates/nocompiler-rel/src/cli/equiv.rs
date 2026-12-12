@@ -22,7 +22,7 @@ use nocompiler_typed::target::Target;
 use serde_json::{Map, Value, json};
 
 use crate::cli::{self, BAD_INPUT};
-use crate::prove::{self, Opts, Property, Scope, Strategy, VerificationMode, VerifyArgs};
+use crate::equivalence::{self, Opts, Property, Scope, Strategy, VerificationMode, VerifyArgs};
 
 #[derive(Subcommand)]
 pub enum EquivCommand {
@@ -55,7 +55,7 @@ pub enum EquivCommand {
 #[derive(Subcommand)]
 pub enum DevCommand {
     /// Produce an untrusted RV64 segment derivation for Lean replay.
-    Segment(crate::segment::SegmentArgs),
+    Segment(crate::composition::segment::SegmentArgs),
     /// Assemble and link a function and print ELF:ENTRY:SIZE.
     Link {
         source: String,
@@ -138,7 +138,7 @@ pub struct EquivArgs {
     #[command(flatten)]
     functions: FunctionOptions,
     #[command(flatten)]
-    replacement: prove::ReplacementOptions,
+    replacement: equivalence::ReplacementOptions,
     #[command(flatten)]
     dev: DevOptions,
 }
@@ -245,7 +245,7 @@ enum Route {
 
 /// A whole ELF file given as an input (no `:FUNCTION` or `:START:END` after it).
 fn whole_elf(arg: &str) -> bool {
-    !arg.contains(':') && prove::elf_machine(arg).is_some()
+    !arg.contains(':') && equivalence::elf_machine(arg).is_some()
 }
 
 impl FunctionOptions {
@@ -347,7 +347,7 @@ impl EquivArgs {
             .clone()
             .or_else(|| std::env::var("REL_MEM").is_err().then(|| "4G".into()))
         {
-            prove::set_setting("REL_MEM", mem);
+            equivalence::set_setting("REL_MEM", mem);
         }
         let budgets = self.timeout.map(stage_budgets);
         let d = &self.dev;
@@ -364,7 +364,7 @@ impl EquivArgs {
             ),
         ] {
             if let Some(v) = dev.or(share).or(total) {
-                prove::set_setting(key, v.to_string());
+                equivalence::set_setting(key, v.to_string());
             }
         }
     }
@@ -486,7 +486,7 @@ fn usage(message: impl std::fmt::Display) -> ExitCode {
 fn prove_functions(o: &Opts, target: Option<Target>) -> (Map<String, Value>, u8) {
     let requested_target = target.or_else(|| proof_target(&std::env::var("REL_TARGET").ok()?).ok());
     if let Some(target) = requested_target {
-        prove::set_setting("REL_TARGET", target.as_str().into());
+        equivalence::set_setting("REL_TARGET", target.as_str().into());
     }
     let preflight = [(&o.left, "left"), (&o.right, "right")].map(|(spec, side)| {
         if let Some(elf_path) = crate::deployment::image::elf_path(spec) {
@@ -531,7 +531,7 @@ fn prove_functions(o: &Opts, target: Option<Target>) -> (Map<String, Value>, u8)
         ),
         [Ok(target), Ok(_)] => {
             let (mut report, code) = match cli::validate_prove_inputs(o, target) {
-                Ok(()) => prove::prove(o).unwrap_or_else(|e| (error(e), 6)),
+                Ok(()) => equivalence::prove(o).unwrap_or_else(|e| (error(e), 6)),
                 Err(e) => (error(e), BAD_INPUT),
             };
             report
@@ -560,7 +560,7 @@ impl DevCommand {
             Self::Link { source, dir, tag } => {
                 let mut args = vec![source, dir];
                 args.extend(tag);
-                prove::link_main(&args)
+                equivalence::link_main(&args)
             }
             Self::Sig { source } => cli::sig(&source),
             Self::Solvers => {

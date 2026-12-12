@@ -436,7 +436,7 @@ impl L4Args {
             }
             // the region pair through `equiv check` (no theorem here; the instance's build
             // proves it), the path checker with kernel-mode artifacts
-            let mut prove = crate::prove::self_command(&["check"])?;
+            let mut prove = crate::equivalence::self_command(&["check"])?;
             prove
                 .arg(format!("{}:{fname}", orig_s.display()))
                 .arg(format!("{cand_path}:{fname}"))

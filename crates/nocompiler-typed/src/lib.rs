@@ -15,7 +15,7 @@
 //! from an RV64 `asm::Func`.
 
 pub mod a64;
-mod certgen;
+pub mod certgen;
 pub mod checker;
 pub mod cli;
 pub mod language;

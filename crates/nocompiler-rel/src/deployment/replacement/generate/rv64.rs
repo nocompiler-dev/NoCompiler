@@ -429,7 +429,7 @@ impl L4Isa for Rv64Isa {
             Some(list) => Ok(Some(
                 list.split(',')
                     .map(|r| {
-                        crate::prove::reg(r.trim())
+                        crate::equivalence::reg(r.trim())
                             .map_err(|_| format!("--dead-regs: unknown register `{r}`"))
                     })
                     .collect::<Result<_, _>>()?,

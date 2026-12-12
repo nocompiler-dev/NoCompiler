@@ -9,7 +9,7 @@
 //! result is the text notation of `src/relcert.rs`; the Lean checker decides (after
 //! dropping the facts that are not inductive).
 
-use crate::emu::{Code, Mark, Mem, State, Stop};
+use crate::isa::rv64::emu::{Code, Mark, Mem, State, Stop};
 use crate::linalg::solve;
 use nocompiler_rv::isa::Instr;
 use std::collections::HashMap;
