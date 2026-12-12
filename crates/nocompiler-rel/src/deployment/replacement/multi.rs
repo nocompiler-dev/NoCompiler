@@ -3,9 +3,9 @@
 //!
 //! From `ORIG.elf` and regions `START:END:CAND.s[:FUNCTION]` (or `FUNC:CAND.s[:FUNCTION]`), it
 //! 1. runs the single-region generation once per region (`l4gen::L4Args::generate`, in process;
-//!    `L4Gen.<NAME>R<k>`, an unchanged single-region instance over the same original file). Each gives the region's checks, its scans, and its
+//!    `<ROOT>.<NAME>R<k>`, an unchanged single-region instance over the same original file). Each gives the region's checks, its scans, and its
 //!    H-cfi and H-entry, which are statements about the original only;
-//! 2. writes `L4Gen.<NAME>.{Elf, Main}`. The candidate file is the original patched once per
+//! 2. writes `<ROOT>.<NAME>.{Elf, Main}`. The candidate file is the original patched once per
 //!    region. `Elf.l4` is `refineMM` over the regions' segment certificates: `typedSeg` from the
 //!    region's checks, or `Seg.ofEq` of a hand-written region equivalence (`…@Module.theorem`,
 //!    of type `∀ T, RegionEq codeL codeR (regionDL fnL []) fnL.entry (sigPre fnL T)`);
@@ -31,22 +31,24 @@ pub struct MultiSpec {
     /// followed by `@Module.theorem`, a hand-written region equivalence used in place of the
     /// region's checks. The candidate is typed assembly with a `#:` signature header.
     pub regions: Vec<String>,
-    /// Module name: the modules are `L4Gen.<NAME>.*`, the regions `L4Gen.<NAME>R<k>.*`.
+    /// Module name: the modules are `<ROOT>.<NAME>.*`, the regions `<ROOT>.<NAME>R<k>.*`.
     pub name: String,
+    /// The module root (`--module-root`; empty: the generator's default).
+    pub module_root: String,
     /// The Lean project directory.
     pub lean: PathBuf,
     /// Work directory (one subdirectory per region).
     pub keep: Option<PathBuf>,
-    /// Build the generated modules (`lake build L4Gen.<NAME>.Main`, through `nc-lean` if found).
+    /// Build the generated modules (`lake build <ROOT>.<NAME>.Main`, through `nc-lean` if found).
     pub build: bool,
     /// Passed to each region's single-region generation: write the modules even if a precheck of
     /// a kernel scan fails. The multi-region modules import each region's `Hyps`, not its `Addr`
     /// (the address-taken scan that supports H-call), so a failing address-taken scan does not
     /// block them; it is reported in the region's `prechecks`.
     pub force: bool,
-    /// Replace existing `L4Gen/<NAME>` and `L4Gen/<NAME>R<k>` directories.
+    /// Replace existing `<ROOT>/<NAME>` and `<ROOT>/<NAME>R<k>` directories.
     pub overwrite: bool,
-    /// Opt-in: also generate per-binary Lean scan modules under `L4GenScan/<NAME>*`.
+    /// Opt-in: also generate per-binary Lean scan modules under `<ROOT>/<NAME>*/Scan`.
     pub kernel_scans: bool,
     /// Optional per-function out-of-place placement addresses (`FUNC=HEX` or single `HEX`).
     pub place: Vec<String>,
@@ -184,7 +186,12 @@ impl MultiSpec {
                 ));
             }
         }
-        let dir = self.lean.join("L4Gen").join(&self.name);
+        let root = if self.module_root.is_empty() {
+            crate::deployment::replacement::generate::DEFAULT_MODULE_ROOT
+        } else {
+            &self.module_root
+        };
+        let dir = crate::deployment::replacement::generate::module_dir(&self.lean, &format!("{root}.{}", self.name));
         if dir.exists() && !self.overwrite {
             return Err(format!(
                 "{} exists (--overwrite replaces it)",
@@ -206,7 +213,7 @@ impl MultiSpec {
             let k = i + 1;
             let sub = format!("{}R{k}", self.name);
             eprintln!(
-                "multi-region: region {k}: [{}, {}) with {} (L4Gen.{sub})",
+                "multi-region: region {k}: [{}, {}) with {} ({root}.{sub})",
                 hex(r.lo),
                 hex(r.hi),
                 r.cand
@@ -215,6 +222,7 @@ impl MultiSpec {
                 region: format!("{}:{}:{}", self.elf, hex(r.lo), hex(r.hi)),
                 cand: r.cand.clone(),
                 name: sub,
+                module_root: self.module_root.clone(),
                 lean: self.lean.clone(),
                 keep: Some(keep.join(format!("r{k}"))),
                 force: self.force,
@@ -256,7 +264,7 @@ impl MultiSpec {
         let any_oop = oop_places.iter().any(Option::is_some);
 
         // The multi-region modules.
-        let p = format!("L4Gen.{}", self.name);
+        let p = format!("{root}.{}", self.name);
         let pk = |k: usize| format!("{p}R{k}");
         let p1 = pk(1);
         let n = rs.len();
