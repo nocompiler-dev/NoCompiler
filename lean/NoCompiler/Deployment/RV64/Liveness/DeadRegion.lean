@@ -1,5 +1,5 @@
+import NoCompiler.Deployment.RV64.Liveness.DeadSub
 import NoCompiler.Deployment.RV64.Liveness.DeadEntry
-import NoCompiler.Deployment.RV64.Liveness.DeadStack
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -450,64 +450,10 @@ theorem refineMW_cond {gs : List (SegW E imgL imgR P s0 Z K S)} (hok : NestedOk 
 
 end
 
-/-! ## Nested runs: the facts from a reached state inside a run domain
-
-A region's run (in its run domain `Dr`) from a reached state `lk` is itself a process: the
-states it reaches from `lk` inside `Dr` are reached from `s0` inside `P` (`Dr ⊆ P`). Every fact
-about the original's reached states, stated for `(P, s0)`, holds for `(Dr, lk)`. So the regions a
-run domain contains are handled by `simMW` over `(Dr, lk)` (`nested_match`): a hot patch's
-fallback runs the original's body, its calls into another replaced region included. -/
+/-! ## Nested runs (the hypotheses restricted to a run domain: `Liveness/DeadSub`) -/
 
 section
 variable {E : SysEnv} {imgL imgR : Image} {P Dr : Dom} {s0 lk : NoCompiler.ISA.RV64.Mixed.State}
-
-theorem reached_sub (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
-    {u : NoCompiler.ISA.RV64.Mixed.State} (h : ReachedM E imgL Dr lk u) : ReachedM E imgL P s0 u :=
-  hk.trans (steps_mono (fun _ hu => ⟨hsub _ hu.1, hu.2⟩) h)
-
-theorem inP_sub (hsub : ∀ pc, Dr.mem pc → P.mem pc) {u : NoCompiler.ISA.RV64.Mixed.State} (h : inP Dr u) :
-    inP P u := ⟨hsub _ h.1, h.2⟩
-
-theorem cfiHyp_sub {D : Dom} {e : Word} (hk : ReachedM E imgL P s0 lk)
-    (hsub : ∀ pc, Dr.mem pc → P.mem pc) (h : CfiHyp E imgL P s0 D e) (h0 : AtEntry D e lk) :
-    CfiHyp E imgL Dr lk D e :=
-  ⟨h0, fun l l' r hl hD st => h.2 l l' (reached_sub hk hsub r) (inP_sub hsub hl) hD st⟩
-
-theorem entryHypE_sub {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
-    {Z : Word → Prop} (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
-    (h : EntryHypE E imgL P s0 D e Pr Z) : EntryHypE E imgL Dr lk D e Pr Z :=
-  fun l r hl hpc => h l (reached_sub hk hsub r) (inP_sub hsub hl) hpc
-
-theorem missHypM_sub {D : Dom} {Z : Word → Prop} (hk : ReachedM E imgL P s0 lk)
-    (hsub : ∀ pc, Dr.mem pc → P.mem pc) (h : MissHypM E imgL P s0 D Z) :
-    MissHypM E imgL Dr lk D Z :=
-  fun l r hl hD => h l (reached_sub hk hsub r) (inP_sub hsub hl) hD
-
-theorem exitHyp_sub {D : Dom} {K : DeadMap} {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool}
-    (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
-    (h : ExitHyp E imgL P s0 D K V) : ExitHyp E imgL Dr lk D K V :=
-  fun u l' r hu hD st hl' hD' => h u l' (reached_sub hk hsub r) hu hD st hl' hD'
-
-theorem deadWStepHyp_sub {Z : Word → Prop} {K : DeadMap} {S : StackMap}
-    (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
-    (h : DeadWStepHyp E imgL P s0 Z K S) : DeadWStepHyp E imgL Dr lk Z K S :=
-  fun l t l' r hl hm hs ag st => h l t l' (reached_sub hk hsub r) (inP_sub hsub hl) hm hs ag st
-
-theorem sysHypW_sub {Z : Word → Prop} {K : DeadMap} {S : StackMap}
-    (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
-    (h : SysHypW E imgL imgR P s0 Z K S) : SysHypW E imgL imgR Dr lk Z K S :=
-  fun l r l' rr hl hs ag st => h l r l' (reached_sub hk hsub rr) (inP_sub hsub hl) hs ag st
-
-theorem deadWStepHypO_sub {D : Dom} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
-    (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
-    (h : DeadWStepHypO E imgL P s0 D Z K S) : DeadWStepHypO E imgL Dr lk D Z K S :=
-  fun l t l' r hl hn hm hs ag st =>
-    h l t l' (reached_sub hk hsub r) (inP_sub hsub hl) hn hm hs ag st
-
-theorem sysHypWO_sub {D : Dom} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
-    (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
-    (h : SysHypWO E imgL imgR P s0 D Z K S) : SysHypWO E imgL imgR Dr lk D Z K S :=
-  fun l r l' rr hl hn hs ag st => h l r l' (reached_sub hk hsub rr) (inP_sub hsub hl) hn hs ag st
 
 /-- **A nested run**: from a pair related at `lk` (a reached state in the run domain `Dr`, at
     every nested region's entry), every finished run of the original inside `Dr` is matched by
