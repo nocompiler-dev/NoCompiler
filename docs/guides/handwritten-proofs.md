@@ -110,7 +110,7 @@ maps the command-line features to the library form. Other places a hand proof pl
   for one RV64 function whose candidate leaves caller-saved registers different (the obligation
   observes the ABI outputs and callee-saved registers, `RegionEqV … obsV`), `proof export … --name
   NAME`, then `nocompiler equiv prove ORIG.elf CAND.s --function FUNC --name NAME
-  --overwrite --region-proof FUNC=MODULE:THEOREM` with `MODULE` importing `L4Gen.NAME.Region`;
+  --overwrite --region-proof FUNC=MODULE:THEOREM` with `MODULE` importing `<ROOT>.NAME.Region` (`--module-root ROOT`);
 - goals the relational checker cannot decide
   ([implementation/relational-checker.md](../implementation/relational-checker.md#goals-proved-by-hand-goal--in---lemmas)).
 

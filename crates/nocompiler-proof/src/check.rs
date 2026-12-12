@@ -136,7 +136,7 @@ fn compile(
         std::fs::create_dir_all(d).map_err(|e| (Reason::ToolError, e.to_string()))?;
     }
     std::fs::write(&src, source).map_err(|e| (Reason::ToolError, e.to_string()))?;
-    // `lake lean`: the imports (generated `L4Gen` modules among them) are built first.
+    // `lake lean`: the imports (generated instance modules among them) are built first.
     let run = lean_runtime::run_with(
         &req.lean_dir,
         &src,

@@ -26,7 +26,7 @@ pub(crate) const IMPORTS: [&str; 4] = [
 ];
 
 /// The opens inside the export's namespace.
-const OPENS: &str = "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding.Check NoCompiler.Deployment.ELF.RV64";
+const OPENS: &str = "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF.RV64";
 
 /// The candidate's part of an export.
 pub(crate) struct TypedPart {
