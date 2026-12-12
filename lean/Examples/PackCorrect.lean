@@ -1,6 +1,6 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 import NoCompiler.Tactic.SegmentVC
-import NoCompiler.ISA.RV64.Model.Mem
+import NoCompiler.Machine.Memory.Lemmas
 import NoCompiler.ISA.RV64.Rel.Composition.Replay.Workflow
 import NoCompiler.Deployment.Link.RegionSlice
 open NoCompiler.Deployment.Link NoCompiler.ISA.RV64
@@ -99,7 +99,7 @@ private theorem packed_after_stores (s u : State) (hm :
   let a := base s
   let first := writeLE s.mem a (s.reg 10).toNat 8
   have separate : read64 (writeLE first (a + 8) (s.reg 11).toNat 8) a = read64 first a := by
-    have h := read64_writeLE_other first a (s.reg 11).toNat (i := 0) (j := 8) (by decide) (by decide) (by decide)
+    have h := Machine.read64_writeLE_other first a (s.reg 11).toNat (i := 0) (j := 8) (by decide) (by decide) (by decide)
     rw [show a + BitVec.ofNat 64 0 = a from BitVec.add_zero a] at h
     exact h
   exact ⟨(congrArg (fun m => read64 m a) hm).trans

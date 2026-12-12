@@ -1,6 +1,7 @@
 import NoCompiler.Deployment.Binding
 import NoCompiler.Deployment.Target
-import NoCompiler.ISA.RV64.Model.Mem
+import NoCompiler.Machine.Memory.Lemmas
+open NoCompiler.Machine
 open NoCompiler.ISA.RV64
 
 /-!

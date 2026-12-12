@@ -1,14 +1,19 @@
-import NoCompiler.ISA.RV64.Model.Arith
+import NoCompiler.Machine.Word64
+import NoCompiler.Machine.Memory.Basic
 
-/-
-Memory lemmas for proofs about compiled code: a load after a store, stores
-outside a region, and arrays of words.
+/-!
+Memory lemmas over the 64-bit byte memory `Word → Byte` (no machine state), for proofs about
+compiled code: a load after a store, stores outside a region, arrays of words, byte ranges that
+agree between two memories, and byte copies.
 -/
-namespace NoCompiler.ISA.RV64
+namespace NoCompiler.Machine
+
+private theorem toNat_ofNat_of_lt {m : Nat} (h : m < 2 ^ 64) : (BitVec.ofNat 64 m).toNat = m := by
+  simp [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]
 
 
 /-- A store to one region leaves memory outside it alone. -/
-theorem writeLE_of_not_mem {r : Region} {m : Word → Byte} {b : Word} {v n : Nat} {x : Word}
+theorem writeLE_of_not_mem {r : Region 64} {m : Word → Byte} {b : Word} {v n : Nat} {x : Word}
     (hc : r.covers b n) (hx : ¬ r.mem x) : writeLE m b v n x = m x :=
   writeLE_other m b v n x (Nat.le_of_not_lt fun h => hx (Machine.Region.covers_mem hc h))
 
@@ -47,7 +52,7 @@ def arr64 (m : Word → Byte) (a : Word) (xs : List Word) : Prop :=
   ∀ i (h : i < xs.length), read64 m (a + BitVec.ofNat 64 (8 * i)) = xs[i]
 
 /-- The region `arr64` reads. -/
-def arrRegion (a : Word) (xs : List Word) : Region := ⟨a, 8 * xs.length⟩
+def arrRegion (a : Word) (xs : List Word) : Region 64 := ⟨a, 8 * xs.length⟩
 
 /-- An array survives any change to memory outside it. -/
 theorem arr64_congr {m m' : Word → Byte} {a : Word} {xs : List Word}
@@ -237,7 +242,7 @@ theorem copyBytes_outside {mem : Word → Byte} {src dst : Word} {n : Nat} {x : 
 
 theorem BytesAgree.copyBytes {left right : Word → Byte} {srcL srcR dstL dstR : Word} {n : Nat}
     (same : BytesAgree left right srcL srcR n) (bound : n ≤ 2^64) :
-    BytesAgree (NoCompiler.ISA.RV64.copyBytes left srcL dstL n) (NoCompiler.ISA.RV64.copyBytes right srcR dstR n)
+    BytesAgree (NoCompiler.Machine.copyBytes left srcL dstL n) (NoCompiler.Machine.copyBytes right srcR dstR n)
       dstL dstR n := by
   intro i hi
   rw [copyBytes_at bound hi, copyBytes_at bound hi]
@@ -314,4 +319,4 @@ theorem copyForward_eq_copyBytes (m : Word → Byte) (src dst : Word) {n : Nat}
       change src + 1#64 + BitVec.ofNat 64 i ≠ dst + 1#64 + BitVec.ofNat 64 j
       simpa only [Nat.add_comm i, Nat.add_comm j, BitVec.ofNat_add, ← BitVec.add_assoc] using h
 
-end NoCompiler.ISA.RV64
+end NoCompiler.Machine

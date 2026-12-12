@@ -1,5 +1,5 @@
 import NoCompiler.Deployment.RV64.Entry
-import NoCompiler.ISA.RV64.Model.Mem
+import NoCompiler.Machine.Memory.Lemmas
 open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.RV64

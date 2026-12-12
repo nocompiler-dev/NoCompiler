@@ -1,7 +1,8 @@
 import NoCompiler.Deployment.Link.ImageStep
 import NoCompiler.Machine.Bytes
-import NoCompiler.ISA.RV64.Model.Mem
+import NoCompiler.Machine.Memory.Lemmas
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Ret
+open NoCompiler.Machine
 open NoCompiler.ISA.RV64
 
 /-! A reusable RV64 memcpy leaf for the three-instruction, four-byte path.

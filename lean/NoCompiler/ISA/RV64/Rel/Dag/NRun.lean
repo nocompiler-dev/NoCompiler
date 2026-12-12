@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Dag.NNorm
 import NoCompiler.ISA.RV64.Rel.Composition.RegionPair
+open NoCompiler.Machine
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 

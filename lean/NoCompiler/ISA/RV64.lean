@@ -6,7 +6,6 @@ import NoCompiler.ISA.RV64.Model.Env
 import NoCompiler.ISA.RV64.Model.Lemmas
 import NoCompiler.ISA.RV64.Lowering
 import NoCompiler.ISA.RV64.Lowering.Base
-import NoCompiler.ISA.RV64.Model.Mem
 import NoCompiler.ISA.RV64.Model.Mixed
 import NoCompiler.ISA.RV64.Lowering.Mixed
 import NoCompiler.ISA.RV64.Model.Mixed.Process
