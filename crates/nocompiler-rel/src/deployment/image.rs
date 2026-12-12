@@ -15,7 +15,7 @@
 //! (`Deployment.Elf.sameOutside`, checked by the kernel). A change elsewhere in the file (data,
 //! other code, the entry, a segment) is rejected.
 
-use crate::prove::{self, Side};
+use crate::equivalence::{self, Side};
 use nocompiler_proof::lean_runtime::{self, Limits, Mode};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -625,7 +625,7 @@ fn lint_certificate(module: &str, trusted: &[&str]) -> Result<(), String> {
         expected: None,
     };
     nocompiler_proof::audit::run_audit(
-        &prove::lean_dir(),
+        &equivalence::lean_dir(),
         &spec,
         nocompiler_proof::axioms::AxiomPolicy::Kernel,
     )
@@ -718,7 +718,7 @@ pub(crate) fn verify_thumb_l4(
         return fail(result, "not-established", e, 1);
     }
     let run = lean_runtime::run(
-        &prove::lean_dir(),
+        &equivalence::lean_dir(),
         &proof,
         Mode::Env,
         Limits {
@@ -855,10 +855,10 @@ pub fn verify(
         },
     };
     // level 1 in the selected proof mode
-    let o = prove::Opts {
+    let o = equivalence::Opts {
         left: left.into(),
         right: right.into(),
-        mode: prove::VerificationMode::Prove,
+        mode: equivalence::VerificationMode::Prove,
         keep: Some(dir.to_string_lossy().into_owned()),
         outs: Some(
             match l.machine {
@@ -871,7 +871,7 @@ pub fn verify(
         kernel: nocompiler_proof::axioms::kernel_only(),
         ..Default::default()
     };
-    let (l1, code) = match prove::prove(&o) {
+    let (l1, code) = match equivalence::prove(&o) {
         Ok(x) => x,
         Err(e) => return fail(res, "tool-error", e, 6),
     };
@@ -912,7 +912,7 @@ pub fn verify(
             insert(&module, &section(&l, &r, &equiv, linux, region), thumb).unwrap_or_default();
         std::fs::write(&out, text).map_err(|e| e.to_string())?;
         let run = lean_runtime::run(
-            &prove::lean_dir(),
+            &equivalence::lean_dir(),
             &out,
             Mode::Env,
             Limits {
@@ -928,18 +928,18 @@ pub fn verify(
         Err(e) => return fail(res, "tool-error", e, 6),
     };
     let mut linux_model = linux;
-    if linux && region.is_none() && !(run.success() && prove::errors(&run.out).is_empty()) {
+    if linux && region.is_none() && !(run.success() && equivalence::errors(&run.out).is_empty()) {
         // the Linux model's parser rejects the file: state the binding under `Holds` only (the
         // attempt is kept next to the module, its first error in the verdict)
         linux_model = false;
         let _ = std::fs::copy(&out, dir.join("DeployedLinux.lean"));
-        let errs = prove::errors(&run.out);
+        let errs = equivalence::errors(&run.out);
         res.insert(
             "linux_error".into(),
             json!(
                 errs.first()
                     .cloned()
-                    .unwrap_or_else(|| prove::lean_diagnostic(&run.out).to_string())
+                    .unwrap_or_else(|| equivalence::lean_diagnostic(&run.out).to_string())
             ),
         );
         run = match run_with(false) {
@@ -948,12 +948,12 @@ pub fn verify(
         };
     }
     res.insert("module".into(), json!(out));
-    if !run.success() || !prove::errors(&run.out).is_empty() {
-        let errs = prove::errors(&run.out);
+    if !run.success() || !equivalence::errors(&run.out).is_empty() {
+        let errs = equivalence::errors(&run.out);
         let detail = errs
             .first()
             .cloned()
-            .unwrap_or_else(|| prove::lean_diagnostic(&run.out).to_string());
+            .unwrap_or_else(|| equivalence::lean_diagnostic(&run.out).to_string());
         if let Some((lo, hi)) = region
             && run.out.contains(".sameOutside")
             && run.out.contains("is false")
@@ -1159,7 +1159,7 @@ end RelCheck
         return fail(result, "not-established", e, 1);
     }
     let run = lean_runtime::run(
-        &prove::lean_dir(),
+        &equivalence::lean_dir(),
         &proof,
         Mode::Env,
         Limits {

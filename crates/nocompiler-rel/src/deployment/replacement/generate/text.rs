@@ -219,7 +219,7 @@ pub(super) fn free_pre(sig: &str) -> bool {
 
 /// The certificate's definitions (`pre_k`, `ref_k`, `cert`) and its number of table entries.
 pub(super) fn cert_defs(cert: &str) -> Result<(String, usize), String> {
-    let (main, ents) = crate::prove::split_table(cert)?;
+    let (main, ents) = crate::equivalence::split_table(cert)?;
     let (main, pres) = split_list(&main, "pre := [", "pre")?;
     let mut t = String::new();
     for (k, e) in pres.iter().enumerate() {

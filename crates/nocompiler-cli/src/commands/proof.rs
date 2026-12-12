@@ -67,7 +67,7 @@ pub struct ExportArgs {
     #[arg(long, value_name = "DIR")]
     pub keep: Option<PathBuf>,
     #[command(flatten)]
-    pub replacement: nocompiler_rel::prove::ReplacementOptions,
+    pub replacement: nocompiler_rel::api::ReplacementOptions,
 }
 
 #[derive(Args)]
@@ -171,11 +171,11 @@ impl ExportArgs {
             if self.candidate.is_none() {
                 return invalid("--modules needs the candidate".into());
             }
-            return nocompiler_rel::prove::VerifyArgs {
+            return nocompiler_rel::api::VerifyArgs {
                 left,
                 right,
                 keep: self.keep.map(|k| k.display().to_string()),
-                mode: nocompiler_rel::prove::VerificationMode::Export,
+                mode: nocompiler_rel::api::VerificationMode::Export,
                 scope: None,
                 property: None,
                 infer: None,

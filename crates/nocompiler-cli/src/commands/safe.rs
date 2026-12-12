@@ -4,7 +4,7 @@
 //! the safety theorems and exits 0 only when every requested theorem was established.
 //!
 //! Both are front ends: the checker's own parser (`nocompiler-typed check|link`) and the
-//! per-function prover (`nocompiler_rel::kernel`) still define what each option means. This
+//! per-function prover (`nocompiler_typed::safe_prove`) still define what each option means. This
 //! module only decides which of them a command line goes to, so the same option keeps one name
 //! across the routes.
 
@@ -202,7 +202,7 @@ impl CheckArgs {
 #[command(name = "nocompiler safe prove", no_binary_name = true)]
 struct KernelCli {
     #[command(flatten)]
-    args: nocompiler_rel::kernel::Args,
+    args: nocompiler_typed::safe_prove::Args,
 }
 
 impl ProveArgs {
@@ -274,7 +274,7 @@ impl ProveArgs {
 pub enum Route {
     /// `nocompiler-typed check|link … --prove`: theorems about the linked image.
     Linked(Vec<String>),
-    /// `nocompiler_rel::kernel`: one theorem per function of the source.
+    /// `nocompiler_typed::safe_prove`: one theorem per function of the source.
     PerFunction(Vec<String>),
 }
 

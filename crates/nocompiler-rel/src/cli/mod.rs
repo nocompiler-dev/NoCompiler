@@ -1,6 +1,6 @@
 //! The pieces of the `equiv` command line below its routing (`cli/equiv.rs`): the linked-range
 //! checker (`equiv dev check-ranges --left L.elf:ENTRY:SIZE --right R.elf:ENTRY:SIZE`, a verdict
-//! on two straight-line functions from a shared term graph, check.rs), certificate inference on
+//! on two straight-line functions from a shared term graph, `checker::straight_line`), certificate inference on
 //! linked ranges (`equiv cert infer`, candidates in the text notation of relcert.rs, best first,
 //! separated by lines `---`), lemma files (`equiv dev lemmas`), signatures (`equiv dev sig`),
 //! and the checks of `equiv check|prove`'s inputs and its report status. Nothing printed is
@@ -9,8 +9,10 @@
 pub mod cert;
 pub mod equiv;
 
-use crate::emu::Code;
-use crate::{check, infer, prove, rules, sigpre};
+use crate::isa::rv64::emu::Code;
+use crate::{
+    certificate::inference, checker::sigpre, checker::straight_line, equivalence, isa::rv64::rules,
+};
 use clap::Args;
 use nocompiler_typed::target::Target;
 use serde_json::{Map, Value, json};
@@ -402,7 +404,7 @@ impl CheckArgs {
             Ok(sides) => sides,
             Err(e) => return input_error(e),
         };
-        let entry = check::EntryFacts {
+        let entry = straight_line::EntryFacts {
             sext: self.sext.map_or_else(Vec::new, |regs| regs.0),
             range: self.ranges.into_iter().collect(),
             assume: self.assumptions,
@@ -444,7 +446,7 @@ impl CheckArgs {
             },
         };
         let lemmas = std::rc::Rc::new(lemmas);
-        let v = check::check(
+        let v = straight_line::check(
             &cl,
             cl.lo,
             &cr,
@@ -478,7 +480,7 @@ impl CheckArgs {
                     "atoms": v.atoms,
                     "values": v.lins,
                     "reasons": v.reasons,
-                    "linked_region_candidates": crate::linked_region::report(&cl, &cr),
+                    "linked_region_candidates": crate::isa::rv64::linked_region::report(&cl, &cr),
                     "lemmas": used.iter().map(|(name, count, by)| json!({
                         "name": name, "count": count, "provenance": by,
                     })).collect::<Vec<_>>(),
@@ -535,7 +537,7 @@ impl InferArgs {
             eprintln!("--runs exceeds the platform limit");
             return ExitCode::from(2);
         };
-        let o = infer::Opts {
+        let o = inference::Opts {
             outs: self.pair.outs.0.into_iter().map(usize::from).collect(),
             zone: self.pair.zone.unwrap_or(0),
             zone_auto: self.zone_auto,
@@ -543,7 +545,7 @@ impl InferArgs {
             seed: self.seed,
             buffer_facts: !self.no_buffer_facts,
         };
-        let (cands, note) = infer::infer(&cl, cl.lo, &cr, cr.lo, &o);
+        let (cands, note) = inference::infer(&cl, cl.lo, &cr, cr.lo, &o);
         if self.json {
             println!(
                 "{}",
@@ -571,14 +573,14 @@ impl InferArgs {
     }
 }
 
-pub(crate) fn validate_prove_inputs(o: &prove::Opts, target: Target) -> Result<(), String> {
+pub(crate) fn validate_prove_inputs(o: &equivalence::Opts, target: Target) -> Result<(), String> {
     if o.require_typed && !matches!(target, Target::Riscv64 | Target::Aarch64) {
         return Err("--require-typed is only supported for RV64 and AArch64".into());
     }
     if target == Target::Aarch64 {
         let unsupported = [
             (
-                o.strategy == prove::Strategy::BitVector,
+                o.strategy == equivalence::Strategy::BitVector,
                 "--strategy bitvector",
             ),
             (!o.sext.is_empty(), "--sext"),
@@ -590,11 +592,11 @@ pub(crate) fn validate_prove_inputs(o: &prove::Opts, target: Target) -> Result<(
         if let Some((_, flag)) = unsupported.into_iter().find(|(specified, _)| *specified) {
             return Err(format!("{flag} is unavailable for AArch64"));
         }
-        crate::a64::outs(o)?;
+        crate::isa::aarch64::outs(o)?;
     } else if target == Target::Thumb {
         let unsupported = [
             (
-                o.strategy == prove::Strategy::BitVector,
+                o.strategy == equivalence::Strategy::BitVector,
                 "--strategy bitvector",
             ),
             (!o.sext.is_empty(), "--sext"),
@@ -607,17 +609,17 @@ pub(crate) fn validate_prove_inputs(o: &prove::Opts, target: Target) -> Result<(
         if let Some((_, flag)) = unsupported.into_iter().find(|(specified, _)| *specified) {
             return Err(format!("{flag} is unavailable for Thumb"));
         }
-        crate::thumb::outs(o)?;
+        crate::isa::armv7em::outs(o)?;
     } else {
         for (flag, regs) in [("--outs", o.outs_rv64()), ("--sext", o.sext.as_str())] {
             if !regs.is_empty() {
                 for reg in regs.split(',') {
-                    prove::reg(reg).map_err(|error| format!("{flag}: {error}"))?;
+                    equivalence::reg(reg).map_err(|error| format!("{flag}: {error}"))?;
                 }
             }
         }
         for region in &o.region {
-            prove::region(region).map_err(|error| format!("--region: {error}"))?;
+            equivalence::region(region).map_err(|error| format!("--region: {error}"))?;
         }
     }
     for file in [&o.cert, &o.lemmas].into_iter().flatten() {
@@ -663,7 +665,7 @@ pub(crate) fn prove_result(
 /// A register by ABI name (`a2`) or number (`x12`, `12`).
 fn reg_num(r: &str) -> Option<u8> {
     let r = r.trim();
-    prove::reg(r)
+    equivalence::reg(r)
         .ok()
         .or_else(|| r.parse::<u8>().ok().filter(|n| *n < 32))
 }

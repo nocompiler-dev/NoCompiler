@@ -1,5 +1,5 @@
 //! ARMv7E-M / Thumb-2 pairs for `nocompiler equiv prove` / `nocompiler-rel prove`:
-//! the same Stage 1 / Stage 2 pipeline as AArch64 (`a64.rs`), backed by the Lean Thumb-2
+//! the same Stage 1 / Stage 2 pipeline as AArch64 (`isa::aarch64`), backed by the Lean Thumb-2
 //! relational checker (`NoCompiler.ISA.Armv7EM.Rel`) and certificate inference
 //! (`NoCompiler.ISA.Armv7EM.Rel.Infer`).
 //!
@@ -15,18 +15,20 @@
 //!
 //! Nothing here is trusted: the verdict is a Lean theorem whose axioms are checked.
 
+pub mod inference;
+
 use nocompiler_proof::axioms::Evidence;
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
-use crate::prove::{Opts, Side};
+use crate::equivalence::{Opts, Side};
 
 /// `EM_ARM`.
 pub const EM_ARM: u16 = 40;
 
 /// Is this linked side a Thumb-2 (`EM_ARM` ELF32) image?
 pub fn is_thumb(s: &Side) -> bool {
-    crate::a64::machine(s) == Some(EM_ARM)
+    crate::isa::aarch64::machine(s) == Some(EM_ARM)
 }
 
 /// The result registers: `--outs` in AAPCS32 names (`r0,r1`, `sp`, `lr`, `ip`, `fp`);
@@ -139,7 +141,7 @@ fn prove_cert(
         "set_option nocompiler.native true\n".to_string()
     };
     if o.kernel {
-        let (main, ents) = crate::prove::split_table(cert)?;
+        let (main, ents) = crate::equivalence::split_table(cert)?;
         for (k, e) in ents.iter().enumerate() {
             thms += &format!("def ref_{k} : List (Tm × Bool) × List Logic.Cert := {e}\n");
         }
@@ -159,13 +161,13 @@ fn prove_cert(
     let module = format!("{}{thms}\nend RelCheck\n", header(l, r));
     let f2 = tmp.join("Stage2.lean");
     let evidence = Evidence {
-        theorem: crate::prove::PARTIAL_EQUIV,
-        policy: crate::prove::relational_policy(o.kernel),
+        theorem: crate::equivalence::PARTIAL_EQUIV,
+        policy: crate::equivalence::relational_policy(o.kernel),
     };
     std::fs::write(&f2, evidence.module(&module)).map_err(|e| e.to_string())?;
-    let lr = crate::prove::run_lean(&f2, !o.kernel, None);
+    let lr = crate::equivalence::run_lean(&f2, !o.kernel, None);
     res.insert("kernel_seconds".into(), json!(lr.secs));
-    let errs = crate::prove::errors(&lr.out);
+    let errs = crate::equivalence::errors(&lr.out);
     let axs = evidence.report(&lr).filter(|a| !a.is_empty());
     res.insert(
         "mode".into(),
@@ -187,7 +189,7 @@ fn prove_cert(
     Ok(if good {
         0
     } else {
-        crate::prove::record_proof_failure(res, &lr, axs.as_deref())
+        crate::equivalence::record_proof_failure(res, &lr, axs.as_deref())
     })
 }
 
@@ -285,7 +287,7 @@ pub fn general(
         // the Rust proposer (samples of the lifted code); the Lean check decides
         res.insert("inference".into(), json!("rust"));
         let start = std::time::Instant::now();
-        let proposed = crate::thumb_infer::propose(l, r, outs, zone);
+        let proposed = crate::isa::armv7em::inference::propose(l, r, outs, zone);
         res.insert(
             "propose_seconds".into(),
             json!(start.elapsed().as_secs_f64()),
@@ -361,21 +363,21 @@ pub fn general(
     );
     let f1 = tmp.join("Stage1.lean");
     std::fs::write(&f1, &stage1).map_err(|e| e.to_string())?;
-    let lr = crate::prove::run_lean(&f1, true, None);
+    let lr = crate::equivalence::run_lean(&f1, true, None);
     res.insert("infer_seconds".into(), json!(lr.secs));
     if let Some(ns) =
-        crate::prove::rel_line(&lr.out, "search_ns").and_then(|s| s.parse::<u64>().ok())
+        crate::equivalence::rel_line(&lr.out, "search_ns").and_then(|s| s.parse::<u64>().ok())
     {
         res.insert("lean_search_seconds".into(), json!(ns as f64 / 1e9));
     }
-    let Some(verdict) = crate::prove::rel_line(&lr.out, "verdict") else {
-        let err = crate::prove::lean_diagnostic(&lr.out);
+    let Some(verdict) = crate::equivalence::rel_line(&lr.out, "verdict") else {
+        let err = crate::equivalence::lean_diagnostic(&lr.out);
         res.insert("verdict".into(), json!("lean-error"));
         res.insert("error".into(), json!(err));
         return Ok(2);
     };
     let ok = verdict.trim() == "true";
-    let cert = crate::prove::rel_cert(&lr.out).ok_or("no certificate printed")?;
+    let cert = crate::equivalence::rel_cert(&lr.out).ok_or("no certificate printed")?;
     res.insert(
         "verdict".into(),
         json!(if ok { "accept" } else { "reject" }),
