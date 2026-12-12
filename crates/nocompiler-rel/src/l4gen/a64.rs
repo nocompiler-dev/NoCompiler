@@ -11,7 +11,8 @@ use nocompiler_arch::insn::{Flow, Operand, RegClass};
 use nocompiler_core::Addr;
 
 use super::isa::{IsaLean, L4Isa};
-use super::{Text, deadstack, hex, pick_chain, split_list, table_thms};
+use super::{Text, hex, pick_chain, split_list, table_thms};
+use crate::deployment::analysis::dead_stack;
 
 pub(crate) struct A64Isa;
 
@@ -34,26 +35,26 @@ const A64_LEAN: IsaLean = IsaLean {
     init_l: "initM elfL inL chL",
     init_r: "initM elfR inR chR",
     agm_init: "agm_initial h aux entry_eq rfl rfl same_bytes",
-    region_ok_imports: "import NoCompiler.Rel.Replacement.Mixed.AArch64Scan",
-    region_ok_opens: "open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixedA64Scan",
-    elf_imports: "import NoCompiler.Rel.Replacement.Mixed.AArch64Scan",
-    elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel\nopen NoCompiler.Rel.ReplaceMixedElf (PTree getP toByte treeBytes treeBytes_get treeBytes_size patchElf patchBytes patch_size patch_get patchElf_entry patchElf_segmentAt patchOkB byte_patch codeLeBytes)\nopen NoCompiler.Rel.ReplaceMixedA64Elf NoCompiler.Rel.ReplaceMixedA64Scan\nopen NoCompiler.Rel.ReplaceMixed (inRegion_lt dom_mem_single freePre segmentAt_of_covers segCovers treeGet treePatchGet)",
+    region_ok_imports: "import NoCompiler.Deployment.AArch64.Scan",
+    region_ok_opens: "open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.Deployment.AArch64.Scan",
+    elf_imports: "import NoCompiler.Deployment.AArch64.Scan",
+    elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.RV64.Elf (PTree getP toByte treeBytes treeBytes_get treeBytes_size patchElf patchBytes patch_size patch_get patchElf_entry patchElf_segmentAt patchOkB byte_patch codeLeBytes)\nopen NoCompiler.Deployment.AArch64.Elf NoCompiler.Deployment.AArch64.Scan\nopen NoCompiler.Deployment.RV64 (inRegion_lt dom_mem_single freePre segmentAt_of_covers segCovers treeGet treePatchGet)",
     cfi_imports: "",
-    cfi_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel\nopen NoCompiler.Rel.ReplaceMixedElf (PTree getP toByte)\nopen NoCompiler.Rel.ReplaceMixedA64Elf NoCompiler.Rel.ReplaceMixedA64Scan\nopen NoCompiler.Rel.ReplaceMixed (walkT treeGet)",
+    cfi_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.RV64.Elf (PTree getP toByte)\nopen NoCompiler.Deployment.AArch64.Elf NoCompiler.Deployment.AArch64.Scan\nopen NoCompiler.Deployment.RV64 (walkT treeGet)",
     hyps_imports: "",
-    hyps_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel\nopen NoCompiler.Rel.ReplaceMixedA64Elf NoCompiler.Rel.ReplaceMixedA64Scan\nopen NoCompiler.Rel.ReplaceMixed (scan4 scan4_region freePre)",
+    hyps_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.AArch64.Elf NoCompiler.Deployment.AArch64.Scan\nopen NoCompiler.Deployment.RV64 (scan4 scan4_region freePre)",
     addr_imports: "",
-    addr_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel\nopen NoCompiler.Rel.ReplaceMixedElf (PTree getP toByte)\nopen NoCompiler.Rel.ReplaceMixedA64Elf NoCompiler.Rel.ReplaceMixedA64Scan\nopen NoCompiler.Rel.ReplaceMixed (walkT dataLeaf dataFree_of_walk le32At)",
+    addr_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.RV64.Elf (PTree getP toByte)\nopen NoCompiler.Deployment.AArch64.Elf NoCompiler.Deployment.AArch64.Scan\nopen NoCompiler.Deployment.RV64 (walkT dataLeaf dataFree_of_walk le32At)",
     main_imports: "",
-    main_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel\nopen NoCompiler.Rel.ReplaceMixedA64Elf NoCompiler.Rel.ReplaceMixedA64Scan\nopen NoCompiler.Rel.ReplaceMixed (inRegion_lt freePre)",
-    multi_elf_imports: "import NoCompiler.Rel.Replacement.Mixed.AArch64Scan",
-    multi_elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel\nopen NoCompiler.Rel.ReplaceMixedElf (PTree getP toByte treeBytes treeBytes_get treeBytes_size patchElf patchBytes patch_size patch_get patchElf_entry patchElf_segmentAt patchOkB byte_patch codeLeBytes)\nopen NoCompiler.Rel.ReplaceMixedA64Elf NoCompiler.Rel.ReplaceMixedA64Scan\nopen NoCompiler.Rel.ReplaceMixed (inRegion_lt dom_mem_single freePre segmentAt_of_covers segCovers treeGet)",
+    main_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.AArch64.Elf NoCompiler.Deployment.AArch64.Scan\nopen NoCompiler.Deployment.RV64 (inRegion_lt freePre)",
+    multi_elf_imports: "import NoCompiler.Deployment.AArch64.Scan",
+    multi_elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.RV64.Elf (PTree getP toByte treeBytes treeBytes_get treeBytes_size patchElf patchBytes patch_size patch_get patchElf_entry patchElf_segmentAt patchOkB byte_patch codeLeBytes)\nopen NoCompiler.Deployment.AArch64.Elf NoCompiler.Deployment.AArch64.Scan\nopen NoCompiler.Deployment.RV64 (inRegion_lt dom_mem_single freePre segmentAt_of_covers segCovers treeGet)",
     no_sys_name: "noSvc",
-    agm_pred: "ReplaceMixedGeneric.AgM A64.Lower.isa Z l r",
+    agm_pred: "NoCompiler.Rel.Replacement.MultiRegion.AgM ISA.AArch64.Lowering.isa Z l r",
     seg_of_eq_name: "Seg.ofEq",
 };
 
-/// Precheck mirror of `ReplaceMixedA64Scan.addrOk` at `pc`.
+/// Precheck mirror of `NoCompiler.Deployment.AArch64.Scan.addrOk` at `pc`.
 fn addr_ok_a64(t: &Text, e: u64, pc: u64) -> bool {
     let Some(w) = t.get(pc, 4) else {
         return true;
@@ -419,7 +420,8 @@ impl L4Isa for A64Isa {
         _zone: u64,
         _lo: u64,
         _hi: u64,
-    ) -> Result<deadstack::StackMapX, String> {
+        _calls: &crate::deployment::analysis::continuations::IndirectCalls,
+    ) -> Result<dead_stack::StackMapX, String> {
         Err("--stack-zone > 0 is not yet supported for AArch64".into())
     }
 
@@ -459,11 +461,11 @@ impl L4Isa for A64Isa {
         };
         Ok(format!(
             "import NoCompiler.ISA.AArch64.Rel.SigPre\nimport NoCompiler.ISA.AArch64.Typed.Checker.Soundness\nset_option maxRecDepth 200000\nset_option maxHeartbeats 0\n\n\
-/-!\nGenerated by `nocompiler-rel l4` (crates/nocompiler-rel/src/l4gen.rs): `nocompiler-rel prove orig.s:{fname} {cand}:{fname} --target aarch64 --outs <all 32> --zone 0 --infer {infer} --kernel`,\n\
+/-!\nGenerated by `nocompiler equiv prove ORIG.elf CAND.s` (crates/nocompiler-rel/src/l4gen.rs): `nocompiler-rel prove orig.s:{fname} {cand}:{fname} --target aarch64 --outs <all 32> --zone 0 --infer {infer} --kernel-only`,\n\
 both sides linked at the region's address (`orig.s`: the region of `{orig}`, disassembled).\nThe typed exports `Left` (the original's words)\n\
 and `Right` (the candidate), and the region certificate `R.cert` (none when a hand-written region\n\
 proof replaces it).\n-/\n\
-{exports}\n\nnamespace {p}.R\nopen NoCompiler NoCompiler.Rel\n{code_l}\n{code_r}\nopen {p}.Left in\ndef fnL : A64.Fn := fn_{fname}\nopen {p}.Right in\ndef fnR : A64.Fn := fn_{fname}\n\
+{exports}\n\nnamespace {p}.R\nopen NoCompiler NoCompiler.Rel\n{code_l}\n{code_r}\nopen {p}.Left in\ndef fnL : ISA.AArch64.Typed.Fn := fn_{fname}\nopen {p}.Right in\ndef fnR : ISA.AArch64.Typed.Fn := fn_{fname}\n\
 {tabs}\nend {p}.R\n",
             code_l = line("def codeL : Code")?,
             code_r = line("def codeR : Code")?,
@@ -475,19 +477,19 @@ proof replaces it).\n-/\n\
     }
 
     fn sig_pre_thms(&self, cert: &str) -> Result<String, String> {
-        let dec = nocompiler_typed::prove::decide_tactic();
+        let dec = nocompiler_proof::axioms::decide_tactic();
         let (_, pres) = split_list(cert, "pre := [", "pre")?;
         let mut t = String::new();
         let mut names = Vec::new();
         for k in 0..pres.len() {
             t += &format!(
-                "theorem pre_ok_{k} : (A64.Rel.sigEntails fnL.sig pre_{k} || A64.Rel.sigEntails fnR.sig pre_{k}) = true := by\n  {dec}\n\n"
+                "theorem pre_ok_{k} : (ISA.AArch64.Rel.sigEntails fnL.sig pre_{k} || ISA.AArch64.Rel.sigEntails fnR.sig pre_{k}) = true := by\n  {dec}\n\n"
             );
             names.push(format!("pre_ok_{k}"));
         }
         let list: Vec<String> = (0..pres.len()).map(|k| format!("pre_{k}")).collect();
         t += &format!(
-            "theorem sig_pre : A64.Rel.sigPreOk2 fnL.sig fnR.sig cert.pre = true := by\n  unfold A64.Rel.sigPreOk2\n  rw [show cert.pre = [{}] from rfl]\n  simp only [List.all_cons, List.all_nil{}{}]\n",
+            "theorem sig_pre : ISA.AArch64.Rel.sigPreOk2 fnL.sig fnR.sig cert.pre = true := by\n  unfold ISA.AArch64.Rel.sigPreOk2\n  rw [show cert.pre = [{}] from rfl]\n  simp only [List.all_cons, List.all_nil{}{}]\n",
             list.join(", "),
             names.iter().map(|n| format!(", {n}")).collect::<String>(),
             ", Bool.and_true"
@@ -496,14 +498,14 @@ proof replaces it).\n-/\n\
     }
 
     fn region_ok_body(&self, sig_pre: &str) -> String {
-        let dec = nocompiler_typed::prove::decide_tactic();
+        let dec = nocompiler_proof::axioms::decide_tactic();
         format!(
-            "theorem left_ok : (A64.Rel.typedLeafOk fnL codeL && fnL.callees.isEmpty) = true := by {dec}\n\n\
-theorem right_ok : (A64.Rel.typedLeafOk fnR codeR && fnR.callees.isEmpty) = true := by {dec}\n\n\
-theorem rel_ok : A64.Rel.checkUV codeL (regionDL fnL []) fnL.entry codeR (regionDR fnR []) fnR.entry cert =\n    true := by\n  {dec}\n\n\
-theorem uni_ok : A64.Rel.uniOkWith fnL fnR cert = true := by {dec}\n\n\
+            "theorem left_ok : (ISA.AArch64.Rel.typedLeafOk fnL codeL && fnL.callees.isEmpty) = true := by {dec}\n\n\
+theorem right_ok : (ISA.AArch64.Rel.typedLeafOk fnR codeR && fnR.callees.isEmpty) = true := by {dec}\n\n\
+theorem rel_ok : ISA.AArch64.Rel.checkUV codeL (regionDL fnL []) fnL.entry codeR (regionDR fnR []) fnR.entry cert =\n    true := by\n  {dec}\n\n\
+theorem uni_ok : ISA.AArch64.Rel.uniOkWith fnL fnR cert = true := by {dec}\n\n\
 {sig_pre}\n\
-theorem sig_ok : A64.Rel.sigPreOk2 fnL.sig fnR.sig cert.pre = true ∧ A64.Rel.sigWeaker fnL.sig fnR.sig = true ∧\n    fnR.sig.memFree = true := by\n  refine ⟨sig_pre, ?_, ?_⟩ <;> {dec}\n\n\
+theorem sig_ok : ISA.AArch64.Rel.sigPreOk2 fnL.sig fnR.sig cert.pre = true ∧ ISA.AArch64.Rel.sigWeaker fnL.sig fnR.sig = true ∧\n    fnR.sig.memFree = true := by\n  refine ⟨sig_pre, ?_, ?_⟩ <;> {dec}\n\n\
 theorem pure_ok : (codeL.base == fnL.entry && codeL.words.size == fnL.size &&\n    codeR.base == fnR.entry && codeR.words.size == fnR.size &&\n    noFlagsAuxCode codeL && noFlagsAuxCode codeR) = true := by\n  {dec}\n\n\
 theorem region_ok : regionChecks codeL codeR fnL fnR cert = true := by\n  unfold regionChecks\n  have hl := left_ok\n  have hr := right_ok\n  have hp := pure_ok\n  simp only [Bool.and_eq_true] at hl hr hp ⊢\n  exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hl.1, hl.2⟩, hr.1⟩, hr.2⟩, rel_ok⟩, uni_ok⟩,\n    sig_ok.1⟩, sig_ok.2.1⟩, sig_ok.2.2⟩, hp.1.1.1.1.1⟩, hp.1.1.1.1.2⟩,\n    hp.1.1.1.2⟩, hp.1.1.2⟩, hp.1.2⟩, hp.2⟩"
         )
@@ -641,7 +643,7 @@ theorem noEcall_ok : ∀ pc, (regionDL fnL []).mem pc → noSvc imgL.fetch pc = 
   rw [region_eq] at hmem; rw [fetchL]\n  \
   by_cases hal : (pc - {lo_h}).toNat % 4 = 0\n  \
   · exact scan4_region noEcall_scan (by decide) pc hmem hal\n  \
-  · unfold noSvc fetchG ReplaceMixedScan.fetchW4\n    \
+  · unfold noSvc fetchG NoCompiler.Deployment.Scan.fetchW4\n    \
     have hoff : (pc - {base_h}).toNat % 4 ≠ 0 := by\n      \
       have h1 := BitVec.toNat_sub pc {lo_h}\n      \
       have h2 := BitVec.toNat_sub pc {base_h}\n      \
@@ -886,7 +888,7 @@ rcases hm with {rcases_d} <;> decide) (fun j hj => by\n\
     }
 
     fn oop_ns(&self) -> &'static str {
-        "NoCompiler.Rel.ReplaceMixedOutOfPlaceA64"
+        "NoCompiler.Deployment.AArch64.OutOfPlace"
     }
 
     fn oop_cfi_scan_ty(&self, dom: &str, fn_l: &str, sites: &str) -> String {
@@ -899,13 +901,13 @@ rcases hm with {rcases_d} <;> decide) (fun j hj => by\n\
 
     fn oop_pre_param(&self, fn_l: &str, dom: &str, binder: &str) -> String {
         format!(
-            "\n    ({binder} : NoCompiler.Rel.ReplaceMixedOutOfPlaceA64.PreHypOOP E imgL fullDom (initM elfL inL chL) {fn_l} ({dom}) T)"
+            "\n    ({binder} : NoCompiler.Deployment.AArch64.OutOfPlace.PreHypOOP E imgL fullDom (initM elfL inL chL) {fn_l} ({dom}) T)"
         )
     }
 
     fn oop_pre_arg(&self, free: bool, free_ok: &str, binder: &str) -> String {
         if free {
-            format!("(NoCompiler.Rel.ReplaceMixedOutOfPlaceA64.preHypOOP_of_free {free_ok})")
+            format!("(NoCompiler.Deployment.AArch64.OutOfPlace.preHypOOP_of_free {free_ok})")
         } else {
             binder.to_owned()
         }
@@ -927,7 +929,7 @@ rcases hm with {rcases_d} <;> decide) (fun j hj => by\n\
         reach: &str,
     ) -> String {
         format!(
-            "NoCompiler.Rel.ReplaceMixedOutOfPlaceA64.entInvOOP_reached {disj} {ent_mem} {hcfi} {hscan_cfi} {hscan_reg} {hscan_calls} {entry_out} {hcall} {hcallsp} {reach}"
+            "NoCompiler.Deployment.AArch64.OutOfPlace.entInvOOP_reached {disj} {ent_mem} {hcfi} {hscan_cfi} {hscan_reg} {hscan_calls} {entry_out} {hcall} {hcallsp} {reach}"
         )
     }
 
@@ -947,12 +949,12 @@ rcases hm with {rcases_d} <;> decide) (fun j hj => by\n\
         hcallsp: &str,
     ) -> String {
         format!(
-            "NoCompiler.Rel.ReplaceMixedOutOfPlaceA64.entryHypOOP_of_scanP T {disj} {ent_mem} {hcfi} {hscan_cfi} {hscan_reg} {hscan_calls} {pre_arg} {entry_out} {hcall} {hcallsp}"
+            "NoCompiler.Deployment.AArch64.OutOfPlace.entryHypOOP_of_scanP T {disj} {ent_mem} {hcfi} {hscan_cfi} {hscan_reg} {hscan_calls} {pre_arg} {entry_out} {hcall} {hcallsp}"
         )
     }
 
     fn live_pred(&self) -> &'static str {
-        "ReplaceMixedA64.live"
+        "NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion.live"
     }
 
     fn pc_of(&self) -> &'static str {
@@ -966,8 +968,7 @@ mod tests {
 
     use super::*;
     use crate::l4gen::isa::{EM_AARCH64, isa_for_machine};
-    use crate::l4gen::{find_symbol, l4_hypothesis_kind, parse_elf};
-    use nocompiler_proof::report::AssumptionKind;
+    use crate::l4gen::{find_symbol, parse_elf};
 
     fn root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -984,7 +985,7 @@ mod tests {
 
     #[test]
     fn caller2_a64_elf_scans_clean() {
-        let elf_path = root().join("examples/l4gen/caller2_a64.elf");
+        let elf_path = root().join("tests/fixtures/l4gen/caller2_a64.elf");
         if !elf_path.is_file() {
             return;
         }
@@ -1010,7 +1011,8 @@ mod tests {
                 .unwrap();
             assert!(asm.contains("ret"), "{asm}");
         }
-        let cand = std::fs::read_to_string(root().join("examples/l4gen/inc3_fast_a64.s")).unwrap();
+        let cand =
+            std::fs::read_to_string(root().join("tests/fixtures/l4gen/inc3_fast_a64.s")).unwrap();
         assert_eq!(isa.sig_outs(&cand, "inc3"), Some(vec![0]));
     }
 
@@ -1052,20 +1054,5 @@ mod tests {
             problems.iter().any(|p| p.contains("addrOk")),
             "{problems:?}"
         );
-    }
-
-    #[test]
-    fn hypothesis_kind_marks_tool_checked_scans() {
-        assert_eq!(l4_hypothesis_kind("hscan_cfi"), AssumptionKind::ToolChecked);
-        assert_eq!(
-            l4_hypothesis_kind("hscan_nosys2"),
-            AssumptionKind::ToolChecked
-        );
-        assert_eq!(
-            l4_hypothesis_kind("hdyn1"),
-            AssumptionKind::OriginalProgramObligation
-        );
-        assert_eq!(l4_hypothesis_kind("hloc"), AssumptionKind::Environment);
-        assert_eq!(l4_hypothesis_kind("h"), AssumptionKind::Deployment);
     }
 }

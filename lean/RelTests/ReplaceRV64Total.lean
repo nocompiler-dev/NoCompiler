@@ -1,4 +1,6 @@
 import RelTests.ReplaceRV64
+open NoCompiler.ISA.RV64
+open NoCompiler.ISA.RV64.Rel
 
 /-! The original program's totality, and the final `TotalRefine` (split from `ReplaceRV64`). -/
 namespace RelTests.ReplaceRV64
@@ -38,18 +40,18 @@ theorem c10 : (1 : Word) + (0xfff : BitVec 12).signExtend 64 = 0 := by decide +k
 
 /-- A call of a checked leaf region: its domain is given as `[(e, n)]` (`hd`, kernel-decided),
     so no tactic unfolds the generated `Fn`. -/
-theorem reach_region {fL : Typed.Fn} {e : Word} {n : Nat}
+theorem reach_region {fL : ISA.RV64.Typed.Fn} {e : Word} {n : Nat}
     (hd : [(fL.entry, 4 * fL.size)] = [(e, n)]) (hcL : fL.check cL = true)
     (hnL : fL.callees = []) (hpL' : fL.sig.isPartial = false) (hsig : sigOkB fL.sig = true)
     (sub : ∀ u, inDom [(e, n)] u → inL u) {s : State} (hpc : s.pc = e)
-    (hex : s.exit = none) (hretD : ¬ Shared.Dom.mem [(e, n)] (s.reg 1))
+    (hex : s.exit = none) (hretD : ¬ Machine.Dom.mem [(e, n)] (s.reg 1))
     (hretA : aligned (s.reg 1) 4) (hsp : aligned (s.reg 2) 16)
     (k : ∀ u, u.exit = none → u.pc = s.reg 1 → Preserved s u → Core.Reach stepL inL QE u) :
     Core.Reach stepL inL QE s := by
   obtain ⟨he, hn⟩ := Prod.mk.inj (List.cons.inj hd).1
   subst he hn
   obtain ⟨a, hpa⟩ := pre_of T0 s hsig
-  have body := exec_top ((Typed.Fn.check_sound_leaf fL cL T0 hcL hnL hpL') a s
+  have body := exec_top ((ISA.RV64.Typed.Fn.check_sound_leaf fL cL T0 hcL hnL hpL') a s
     ⟨hpc, hex, hretD, hretA, hsp⟩ hpa)
   refine Core.Reach.call (entry := (· = s)) (returned := (fL.sig.spec T0).Done a s) (.done rfl) sub
     (fun u e => by subst e; exact body) ?_
@@ -64,14 +66,14 @@ theorem jal_post (s : State) (v p : Word) :
     ((s.setReg 1 v).setPc p).pc = p ∧ ((s.setReg 1 v).setPc p).exit = s.exit ∧
       ((s.setReg 1 v).setPc p).reg 1 = v ∧ ((s.setReg 1 v).setPc p).reg 2 = s.reg 2 ∧
       ((s.setReg 1 v).setPc p).reg 9 = s.reg 9 := by
-  refine ⟨rfl, ?_, ?_, ?_, ?_⟩ <;> simp [State.setReg, State.setPc, State.reg, State.upd]
+  refine ⟨rfl, ?_, ?_, ?_, ?_⟩ <;> simp [NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd]
 
 theorem addi9_post (s : State) (x i : Word) :
     ((s.setReg 9 (evalI .addi x i)).setPc (s.pc + 4)).pc = s.pc + 4 ∧
       ((s.setReg 9 (evalI .addi x i)).setPc (s.pc + 4)).exit = s.exit ∧
       ((s.setReg 9 (evalI .addi x i)).setPc (s.pc + 4)).reg 9 = x + i ∧
       ((s.setReg 9 (evalI .addi x i)).setPc (s.pc + 4)).reg 2 = s.reg 2 := by
-  refine ⟨rfl, ?_, ?_, ?_⟩ <;> simp [State.setReg, State.setPc, State.reg, State.upd, evalI]
+  refine ⟨rfl, ?_, ?_, ?_⟩ <;> simp [NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd, evalI]
 
 theorem reg0 (s : State) : s.reg 0 = 0 := rfl
 

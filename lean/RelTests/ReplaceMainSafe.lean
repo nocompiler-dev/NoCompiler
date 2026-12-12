@@ -1,10 +1,12 @@
 import RelTests.ReplaceMainCtx
-import NoCompiler.Rel.Replacement.Composition.SafeRV64
+import NoCompiler.ISA.RV64.Rel.Replacement.Safe
+open NoCompiler.ISA.RV64
+open NoCompiler.ISA.RV64.Rel
 
 /-!
-Safety beside equivalence for `RelTests/ReplaceMainCtx` (`examples/rel/replace_main_{l,r}.s`,
+Safety beside equivalence for `RelTests/ReplaceMainCtx` (`tests/regression/equivalence/replace_main_{l,r}.s`,
 `f` and `g` replaced): the candidate is memory safe under `main`'s permission, fault free and
-total, and totally refines the original (`ReplaceSafeRV64.safe_equiv`), on the same machine
+total, and totally refines the original (`NoCompiler.ISA.RV64.Rel.Replacement.Safe.safe_equiv`), on the same machine
 (`Step c Perm.top`), domain and contract as `replace_main`.
 
 The candidate's typed program is the replaced functions' records (checked on the candidate image,
@@ -18,32 +20,32 @@ Negatives: a typed program with `g`'s record but `f`'s code changed at a point o
 `C.domR`.
 -/
 namespace RelTests.ReplaceMainSafe
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceSafeRV64
-open NoCompiler.Rel.Replace.Safe
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.ISA.RV64.Rel.Replacement.Safe
+open NoCompiler.Rel.Replacement.Safe
 open RelTests.ReplaceMain RelTests.ReplaceMainCtx
 
 /-- The candidate's typed program: the new `f` and `g`, the original `main`. -/
-def progR : List Typed.Fn := [Right.fn_f, Right.fn_g, Left.fn_main]
+def progR : List ISA.RV64.Typed.Fn := [Right.fn_f, Right.fn_g, Left.fn_main]
 
 theorem main_same : Left.fn_main.sameAt cL cR = true := by decide +kernel
 
-theorem env_ok : Typed.Prog.checkEnv [] progR = true := by decide +kernel
+theorem env_ok : ISA.RV64.Typed.Prog.checkEnv [] progR = true := by decide +kernel
 
-theorem progR_ok : Typed.Prog.check cR [] progR = true := by
-  refine Typed.Prog.check_iff.2 ⟨?_, env_ok⟩
+theorem progR_ok : ISA.RV64.Typed.Prog.check cR [] progR = true := by
+  refine ISA.RV64.Typed.Prog.check_iff.2 ⟨?_, env_ok⟩
   intro f hf
   simp only [progR, List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl
   · exact F.chkR
   · exact G.chkR
-  · exact Typed.Fn.check_of_same (mainFacts main_ok).chk main_same
+  · exact ISA.RV64.Typed.Fn.check_of_same (mainFacts main_ok).chk main_same
 
 /-- `main` is in the candidate's environment with the candidate's domain. -/
-theorem main_env : (Left.fn_main.entry, Left.fn_main.sig, C.domR) ∈ Typed.Prog.env [] progR := by
+theorem main_env : (Left.fn_main.entry, Left.fn_main.sig, C.domR) ∈ ISA.RV64.Typed.Prog.env [] progR := by
   decide +kernel
 
 /-- **Safety and total equivalence of the candidate.** -/
-theorem replace_main_safe {T : Typed.TokEnv} {a : Typed.Val × Typed.TokFp} {s0 : State}
+theorem replace_main_safe {T : Typed.TokEnv} {a : Logic.Val × Typed.TokFp} {s0 : State}
     (he : Entry C.domL Left.fn_main.entry s0) (hR0 : ¬ C.domR.mem (s0.reg 1))
     (hpre : (Left.fn_main.sig.spec T).pre a s0) :
     Core.TotalRefine (stepOf cL) (stepOf cR) (inDom C.domL) (inDom C.domR)
@@ -67,7 +69,7 @@ example : Left.fn_main.sameAt cL
 
 /-- With the original's `g` record (8 bytes), `main`'s domain is not the candidate's. -/
 example : (Left.fn_main.entry, Left.fn_main.sig, C.domR) ∉
-    Typed.Prog.env [] [Right.fn_f, Left.fn_g, Left.fn_main] := by decide +kernel
+    ISA.RV64.Typed.Prog.env [] [Right.fn_f, Left.fn_g, Left.fn_main] := by decide +kernel
 
 /-- The original's `g` record is not a typing of the candidate's `g` (different code). -/
 example : Left.fn_g.check cR = false := by decide +kernel

@@ -1,5 +1,5 @@
 //! Bounded concrete samples for Thumb-2 (ARMv7-M) certificate proposals: the Rust counterpart
-//! of `Armv7em.Rel.infer` (docs/implementation/relational-checker.md). The relational checker, not the trace
+//! of `ISA.Armv7EM.Rel.infer` (docs/implementation/relational-checker.md). The relational checker, not the trace
 //! interpreter, decides every obligation. The same scheme as `a64_infer.rs`: loop heads from the
 //! control flow (mixed 16/32-bit instructions), concrete runs of both sides from the same entry
 //! state, and `infer::loop_candidates` for the cuts.
@@ -14,10 +14,10 @@ use nocompiler_ir::{
 
 use crate::{
     a64_infer::InferenceFailure,
+    certificate::REGS_THUMB,
     emu::Mark,
     infer::{Registers, Rng, Run, loop_candidates, loop_points_at},
     prove::Side,
-    relcert::REGS_THUMB,
 };
 
 const ABI: Registers = Registers {

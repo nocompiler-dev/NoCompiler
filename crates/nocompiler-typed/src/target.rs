@@ -5,11 +5,12 @@
 //! Lean module a file goes to. A file's target is given (`--target`) or recognised from its
 //! text; an ELF image's from its header.
 
-use crate::isa::Reg;
+use crate::rv64::isa::Reg;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Target {
     /// RV64IM + Zba + Zbb, LP64.
+    #[default]
     Riscv64,
     /// A64, AAPCS64. Registers are numbered as the Lean model numbers them: x0 to x30 are 0 to
     /// 30, sp is 31.

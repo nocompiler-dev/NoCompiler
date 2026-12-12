@@ -1,6 +1,6 @@
 //! Collect untrusted certificates from compiled Lean evaluation and render the
 //! per-point kernel checks used by the proof command.
-use crate::lean_runtime::{self, Completion, Limits, Mode};
+use nocompiler_proof::lean_runtime::{self, Completion, Limits, Mode};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write as _,
@@ -86,6 +86,7 @@ def fnlog_{f} : Fn :=
 
 fn short(text: &str) -> String {
     text.replace("NoCompiler.Typed.", "")
+        .replace("NoCompiler.Logic.", "")
 }
 
 enum Hint {
@@ -319,7 +320,7 @@ def progc : List Fn := [{instances}]
 
 {DEPTH}
 theorem prog_checked : Prog.check code {environment} progc = true := by
-  simp only [progc, Prog.check, NoCompiler.Generic.Typed.checkProgram, {checks}, Bool.true_and]
+  simp only [progc, Prog.check, NoCompiler.Typed.checkProgram, {checks}, Bool.true_and]
   decide +kernel
 "#
     );
@@ -349,7 +350,7 @@ theorem prog_meets (T : TokEnv) :
 
 /// The AArch64 certificate path: the record of an AArch64 file (`a64::export`, with its `def
 /// code`) gets, per function, the per-point kernel theorems over `fnc_<f>` (the same logging
-/// and tables as RISC-V) and `meets_<f>` from `A64.Fn.check_sound`, in place of RISC-V's
+/// and tables as RISC-V) and `meets_<f>` from `ISA.AArch64.Typed.Fn.check_sound`, in place of RISC-V's
 /// whole-program theorem.
 pub fn generate_a64(lean_dir: &Path, input: &str) -> Result<String, String> {
     let input = input.split_once("\n#eval").map_or(input, |(base, _)| base);
@@ -452,7 +453,7 @@ def progc : List Fn := [{}]
 
 set_option maxRecDepth 100000 in
 theorem progc_checked : Prog.check code ext progc = true := by
-  simp only [progc, Prog.check, NoCompiler.Generic.Typed.checkProgram, {}, Bool.true_and]
+  simp only [progc, Prog.check, NoCompiler.Typed.checkProgram, {}, Bool.true_and]
   decide +kernel
 "#,
             names.join(", "),

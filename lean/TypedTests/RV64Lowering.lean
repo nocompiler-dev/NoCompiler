@@ -1,4 +1,5 @@
-import NoCompiler.ISA.RV64.Lower
+import NoCompiler.ISA.RV64.Lowering
+open NoCompiler.ISA.RV64
 
 /-!
 Kernel tests of the RV64 lowering (`NoCompiler/RV64/Lower.lean`): lowered runs on concrete
@@ -6,7 +7,7 @@ states, each checked against the value the RV64 semantics gives and against `exe
 -/
 namespace TypedTests.RV64Lowering
 
-open NoCompiler NoCompiler.Shared
+open NoCompiler NoCompiler.Machine
 
 /-- Little-endian bytes 0x11, 0x22, … from address 0x2000; 0xee elsewhere. -/
 private def mem0 : Word → NoCompiler.Byte := fun a =>
@@ -19,8 +20,8 @@ private def entry : State :=
 
 /-- The lowered run, projected on the pc and registers x0 … x5. -/
 private def run (i : Instr) (s : State := entry) : Option (Option (Word × List Word)) :=
-  (RV64.Lower.lower i).map fun ops =>
-    (MOp.run RV64.Lower.sem ops (RV64.Lower.view s)).1.toOption.map fun m =>
+  (NoCompiler.ISA.RV64.Lowering.lower i).map fun ops =>
+    (MOp.run NoCompiler.ISA.RV64.Lowering.sem ops (NoCompiler.ISA.RV64.Lowering.view s)).1.toOption.map fun m =>
       (m.pc, (List.range 6).map fun n => m.reg (some (Fin.ofNat 32 n)))
 
 /-- The same projection of the RV64 step. -/
@@ -63,8 +64,8 @@ example : run (.load .ld 0 1 0) = some (some (0x1004, regs 0)) := by decide +ker
 
 -- Stores: the bytes written, read back.
 private def storeBytes : Option (List NoCompiler.Byte) :=
-  (RV64.Lower.lower (.store .sh 1 2 2)).bind fun ops =>
-    (MOp.run RV64.Lower.sem ops (RV64.Lower.view entry)).1.toOption.map fun m =>
+  (NoCompiler.ISA.RV64.Lowering.lower (.store .sh 1 2 2)).bind fun ops =>
+    (MOp.run NoCompiler.ISA.RV64.Lowering.sem ops (NoCompiler.ISA.RV64.Lowering.view entry)).1.toOption.map fun m =>
       (List.range 5).map fun n => m.mem (0x2000#64 + BitVec.ofNat 64 n)
 
 example : storeBytes = some [0x11, 0x22, 0xfd, 0xff, 0x55] := by decide +kernel
@@ -88,12 +89,12 @@ example : run .ecall = some none := by decide +kernel
 
 /-- The state handed over by the lowered run, projected like `run`. -/
 private def trapAt (i : Instr) (s : State := entry) : Option (Option (Word × List Word)) :=
-  (RV64.Lower.lower i).map fun ops =>
-    (MOp.run RV64.Lower.sem ops (RV64.Lower.view s)).1.handoff.map fun m =>
+  (NoCompiler.ISA.RV64.Lowering.lower i).map fun ops =>
+    (MOp.run NoCompiler.ISA.RV64.Lowering.sem ops (NoCompiler.ISA.RV64.Lowering.view s)).1.handoff.map fun m =>
       (m.pc, (List.range 6).map fun n => m.reg (some (Fin.ofNat 32 n)))
 
 example : trapAt .ecall = some (some (0x1000, regs 0)) := by decide +kernel
-example : (RV64.Lower.lower .ecall).map (fun ops => (MOp.run RV64.Lower.sem ops (RV64.Lower.view entry)).2.length)
+example : (NoCompiler.ISA.RV64.Lowering.lower .ecall).map (fun ops => (MOp.run NoCompiler.ISA.RV64.Lowering.sem ops (NoCompiler.ISA.RV64.Lowering.view entry)).2.length)
     = some 0 := by decide +kernel
 example : trapAt (.iop .addi 4 3 1) = some none := by decide +kernel
 

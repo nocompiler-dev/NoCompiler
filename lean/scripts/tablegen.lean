@@ -1,5 +1,8 @@
 import Examples.Musl.MemcpyRecord
-import NoCompiler.Typed.Checker.Soundness.TrackStep
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.TrackStep
+open NoCompiler.ISA.RV64
+
+open NoCompiler.Logic
 
 /-
 The table producer for a copy's value invariant (untrusted; `tabOk` checks its output in the
@@ -7,7 +10,7 @@ kernel). Run: `lake lean scripts/tablegen.lean` from lean/; prints the frames an
 the table of `F` (Configuration below) as Lean source; for another copy, change the
 import, the `open` and the Configuration.
 -/
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.Typed.Export.memcpy
+open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.Typed.Export.memcpy NoCompiler.ISA.RV64.Typed NoCompiler.ISA.RV64.Typed.Track
 
 /-! ## Configuration (the only per-function part): the record, the copy's argument registers
     and variables, and the cursor registers to try first. -/

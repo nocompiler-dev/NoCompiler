@@ -7,10 +7,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use nocompiler_rv::isa::{IOp, Instr, Reg, decode};
+use nocompiler_rv::isa::{Instr, Reg, decode};
 
 use super::isa::{IsaLean, L4Isa};
-use super::{Text, deadstack, deadx, hex, pick_chain, split_list, table_thms};
+use super::{Text, hex, pick_chain, split_list, table_thms};
+use crate::deployment::analysis::rv64::{cjump, fetch, low_of, upper, upper_of};
+use crate::deployment::analysis::{dead, dead_stack};
 
 pub(crate) struct Rv64Isa;
 
@@ -20,7 +22,7 @@ const RV64_LEAN: IsaLean = IsaLean {
     emachine: 243,
     isa_label: "RV64",
     page_rules: "linux4K",
-    image_type: "RV64Mixed.Image",
+    image_type: "NoCompiler.ISA.RV64.Mixed.Image",
     choice_type: "LinuxRV64.Choice",
     coupled_pred: "Linux.Coupled",
     fp_binder: "(fp : NoCompiler.Reg → Word) ",
@@ -29,23 +31,23 @@ const RV64_LEAN: IsaLean = IsaLean {
     init_l: "initM elfL inL chL fp",
     init_r: "initM elfR inR chR fp",
     agm_init: "agm_initial h aux entry_eq same_bytes fp",
-    region_ok_imports: "import NoCompiler.Rel.Replacement.Context.RV64",
-    region_ok_opens: "open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64",
-    elf_imports: "import NoCompiler.Rel.Replacement.Mixed.L4\nimport NoCompiler.Rel.Replacement.Mixed.Instance\nimport NoCompiler.Rel.Replacement.Mixed.Dead",
-    elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf",
-    cfi_imports: "\nimport NoCompiler.Rel.Replacement.Mixed.Instance",
-    cfi_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf",
-    hyps_imports: "\nimport NoCompiler.Rel.Replacement.Mixed.Sys\nimport NoCompiler.Rel.Replacement.Mixed.Dead",
-    hyps_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf",
-    addr_imports: "\nimport NoCompiler.Rel.Replacement.Mixed.Addr",
-    addr_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf",
-    main_imports: "\nimport NoCompiler.Rel.Replacement.Mixed.Sys\nimport NoCompiler.Rel.Replacement.Mixed.Miss",
-    main_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf",
-    multi_elf_imports: "import NoCompiler.Rel.Replacement.Mixed.MultiElf
-import NoCompiler.Rel.Replacement.Mixed.Instance
-import NoCompiler.Rel.Replacement.Mixed.Sys
-import NoCompiler.Rel.Replacement.Mixed.Miss",
-    multi_elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf NoCompiler.Rel.ReplaceMixedMulti",
+    region_ok_imports: "import NoCompiler.ISA.RV64.Rel.Replacement.Context",
+    region_ok_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context",
+    elf_imports: "import NoCompiler.Deployment.RV64.L4\nimport NoCompiler.Deployment.RV64.Instance\nimport NoCompiler.Deployment.RV64.Liveness.Dead",
+    elf_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
+    cfi_imports: "\nimport NoCompiler.Deployment.RV64.Instance",
+    cfi_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
+    hyps_imports: "\nimport NoCompiler.Deployment.RV64.Sys\nimport NoCompiler.Deployment.RV64.Liveness.Dead",
+    hyps_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
+    addr_imports: "\nimport NoCompiler.Deployment.RV64.Address.Basic",
+    addr_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
+    main_imports: "\nimport NoCompiler.Deployment.RV64.Sys\nimport NoCompiler.Deployment.RV64.Miss",
+    main_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
+    multi_elf_imports: "import NoCompiler.Deployment.RV64.Elf.Multi
+import NoCompiler.Deployment.RV64.Instance
+import NoCompiler.Deployment.RV64.Sys
+import NoCompiler.Deployment.RV64.Miss",
+    multi_elf_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf NoCompiler.Deployment.RV64.MultiRegion",
     no_sys_name: "noEcall",
     agm_pred: "AgM Z l r",
     seg_of_eq_name: "Seg.ofEq",
@@ -58,108 +60,6 @@ const ABI_KEPT: &str = "ra,sp,gp,tp,s0,s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11";
 const CALLER_SAVED: [u8; 15] = [5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31];
 /// All 31 registers, in the order the region certificate lists them.
 const ALL_OUTS: &str = "a0,a1,a2,a3,a4,a5,a6,a7,ra,sp,gp,tp,t0,t1,t2,s0,s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,t3,t4,t5,t6";
-
-fn sext(v: u64, bits: u32) -> i64 {
-    ((v << (64 - bits)) as i64) >> (64 - bits)
-}
-
-fn bit(x: u32, i: u32) -> u64 {
-    ((x >> i) & 1) as u64
-}
-
-/// Fetch one RV64/RV64C instruction at `va`: its width (2 or 4) and raw bits.
-pub(super) fn fetch(t: &Text, va: u64) -> Option<(u64, u32)> {
-    let h = t.get(va, 2)?;
-    if h & 3 != 3 {
-        Some((2, h))
-    } else if h & 0x1f == 0x1f {
-        None
-    } else {
-        Some((4, t.get(va, 4)?))
-    }
-}
-
-/// The static jump target of a compressed `c.j`, `c.beqz`, `c.bnez`.
-pub(super) fn cjump(h: u32, pc: u64) -> Option<u64> {
-    if h & 3 != 1 {
-        return None;
-    }
-    let off = match h >> 13 {
-        5 => sext(
-            bit(h, 12) << 11
-                | bit(h, 11) << 4
-                | bit(h, 10) << 9
-                | bit(h, 9) << 8
-                | bit(h, 8) << 10
-                | bit(h, 7) << 6
-                | bit(h, 6) << 7
-                | bit(h, 5) << 3
-                | bit(h, 4) << 2
-                | bit(h, 3) << 1
-                | bit(h, 2) << 5,
-            12,
-        ),
-        6 | 7 => sext(
-            bit(h, 12) << 8
-                | bit(h, 11) << 4
-                | bit(h, 10) << 3
-                | bit(h, 6) << 7
-                | bit(h, 5) << 6
-                | bit(h, 4) << 2
-                | bit(h, 3) << 1
-                | bit(h, 2) << 5,
-            9,
-        ),
-        _ => return None,
-    };
-    Some(pc.wrapping_add(off as u64))
-}
-
-pub(super) fn upper(imm: u32) -> i64 {
-    ((imm << 12) as i32) as i64
-}
-
-/// `auipc`/`lui rd` (ordinary, or compressed `c.lui`): destination and value.
-fn upper_of(t: &Text, pc: u64) -> Option<(u8, u64)> {
-    let (w, x) = fetch(t, pc)?;
-    if w == 4 {
-        match decode(x)? {
-            Instr::Auipc(Reg(r), i) => Some((r, pc.wrapping_add(upper(i.value) as u64))),
-            Instr::Lui(Reg(r), i) => Some((r, upper(i.value) as u64)),
-            _ => None,
-        }
-    } else {
-        let r = ((x >> 7) & 31) as u8;
-        if x & 3 == 1 && x >> 13 == 3 && r != 0 && r != 2 {
-            let v = sext(bit(x, 12) << 17 | (((x >> 2) & 31) as u64) << 12, 18);
-            Some((r, v as u64))
-        } else {
-            None
-        }
-    }
-}
-
-/// An instruction adding an immediate to a base register: base, immediate, destination, `jalr`.
-fn low_of(t: &Text, pc: u64) -> Option<(u8, i64, u8, bool)> {
-    let (w, x) = fetch(t, pc)?;
-    if w == 4 {
-        return match decode(x)? {
-            Instr::IOp(IOp::Addi, Reg(d), Reg(b), i) => Some((b, i.signed(), d, false)),
-            Instr::Addiw(Reg(d), Reg(b), i) => Some((b, i.signed(), d, false)),
-            Instr::Jalr(Reg(d), Reg(b), i) => Some((b, i.signed(), d, true)),
-            Instr::Load(_, Reg(d), Reg(b), i) => Some((b, i.signed(), d, false)),
-            _ => None,
-        };
-    }
-    let r = ((x >> 7) & 31) as u8;
-    let imm6 = sext(bit(x, 12) << 5 | ((x >> 2) & 31) as u64, 6);
-    match (x & 3, x >> 13) {
-        (1, 0) if r != 0 => Some((r, imm6, r, false)),
-        (1, 1) if r != 0 => Some((r, imm6, r, false)),
-        (2, 4) if r != 0 && (x >> 2) & 31 == 0 => Some((r, 0, bit(x, 12) as u8, true)),
-        _ => None,
-    }
-}
 
 /// The precheck of `addrOk` (Rel/ReplaceMixedAddr) at `pc`.
 fn addr_ok(t: &Text, e: u64, sites: &BTreeSet<u64>, pc: u64) -> bool {
@@ -185,7 +85,7 @@ fn addr_ok(t: &Text, e: u64, sites: &BTreeSet<u64>, pc: u64) -> bool {
 /// parser's structured signature), as numbers; `None` for a register other than `a0`–`a7`, or
 /// when the file does not parse or has no signature for `fname` (then every register is observed).
 pub(super) fn sig_outs(src: &str, fname: &str) -> Option<Vec<u8>> {
-    let prog = nocompiler_typed::asm::parse(src).ok()?;
+    let prog = nocompiler_typed::rv64::asm::parse(src).ok()?;
     let (sig, _) = prog.sigs.iter().find(|(s, _)| s.name == fname)?;
     sig.outs
         .iter()
@@ -563,7 +463,7 @@ impl L4Isa for Rv64Isa {
         lo: u64,
         hi: u64,
     ) -> Option<(Vec<(u64, Vec<u8>)>, Vec<u64>)> {
-        deadx::dead_map_x(text, &deadx::functions(elf_bytes), rets, k0, lo, hi)
+        dead::dead_map_x(text, &dead::functions(elf_bytes), rets, k0, lo, hi)
     }
 
     fn stack_map(
@@ -575,18 +475,85 @@ impl L4Isa for Rv64Isa {
         zone: u64,
         lo: u64,
         hi: u64,
-    ) -> Result<deadstack::StackMapX, String> {
-        deadstack::stack_map(
-            text,
-            &deadx::functions(elf_bytes),
-            rets,
+        calls: &crate::deployment::analysis::continuations::IndirectCalls,
+    ) -> Result<dead_stack::StackMapX, String> {
+        let funcs = dead::functions(elf_bytes);
+        let s = dead_stack::stack_map(text, &funcs, rets, dead, zone, lo, hi, calls)
+            .map_err(|error| format!("the stack map (--stack-zone): {error}"))?;
+        // no scan data that would make H-deadstack false
+        dead_stack::checked(text, &funcs, dead, calls, s)
+            .map_err(|error| format!("the stack map (--stack-zone): {error}"))
+    }
+
+    fn hot_scans(
+        &self,
+        text: &Text,
+        elf_bytes: &[u8],
+        rets: &[u64],
+        callee_rets: &[u64],
+        k0: &BTreeSet<u8>,
+        callees: &[(u64, u64)],
+        lo: u64,
+        k: u64,
+        zone: u64,
+        calls: &crate::deployment::analysis::continuations::IndirectCalls,
+    ) -> Result<super::isa::HotScans, String> {
+        let funcs = dead::functions(elf_bytes);
+        let mut regions = vec![(lo, lo + k)];
+        regions.extend_from_slice(callees);
+        // results a0, a1; arguments a0..a7
+        let but = |rs: std::ops::RangeInclusive<u8>| -> BTreeSet<u8> {
+            k0.iter().copied().filter(|r| !rs.contains(r)).collect()
+        };
+        let resume_dead = but(10..=17);
+        // After a callee (a region of its own, possibly replaced in place) every argument
+        // register but the result `a0` may differ: a candidate callee may clobber them. When the
+        // caller reads `a1` after a call (a two-register result), the walk gives up and the seed
+        // keeps `a1` too.
+        let wide: BTreeSet<u8> = but(10..=10).into_iter().chain(11..=17).collect();
+        let walk = |callee_dead: &BTreeSet<u8>| {
+            let mut seeds: Vec<(u64, BTreeSet<u8>)> =
+                rets.iter().map(|&q| (q, k0.clone())).collect();
+            seeds.extend(callee_rets.iter().map(|&q| (q, callee_dead.clone())));
+            seeds.push((lo + k, resume_dead.clone()));
+            dead::dead_map_xs(text, &funcs, &seeds, &regions, calls)
+        };
+        let dead = walk(&wide)
+            .or_else(|| walk(&but(10..=11)))
+            .ok_or("the hot patch's dead map gave up (the walk entered a region or met an unmodelled instruction)")?;
+        let w0: dead_stack::Window = vec![(-(zone as i64), 0)];
+        let resume_win = dead_stack::through(text, lo, lo + k, &w0)
+            .ok_or("the displaced bytes: an instruction the stack walk does not model")?;
+        let mut sseeds: Vec<(u64, dead_stack::Window)> =
+            rets.iter().map(|&q| (q, w0.clone())).collect();
+        sseeds.push((lo + k, resume_win.clone()));
+        // The stack walk stops only at the displaced entry: the callees are the same code in both
+        // images, so the window goes through them (a zone deeper than the function's frame stays
+        // live across its calls).
+        let stack = dead_stack::stack_map_s(text, &funcs, &sseeds, &dead.0, &regions[..1], calls)
+            .map_err(|error| error.to_string())
+            // no scan data that would make H-deadstack false
+            .and_then(|s| dead_stack::checked(text, &funcs, &dead.0, calls, s))
+            .map_err(|error| format!("the hot patch's stack map: {error}"))?;
+        let mut jumps = Vec::new();
+        for pc in dead
+            .1
+            .iter()
+            .chain(&stack.xj)
+            .copied()
+            .collect::<BTreeSet<_>>()
+        {
+            let targets = calls
+                .successors(text, &funcs, pc)
+                .ok_or_else(|| format!("no continuation for map exception {pc:#x}"))?;
+            jumps.extend(targets.into_iter().map(|target| (pc, target)));
+        }
+        Ok(super::isa::HotScans {
+            jumps,
             dead,
-            zone,
-            lo,
-            hi,
-        )
-        .ok_or_else(|| {
-            "the stack map (--stack-zone) gave up: an instruction writes sp other than by `addi sp, sp, imm`, an unmodelled instruction, a dynamic jump other than a `ret` or an `auipc ra` call, or the region, is met with the window nonempty".into()
+            stack,
+            resume_dead: resume_dead.into_iter().collect(),
+            resume_win,
         })
     }
 
@@ -621,12 +588,12 @@ impl L4Isa for Rv64Isa {
                 .ok_or(format!("Stage1.lean: no `{pre}`"))
         };
         Ok(format!(
-            "import NoCompiler.Rel.Certificate.InferTyped\nimport NoCompiler.Typed.Checker.Soundness\nset_option maxRecDepth 200000\nset_option maxHeartbeats 0\n\n\
-/-!\nGenerated by `nocompiler-rel l4` (crates/nocompiler-rel/src/l4gen.rs): `nocompiler-rel prove orig.s:{fname} {cand}:{fname} --outs <all 31> --zone 0 --infer {infer} --kernel`,\n\
+            "import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped\nimport NoCompiler.ISA.RV64.Typed.Checker.Soundness\nset_option maxRecDepth 200000\nset_option maxHeartbeats 0\n\n\
+/-!\nGenerated by `nocompiler equiv prove ORIG.elf CAND.s` (crates/nocompiler-rel/src/l4gen.rs): `nocompiler-rel prove orig.s:{fname} {cand}:{fname} --outs <all 31> --zone 0 --infer {infer} --kernel-only`,\n\
 both sides linked at the region's address (`orig.s`: the region of `{orig}`, disassembled).\nThe typed exports `Left` (the original's words)\n\
 and `Right` (the candidate), and the region certificate `R.cert` (none when a hand-written region\n\
 proof replaces it).\n-/\n\
-{exports}\n\nnamespace {p}.R\nopen NoCompiler NoCompiler.Rel\n{code_l}\n{code_r}\nopen {p}.Left in\ndef fnL : Typed.Fn := fn_{fname}\nopen {p}.Right in\ndef fnR : Typed.Fn := fn_{fname}\n\
+{exports}\n\nnamespace {p}.R\nopen NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n{code_l}\n{code_r}\nopen {p}.Left in\ndef fnL : ISA.RV64.Typed.Fn := fn_{fname}\nopen {p}.Right in\ndef fnR : ISA.RV64.Typed.Fn := fn_{fname}\n\
 {tabs}\nend {p}.R\n",
             code_l = line("def codeL : Code")?,
             code_r = line("def codeR : Code")?,
@@ -638,7 +605,7 @@ proof replaces it).\n-/\n\
     }
 
     fn sig_pre_thms(&self, cert: &str) -> Result<String, String> {
-        let dec = nocompiler_typed::prove::decide_tactic();
+        let dec = nocompiler_proof::axioms::decide_tactic();
         let (_, pres) = split_list(cert, "pre := [", "pre")?;
         let mut t = String::new();
         let mut names = Vec::new();
@@ -659,11 +626,11 @@ proof replaces it).\n-/\n\
     }
 
     fn region_ok_body(&self, sig_pre: &str) -> String {
-        let dec = nocompiler_typed::prove::decide_tactic();
+        let dec = nocompiler_proof::axioms::decide_tactic();
         format!(
             "theorem left_ok : fnL.check codeL = true := by {dec}\n\n\
 theorem left_leaf : (fnL.check codeL && fnL.callees.isEmpty && !fnL.sig.isPartial &&\n    (cert.uniOkL fnL || (fnR.callees.isEmpty && cert.uniOkWith fnL fnR))) = true := by\n  rw [left_ok]; {dec}\n\n\
-theorem right_ok : Typed.Prog.check codeR [] ([] ++ [fnR]) = true := by {dec}\n\n\
+theorem right_ok : ISA.RV64.Typed.Prog.check codeR [] ([] ++ [fnR]) = true := by {dec}\n\n\
 theorem rel_ok : checkV codeL (regionDL fnL []) fnL.entry codeR (regionDR fnR []) fnR.entry cert =\n    true := by\n  {dec}\n\n\
 {sig_pre}\n\
 theorem sig_ok : sigPreOk2 fnL.sig fnR.sig cert.pre = true ∧ sigWeaker fnL.sig fnR.sig = true ∧\n    fnR.sig.memFree = true := by\n  refine ⟨sig_pre, ?_, ?_⟩ <;> {dec}\n\n\
@@ -869,6 +836,30 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
         )
     }
 
+    fn scan_succs(&self, text: &Text, pc: u64) -> Vec<u64> {
+        match fetch(text, pc) {
+            Some((4, w)) => match decode(w) {
+                Some(Instr::Jal(_, o)) => vec![pc.wrapping_add(o.signed() as u64)],
+                Some(Instr::Branch(_, _, _, o)) => vec![pc.wrapping_add(o.signed() as u64), pc + 4],
+                Some(Instr::Jalr(..) | Instr::Ecall) => vec![],
+                // anything else, including what this decoder does not know, falls through
+                _ => vec![pc + 4],
+            },
+            Some((_, h)) => match (cjump(h, pc), h >> 13) {
+                (Some(t), 5) => vec![t],
+                (Some(t), _) => vec![t, pc + 2],
+                // c.jr / c.jalr: dynamic; c.ebreak kept as a fall-through (superset)
+                (None, _)
+                    if h & 3 == 2 && h >> 13 == 4 && (h >> 2) & 31 == 0 && (h >> 7) & 31 != 0 =>
+                {
+                    vec![]
+                }
+                _ => vec![pc + 2],
+            },
+            None => vec![],
+        }
+    }
+
     fn static_succs(&self, text: &Text, pc: u64) -> Option<(u64, Vec<u64>)> {
         match fetch(text, pc)? {
             (4, w) => {
@@ -1044,6 +1035,10 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
         Ok((pc - slot_lo, bytes))
     }
 
+    fn oop_reached_scan(&self) -> bool {
+        true
+    }
+
     fn precheck_placement(&self, text: &Text, place_lo: u64, place_hi: u64) -> Vec<String> {
         let in_place = |x: u64| place_lo <= x && x < place_hi;
         let empty = BTreeSet::new();
@@ -1095,7 +1090,7 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
     }
 
     fn oop_ns(&self) -> &'static str {
-        "NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64"
+        "NoCompiler.Deployment.RV64.OutOfPlace.Zone"
     }
 
     fn oop_cfi_scan_ty(&self, dom: &str, _fn_l: &str, _sites: &str) -> String {
@@ -1134,7 +1129,7 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
         reach: &str,
     ) -> String {
         format!(
-            "NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.entInvOOP_reached {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {entry_out} {hcall} {hcallsp} {reach}"
+            "NoCompiler.Deployment.RV64.OutOfPlace.Zone.entInvOOP_reachedR {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {entry_out} {hcall} {hcallsp} {reach}"
         )
     }
 
@@ -1154,7 +1149,7 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
         hcallsp: &str,
     ) -> String {
         format!(
-            "NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.entryHypOOP_of_scanP T {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {pre_arg} {entry_out} {hcall} {hcallsp}"
+            "NoCompiler.Deployment.RV64.OutOfPlace.Zone.entryHypOOP_of_scanPR T {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {pre_arg} {entry_out} {hcall} {hcallsp}"
         )
     }
 

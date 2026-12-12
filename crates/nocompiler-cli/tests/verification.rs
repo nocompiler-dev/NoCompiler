@@ -97,14 +97,32 @@ fn verification_usage_is_checked_before_inputs_are_opened() {
         ],
         2,
     );
-    nc(&["equiv", "prove", "l.s", "r.s", "--no-dag=true"], 2);
+    nc(&["equiv", "prove", "l.s", "r.s", "--strategy=nonsense"], 2);
     nc(&["equiv", "prove", "l.s", "r.s", "--timeout", "--keep"], 2);
-    nc(&["equiv", "solvers", "extra"], 2);
-    nc(&["equiv", "link", "l.s", "dir", "../tag"], 2);
-    nc(&["equiv", "cert", "to-text", "file", "--labels-right"], 2);
+    nc(&["equiv", "dev", "solvers", "extra"], 2);
+    nc(&["equiv", "dev", "link", "l.s", "dir", "../tag"], 2);
+    nc(
+        &[
+            "equiv",
+            "cert",
+            "convert",
+            "--to",
+            "text",
+            "file",
+            "--labels-right",
+        ],
+        2,
+    );
+    nc(
+        &[
+            "equiv", "cert", "explore", "c", "--elf", "e", "--side", "Left",
+        ],
+        2,
+    );
     let pair = [
         "equiv",
-        "check",
+        "dev",
+        "check-ranges",
         "--left=missing:0:4",
         "--right=missing:0:4",
     ];
@@ -120,6 +138,7 @@ fn verification_usage_is_checked_before_inputs_are_opened() {
     nc(
         &[
             "equiv",
+            "cert",
             "infer",
             "--left=missing:0xfffffffffffffff0:32",
             "--right=missing:0:4",
@@ -139,7 +158,7 @@ fn regrouped_commands_and_their_aliases() {
     let help = |args: &[&str]| String::from_utf8(nc(args, 0).stdout).unwrap();
     for (group, verbs) in [
         ("safe", &["check", "prove"][..]),
-        ("equiv", &["check", "infer", "prove", "export"]),
+        ("equiv", &["check", "prove", "cert"]),
         ("proof", &["export", "check", "inspect"]),
         (
             "typed",
@@ -157,8 +176,13 @@ fn regrouped_commands_and_their_aliases() {
     for option in ["--scope", "--property", "--function"] {
         assert!(equiv.contains(option), "{option}\n{equiv}");
     }
-    // The hidden route behind `equiv prove` at program scope.
-    help(&["equiv", "verify", "--help"]);
+    let cert = help(&["equiv", "cert", "--help"]);
+    for verb in ["infer", "explore", "replay", "explain", "convert", "refute"] {
+        assert!(cert.contains(verb), "{verb}\n{cert}");
+    }
+    // The developer tools are hidden, and there.
+    assert!(!help(&["equiv", "--help"]).contains("\n  dev "));
+    help(&["equiv", "dev", "solvers", "--help"]);
     // The old spellings are gone: each is a usage error, not a silent rewrite.
     for old in [
         &["verify", "--help"][..],
@@ -170,6 +194,24 @@ fn regrouped_commands_and_their_aliases() {
         &["safe", "verify-text", "--help"],
         &["safe", "image-proof", "--help"],
         &["equiv", "l4", "--help"],
+        &["equiv", "verify", "--help"],
+        &["equiv", "infer", "--help"],
+        &["equiv", "export", "--help"],
+        &["export", "--help"],
+        &["equiv", "check", "l.s", "r.s", "--prove"],
+        &["equiv", "prove", "l.s", "r.s", "--dag"],
+        &["equiv", "prove", "l.s", "r.s", "--no-dag"],
+        &["equiv", "prove", "l.s", "r.s", "--bv"],
+        &[
+            "equiv",
+            "prove",
+            "a.elf",
+            "c.s",
+            "--function",
+            "f",
+            "--hot-patch",
+        ],
+        &["equiv", "cert", "to-lean", "f"],
         &["safe", "check", "a.s", "--prove"],
     ] {
         nc(old, 2);
@@ -182,12 +224,36 @@ fn regrouped_commands_and_their_aliases() {
     assert_eq!(result["status"], "not-established");
     let result = report(&nc(&["proof", "export", "missing.elf:f", "c.s"], 3));
     assert_eq!(result["reason"], "invalid-input");
-    // `export` writes one Lean file: it needs `-o`, and a readable ELF.
-    nc(&["export", "a.elf:f"], 2);
-    let result = report(&nc(&["export", "missing.elf:f", "-o", "Gen.lean"], 3));
+    // `proof export -o` writes one Lean file, from a readable ELF.
+    let result = report(&nc(
+        &["proof", "export", "missing.elf:f", "-o", "Gen.lean"],
+        3,
+    ));
     assert_eq!(result["reason"], "invalid-input");
-    let result = report(&nc(&["export", "missing.elf:f", "-o", "1x.lean"], 3));
+    let result = report(&nc(
+        &["proof", "export", "missing.elf:f", "-o", "1x.lean"],
+        3,
+    ));
     assert_eq!(result["reason"], "invalid-input");
+    nc(
+        &["proof", "export", "a.elf:f", "-o", "G.lean", "--modules"],
+        2,
+    );
+    // a function option at program scope, a program option for two functions: usage errors
+    nc(
+        &[
+            "equiv",
+            "prove",
+            "a.elf",
+            "c.s",
+            "--function",
+            "f",
+            "--outs",
+            "a1",
+        ],
+        2,
+    );
+    nc(&["equiv", "check", "l.s", "r.s", "--scope", "program"], 2);
     nc(
         &[
             "proof",
@@ -344,7 +410,7 @@ fn thumb_safe_check_accept_reject_and_prove() {
     let dir = Temp::new("thumb-safe");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let example = root.join("examples/typed/thumb/copy_pair.lean");
-    let elf = root.join("fixtures/armv7em/kernels-cortex-m7.elf");
+    let elf = root.join("tests/fixtures/armv7em/kernels-cortex-m7.elf");
 
     // Accept via Lean checker against the linked Cortex-M7 ELF32 image (target auto-detected from ELF32).
     let ledger = dir.path("copy_pair.json");
@@ -545,8 +611,8 @@ fn thumb_equiv_prove_elf32_and_asm() {
     }
     let dir = Temp::new("thumb-equiv");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let m4 = root.join("fixtures/armv7em/kernels-cortex-m4.elf");
-    let m7 = root.join("fixtures/armv7em/kernels-cortex-m7.elf");
+    let m4 = root.join("tests/fixtures/armv7em/kernels-cortex-m4.elf");
+    let m7 = root.join("tests/fixtures/armv7em/kernels-cortex-m7.elf");
 
     // Linked ELF32 straight-line pair (Cortex-M4 vs Cortex-M7 `init_pair`), kernel-proved.
     let res = report(&nc(
@@ -657,8 +723,12 @@ fn a64_typed_equiv_native_minimizes_entry_facts() {
         &[
             "equiv",
             "prove",
-            root.join("examples/rel/a64/sum.s").to_str().unwrap(),
-            root.join("examples/rel/a64/sum_idx.s").to_str().unwrap(),
+            root.join("examples/equivalence/a64/sum.s")
+                .to_str()
+                .unwrap(),
+            root.join("examples/equivalence/a64/sum_idx.s")
+                .to_str()
+                .unwrap(),
             "--outs",
             "x0",
         ],
@@ -1183,11 +1253,11 @@ fn safety_oracles_aarch64() {
     safety_evidence(&report, "answer", "total", "meets_answer", "Meets code");
 }
 
-/// T3: `nocompiler export` writes one Lean file with the ELF binding, without any checker.
+/// T3: `nocompiler proof export` writes one Lean file with the ELF binding, without any checker.
 #[test]
 fn export_writes_definitions_and_the_binding() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let elf = root.join("examples/deploy/rv64-add3_l.elf");
+    let elf = root.join("examples/deployment/rv64-add3_l.elf");
     let temp = Temp::new("export");
     let one = temp.0.join("Add3.lean");
     let r = report(&nc(

@@ -601,10 +601,13 @@ pub fn lean_check_file(lemmas: &[Lemma]) -> Result<Option<String>, String> {
             }
         }
         bodies.push_str(&format!(
-            "namespace RelProof{i}\nopen NoCompiler\n{body}\nend RelProof{i}\n\n"
+            "namespace RelProof{i}\nopen NoCompiler NoCompiler.ISA.RV64\n{body}\nend RelProof{i}\n\n"
         ));
     }
-    let mut out = format!("{}\n\n{bodies}open NoCompiler\n\n", imports.join("\n"));
+    let mut out = format!(
+        "{}\n\n{bodies}open NoCompiler NoCompiler.ISA.RV64\n\n",
+        imports.join("\n")
+    );
     for lm in lemmas {
         if let Some((f, thm)) = &lm.proof {
             let i = files.iter().position(|x| x == f).unwrap();
@@ -689,7 +692,7 @@ pub fn lean_check(lemmas: &mut [Lemma], lean_dir: &std::path::Path) -> Result<()
     Ok(())
 }
 
-/// The lemma as a Lean `Rel.DagN.Rule` term (for the Lean checker's certificate), or why not.
+/// The lemma as a Lean `ISA.RV64.Rel.DagN.Rule` term (for the Lean checker's certificate), or why not.
 pub fn lean_rule(lm: &Lemma) -> Result<String, String> {
     fn pat(x: &E) -> Result<String, String> {
         Ok(match x {

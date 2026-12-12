@@ -1,12 +1,14 @@
-import NoCompiler.Rel.Composition
-import NoCompiler.ISA.RV64.Mixed
+import NoCompiler.Deployment.Link.Basic
+import NoCompiler.ISA.RV64.Model.Mixed
+open NoCompiler.ISA.RV64
+open NoCompiler.ISA.RV64.Rel
 
 /-! Independent negative tests for the shared call contract (`Core.CallContract`).
 Each rejected boundary differs from an accepted one in a single field: the entry target,
 a delegated or stack permission, or the return link. A last test shows that a callee
 which leaves through another register cannot meet the return contract. -/
 namespace RelTests.CallProofNegative
-open NoCompiler NoCompiler.Rel
+open NoCompiler
 
 /-! ### RV64 (fixed width): concrete states, decided by the kernel -/
 
@@ -49,7 +51,7 @@ example : ({contract with arguments := [(10, 0x9001)]}).check parent
 
 /-! ### Target-side ABI: link alignment differs between the RV64 profiles -/
 
-private def mixedContract : Core.CallContract RV64Mixed.rv64MixedTarget :=
+private def mixedContract : Core.CallContract NoCompiler.ISA.RV64.Mixed.rv64MixedTarget :=
   { contract with returnAddr := some 0x1002 }
 private def rv64Halfword : Core.CallContract rv64Target :=
   { contract with returnAddr := some 0x1002 }
@@ -62,7 +64,7 @@ example : rv64Halfword.check parent (entry 0x2000 0x1002 0x8000) = false := by d
 /-! ### AArch64: symbolic entry states -/
 
 section A64
-open NoCompiler.A64 NoCompiler.A64.Rel
+open NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed NoCompiler.ISA.AArch64.Rel
 
 private def armContract : Core.CallContract a64Target where
   target := 0x29bf80
@@ -73,7 +75,7 @@ private def armContract : Core.CallContract a64Target where
   loans := ⟨[], [⟨0x2e0940, 512⟩]⟩
 private def arena : Perm := ⟨[⟨0x2dc628, 8⟩], [⟨0x2e0000, 4096⟩]⟩
 
-private theorem armLoans : checkLoans ⟨[], [⟨0x2e0940, 512⟩]⟩ arena = true := by decide +kernel
+private theorem armLoans : NoCompiler.Machine.checkLoans ⟨[], [⟨0x2e0940, 512⟩]⟩ arena = true := by decide +kernel
 
 example (s : Arm64.State) (pc : s.pc = 0x29bf80) (live : s.status = .Running)
     (x0 : s.readReg64 (.gpr 0) = 0x2e0940) (x1 : s.readReg64 (.gpr 1) = 0x2e0941)
@@ -95,7 +97,7 @@ example (s : Arm64.State) (pc : s.pc = 0x29bf80) (lr : s.readReg64 (.gpr 30#5) =
 -- Missing permission: the parent maps the state buffer read-only.
 example (s : Arm64.State) :
     armContract.check ⟨[⟨0x2dc628, 8⟩, ⟨0x2e0000, 4096⟩], []⟩ s = false := by
-  have h : checkLoans armContract.loans ⟨[⟨0x2dc628, 8⟩, ⟨0x2e0000, 4096⟩], []⟩ = false := by
+  have h : NoCompiler.Machine.checkLoans armContract.loans ⟨[⟨0x2dc628, 8⟩, ⟨0x2e0000, 4096⟩], []⟩ = false := by
     decide +kernel
   simp only [Core.CallContract.check, a64Target] at h ⊢
   rw [h, Bool.and_false]
@@ -117,7 +119,7 @@ theorem wrongReturn_not_exec (P : Perm) :
   have instr : wrongReturn.instr 0x2000 = some (.jalr 0 5 0) := by decide +kernel
   have run : exec (.jalr 0 5 0) atEntry = some (atEntry.setPc 0x3000) := by
     have h5 : ((5 : Reg) = Reg.ra) = False := by decide
-    simp [exec, jumpTo, aligned, atEntry, State.reg, State.setReg, h5]
+    simp [exec, jumpTo, aligned, atEntry, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.setReg, h5]
   have step : Step wrongReturn P atEntry (atEntry.setPc 0x3000) := .exec rfl instr trivial run
   cases h with
   | done hq => exact absurd hq.2 (by decide)

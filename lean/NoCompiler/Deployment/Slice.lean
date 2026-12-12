@@ -1,6 +1,8 @@
-import NoCompiler.Rel.Composition.RegionSlice
-import NoCompiler.Rel.Spec.Equiv
+import NoCompiler.Deployment.Link.RegionSlice
+import NoCompiler.ISA.RV64.Rel.Equiv
 import NoCompiler.ISA.AArch64.Rel.Spec
+open NoCompiler.Deployment.Link NoCompiler.ISA.RV64
+open NoCompiler.Deployment.Link NoCompiler.ISA.RV64.Rel
 
 /-!
 # Proof transport between a slice and a whole code image (from archive/2026-12-06/bench/unzip-elf
@@ -9,7 +11,7 @@ import NoCompiler.ISA.AArch64.Rel.Spec
 Equivalence proved on the function's own range of a linked image, read in the whole image.
 With the code-image binding (`Deployment.Bind*`), the whole image is in turn bound to the ELF file.
 
-`nocompiler equiv verify --replacement` on two linked ELFs (the original and a patched copy that
+`nocompiler equiv prove` on two linked ELFs (the original and a patched copy that
 differs only inside one function) proves the relational theorem on a *slice*: the words of the
 function's address range, `⟨start, words⟩`, nothing else of the image. The images themselves are
 never written as Lean terms (a whole unzip text is about 25,000 words). Here: whatever an image
@@ -17,7 +19,7 @@ fetches inside the slice's range is what the slice fetches, as soon as the image
 slice's words at their addresses (`Code.Binds part.entries`, the judgement `typed image-proof`
 and `Slice` use). So a run inside the domain is the same run in the slice and in the image, and
 `PartialEquiv` of the slices is `PartialEquiv` of every pair of images that hold them
-(`Rel.PartialEquiv.ofBinds` for RV64, `A64.Rel.PartialEquiv.ofBinds` for AArch64).
+(`Rel.PartialEquiv.ofBinds` for RV64, `NoCompiler.ISA.AArch64.Rel.PartialEquiv.ofBinds` for AArch64).
 
 ISA-independent except for the two transfer theorems at the end; no trust is added: `Binds`
 of the actual ELF bytes is checked by the tool (and by `Deployment.codeCheck` where a Lean
@@ -80,7 +82,7 @@ theorem fetch_eq_of_coversB {image part : Code} {D : Dom} (hb : image.Binds part
 
 end Code
 
-namespace Rel
+namespace ISA.RV64.Rel
 
 /-- RV64: inside `D`, a run of an image holding the slice is a run of the slice and back. -/
 theorem Run.ofBinds {image part : Code} {D : Dom} (hb : image.Binds part.entries)
@@ -106,9 +108,9 @@ theorem PartialEquiv.ofBinds {cL cR iL iR : Code} {DL DR : Dom} {eL eR : Word}
   fun s sL sR hpc he hp rL rR =>
     h s sL sR hpc he hp ((Run.ofBinds bL kL).1 rL) ((Run.ofBinds bR kR).1 rR)
 
-end Rel
+end ISA.RV64.Rel
 
-namespace A64.Rel
+namespace ISA.AArch64.Rel
 
 /-- AArch64: inside `D`, a run of an image holding the slice is a run of the slice and back. -/
 theorem Run.ofBinds {image part : Code} {D : Dom} (hb : image.Binds part.entries)
@@ -136,6 +138,6 @@ theorem PartialEquiv.ofBinds {cL cR iL iR : Code} {DL DR : Dom} {eL eR : Word}
   fun s sL sR hp rL rR =>
     h s sL sR hp ((Run.ofBinds bL kL).1 rL) ((Run.ofBinds bR kR).1 rR)
 
-end A64.Rel
+end ISA.AArch64.Rel
 
 end NoCompiler

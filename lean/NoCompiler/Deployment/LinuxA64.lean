@@ -1,6 +1,7 @@
 import NoCompiler.Deployment.Linux.Handoff
 import NoCompiler.Deployment.AArch64
 import NoCompiler.ISA.AArch64.Rel.Lemmas
+open NoCompiler.ISA.RV64
 
 /-! AArch64 adapter for the common Linux/ELF layout. This entry constructor initializes integer registers, NZCV and the user TLS
 register as in the native Linux exec handoff, along with PC, SP and mapped
@@ -66,7 +67,7 @@ theorem canExecByte {elf : Elf} {input : Linux.Input} {layout : Linux.Layout} {a
 theorem mapped {elf : Elf} {input : Linux.Input} {layout : Linux.Layout} {grant : Perm}
     (rd : ∀ a, grant.readable a → Linux.pageRead elf layout a = true)
     (wr : ∀ a, grant.writable a → Linux.pageWrite elf layout a = true) :
-    NoCompiler.A64.Mapped grant (memory elf input layout) := by
+    NoCompiler.ISA.AArch64.Mapped grant (memory elf input layout) := by
   constructor
   · intro a h
     simp [memory, bytePerm, Arm64.Memory.ofFn, Arm64.Memory.canRead, Arm64.Memory.allPerm,
@@ -88,8 +89,8 @@ theorem loaded {elf : Elf} {c : Code} (ok : codeCheck elf c = true)
   have byteSize : fetchMem (Linux.memory elf input layout) pc =
       (memory elf input layout).read32 pc := by
     unfold fetchMem read32
-    change (BitVec.ofNat 64 (readLE (NoCompiler.A64.Rel.view (memory elf input layout)) pc 4)).setWidth 32 = _
-    rw [NoCompiler.A64.Rel.readLE_view4, BitVec.ofNat_toNat]
+    change (BitVec.ofNat 64 (readLE (NoCompiler.ISA.AArch64.Rel.view (memory elf input layout)) pc 4)).setWidth 32 = _
+    rw [NoCompiler.ISA.AArch64.Rel.readLE_view4, BitVec.ofNat_toNat]
     simp
   refine ⟨byteSize.symm.trans bytes, ?_⟩
   have ex (j : Nat) (hj : j < 4) : ((memory elf input layout).perm (pc+BitVec.ofNat 64 j)).x = true := by
@@ -107,8 +108,8 @@ theorem argc {policy : Linux.Policy} {elf : Elf} {input : Linux.Input} {layout :
     (memory elf input layout).read64 layout.sp = BitVec.ofNat 64 input.argv.length := by
   have h := Linux.argc legal
   unfold read64 at h
-  change BitVec.ofNat 64 (readLE (NoCompiler.A64.Rel.view (memory elf input layout)) layout.sp 8) = _ at h
-  rw [NoCompiler.A64.Rel.readLE_view8, BitVec.ofNat_toNat, BitVec.setWidth_eq] at h
+  change BitVec.ofNat 64 (readLE (NoCompiler.ISA.AArch64.Rel.view (memory elf input layout)) layout.sp 8) = _ at h
+  rw [NoCompiler.ISA.AArch64.Rel.readLE_view8, BitVec.ofNat_toNat, BitVec.setWidth_eq] at h
   exact h
 
 theorem ready {policy : Linux.Policy} {elf : Elf} {c : Code} {grant : Linux.Input → Arm64.State → Perm}

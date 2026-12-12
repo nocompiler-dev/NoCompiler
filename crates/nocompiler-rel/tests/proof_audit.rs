@@ -1,8 +1,8 @@
 //! Negative regressions of the L4 proof audit (fail-closed): a hand-written region proof is
-//! accepted only when the trusted audit (`nocompiler_typed::audit`) accepts the generated
+//! accepted only when the trusted audit (`nocompiler_proof::audit`) accepts the generated
 //! theorem. Heavy (each case builds a multi-region L4 instance): runs only with
 //! `NOCOMPILER_LEAN_TESTS=1`, the Lean library built (`lake build NoCompiler`) and
-//! `examples/l4gen/caller2.elf` present (`examples/l4gen/build.sh`).
+//! `tests/fixtures/l4gen/caller2.elf` present (`tests/fixtures/l4gen/build.sh`).
 //!
 //! The hand proofs are variants of `lean/L4Gen/Caller2Hand/Inc3.lean` (the good one) renamed to
 //! each case's instance `L4Gen.<NAME>R1`.
@@ -27,7 +27,7 @@ fn enabled() -> bool {
         return false;
     }
     for f in [
-        "examples/l4gen/caller2.elf",
+        "tests/fixtures/l4gen/caller2.elf",
         "lean/L4Gen/Caller2Hand/Inc3.lean",
         "lean/.lake/build/lib/lean/NoCompiler.olean",
     ] {
@@ -75,7 +75,7 @@ fn cleanup(name: &str) -> Cleanup {
     )
 }
 
-/// `verify caller2.elf:inc3,mul5 inc3_fast.s,mul5_fast.s --region-proof inc3=THEOREM`.
+/// `prove caller2.elf inc3_fast.s,mul5_fast.s --function inc3,mul5 --region-proof inc3=THEOREM`.
 fn verify(name: &str, theorem: &str) -> (Value, i32) {
     let _lean = LEAN.lock().unwrap_or_else(|e| e.into_inner());
     let r = root();
@@ -83,15 +83,17 @@ fn verify(name: &str, theorem: &str) -> (Value, i32) {
     let out = Command::new(env!("CARGO_BIN_EXE_nocompiler-rel"))
         .current_dir(&r)
         .args([
-            "verify",
-            "examples/l4gen/caller2.elf:inc3,mul5",
-            "examples/l4gen/inc3_fast.s,examples/l4gen/mul5_fast.s",
+            "prove",
+            "tests/fixtures/l4gen/caller2.elf",
+            "tests/fixtures/l4gen/inc3_fast.s,tests/fixtures/l4gen/mul5_fast.s",
+            "--function",
+            "inc3,mul5",
             "--name",
             name,
             "--region-proof",
             &format!("inc3={theorem}"),
             "--overwrite",
-            "--lean",
+            "--lean-dir",
             "lean",
             // these cases are about the kernel-only audit (docs/trust.md "Proof modes")
             "--kernel-only",
@@ -153,7 +155,7 @@ fn good_hand_proof_is_verified() {
     );
     assert_eq!(
         v["artifacts"]["original_elf"]["sha256"],
-        sha256(&root().join("examples/l4gen/caller2.elf")),
+        sha256(&root().join("tests/fixtures/l4gen/caller2.elf")),
         "{v}"
     );
     assert_eq!(

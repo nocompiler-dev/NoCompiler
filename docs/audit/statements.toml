@@ -8,33 +8,33 @@
 [policy]
 # A hypothesis headed by one of these is a property a checker establishes: never allowed.
 checker_internal_heads = [
-  "NoCompiler.Exec",
-  "NoCompiler.A64.Exec",
+  "NoCompiler.ISA.RV64.Exec",
+  "NoCompiler.ISA.AArch64.Exec",
   "NoCompiler.Typed.ExecP",
   "NoCompiler.Core.Exec",
   "NoCompiler.Core.ExecP",
   "NoCompiler.Core.Reach",
   "NoCompiler.Core.ReachP",
   "NoCompiler.Core.PartialEquiv",
-  "NoCompiler.Rel.PartialEquiv",
-  "NoCompiler.A64.Rel.PartialEquiv",
-  "NoCompiler.Armv7em.Rel.PartialEquiv",
+  "NoCompiler.ISA.RV64.Rel.PartialEquiv",
+  "NoCompiler.ISA.AArch64.Rel.PartialEquiv",
+  "NoCompiler.ISA.Armv7EM.Rel.PartialEquiv",
 ]
 
 # ---------------------------------------------------------------------------------------------
-# L1, emitted by `nocompiler equiv verify` (crates/nocompiler-rel/src/checker/general.rs, `o.replacement`).
+# L1, emitted by `nocompiler equiv prove --scope region` (crates/nocompiler-rel/src/checker/general.rs, `o.replacement`).
 
 [[theorem]]
 name = "RelTests.VerifyReplacement.verified_replacement"
 module = "RelTests.VerifyReplacement"
-about = "L1 RV64 replacement: `nocompiler equiv verify ORIG NEW` (RelCheck.verified_replacement); instance on examples/rel/sum.s vs sum_endptr.s. The candidate is safe under the original's permissions, both runs finish, both meet the original's contract, the observations agree"
+about = "L1 RV64 replacement: `nocompiler equiv prove ORIG NEW --scope region` (RelCheck.verified_replacement); instance on examples/equivalence/sum.s vs sum_endptr.s. The candidate is safe under the original's permissions, both runs finish, both meet the original's contract, the observations agree"
 template = "crates/nocompiler-rel/src/checker/general.rs"
 
 [[theorem.hypothesis]]
 name = "heL"
 category = "input-contract"
 source = "caller: the run starts at the original's entry (pc = eL, live, return address outside DL and 4-aligned, sp 16-aligned); the candidate's entry is derived (replacementEntry, replacement_domain)"
-type = "NoCompiler.Entry RelTests.VerifyReplacement.DL RelTests.VerifyReplacement.eL s"
+type = "NoCompiler.ISA.RV64.Entry RelTests.VerifyReplacement.DL RelTests.VerifyReplacement.eL s"
 
 [[theorem.hypothesis]]
 name = "hpL"
@@ -48,14 +48,14 @@ type = "RelTests.VerifyReplacement.fnL.sig.Pre T a.fst a.snd s"
 [[theorem]]
 name = "RelTests.SumTotal.total_equiv"
 module = "RelTests.SumTotal"
-about = "L1 RV64 total equivalence of two typed functions (`total_equiv`); instance on examples/rel/sum.s vs sum_endptr.s"
+about = "L1 RV64 total equivalence of two typed functions (`total_equiv`); instance on examples/equivalence/sum.s vs sum_endptr.s"
 template = "crates/nocompiler-rel/src/checker/general.rs"
 
 [[theorem.hypothesis]]
 name = "heL"
 category = "input-contract"
-source = "caller: the left run starts at the left entry (NoCompiler.Entry)"
-type = "NoCompiler.Entry RelTests.SumTotal.DL RelTests.SumTotal.eL s"
+source = "caller: the left run starts at the left entry (NoCompiler.ISA.RV64.Entry)"
+type = "NoCompiler.ISA.RV64.Entry RelTests.SumTotal.DL RelTests.SumTotal.eL s"
 
 [[theorem.hypothesis]]
 name = "hpL"
@@ -67,7 +67,7 @@ type = "RelTests.SumTotal.fnL.sig.Pre T a.fst a.snd s"
 name = "heR"
 category = "input-contract"
 source = "caller: the same state entered at the right entry (return address outside DR)"
-type = "NoCompiler.Entry RelTests.SumTotal.DR RelTests.SumTotal.eR (s.setPc RelTests.SumTotal.eR)"
+type = "NoCompiler.ISA.RV64.Entry RelTests.SumTotal.DR RelTests.SumTotal.eR (s.setPc RelTests.SumTotal.eR)"
 
 [[theorem.hypothesis]]
 name = "hpR"
@@ -78,14 +78,14 @@ type = "RelTests.SumTotal.fnR.sig.Pre T b.fst b.snd (s.setPc RelTests.SumTotal.e
 [[theorem]]
 name = "RelTests.SumTotal.total_equiv_left"
 module = "RelTests.SumTotal"
-about = "L1 RV64 total equivalence on every input of the left function (`total_equiv_left`, right precondition weaker); instance on examples/rel/sum.s vs sum_endptr.s"
+about = "L1 RV64 total equivalence on every input of the left function (`total_equiv_left`, right precondition weaker); instance on examples/equivalence/sum.s vs sum_endptr.s"
 template = "crates/nocompiler-rel/src/checker/general.rs"
 
 [[theorem.hypothesis]]
 name = "heL"
 category = "input-contract"
-source = "caller: the left run starts at the left entry (NoCompiler.Entry)"
-type = "NoCompiler.Entry RelTests.SumTotal.DL RelTests.SumTotal.eL s"
+source = "caller: the left run starts at the left entry (NoCompiler.ISA.RV64.Entry)"
+type = "NoCompiler.ISA.RV64.Entry RelTests.SumTotal.DL RelTests.SumTotal.eL s"
 
 [[theorem.hypothesis]]
 name = "hpL"
@@ -97,19 +97,19 @@ type = "RelTests.SumTotal.fnL.sig.Pre T a.fst a.snd s"
 name = "heR"
 category = "input-contract"
 source = "caller: the same state entered at the right entry (return address outside DR); derived in verified_replacement from DR ⊆ DL"
-type = "NoCompiler.Entry RelTests.SumTotal.DR RelTests.SumTotal.eR (s.setPc RelTests.SumTotal.eR)"
+type = "NoCompiler.ISA.RV64.Entry RelTests.SumTotal.DR RelTests.SumTotal.eR (s.setPc RelTests.SumTotal.eR)"
 
 [[theorem]]
 name = "RelTests.EntryZone.total_equiv_left_zone"
 module = "RelTests.EntryZone"
-about = "L1 RV64 total equivalence from a right entry memory that may differ in cert.entryZone bytes below sp (`nocompiler-rel prove --entry-zone`); instance on examples/rel/zone_l.s vs zone_r.s"
+about = "L1 RV64 total equivalence from a right entry memory that may differ in cert.entryZone bytes below sp (`nocompiler-rel prove --entry-zone`); instance on tests/regression/equivalence/zone_l.s vs zone_r.s"
 template = "crates/nocompiler-rel/src/checker/general.rs"
 
 [[theorem.hypothesis]]
 name = "heL"
 category = "input-contract"
-source = "caller: the left run starts at the left entry (NoCompiler.Entry)"
-type = "NoCompiler.Entry RelTests.EntryZone.DL RelTests.EntryZone.eL s"
+source = "caller: the left run starts at the left entry (NoCompiler.ISA.RV64.Entry)"
+type = "NoCompiler.ISA.RV64.Entry RelTests.EntryZone.DL RelTests.EntryZone.eL s"
 
 [[theorem.hypothesis]]
 name = "hpL"
@@ -121,13 +121,13 @@ type = "RelTests.EntryZone.fnL.sig.Pre T a.fst a.snd s"
 name = "heR"
 category = "input-contract"
 source = "caller: the right run starts at the right entry from state t"
-type = "NoCompiler.Entry RelTests.EntryZone.DR RelTests.EntryZone.eR t"
+type = "NoCompiler.ISA.RV64.Entry RelTests.EntryZone.DR RelTests.EntryZone.eR t"
 
 [[theorem.hypothesis]]
 name = "zt"
 category = "environment"
-source = "coupled inputs: t is s at the right entry except for the entryZone bytes below sp (NoCompiler.Rel.ZoneEntry); the zone size comes from the certificate"
-type = "NoCompiler.Rel.ZoneEntry RelTests.EntryZone.cert.entryZone RelTests.EntryZone.eR s t"
+source = "coupled inputs: t is s at the right entry except for the entryZone bytes below sp (NoCompiler.ISA.RV64.Rel.ZoneEntry); the zone size comes from the certificate"
+type = "NoCompiler.ISA.RV64.Rel.ZoneEntry RelTests.EntryZone.cert.entryZone RelTests.EntryZone.eR s t"
 
 # ---------------------------------------------------------------------------------------------
 # Deployment (L4 building blocks): an ELF loaded by the Linux model is ready for the
@@ -182,10 +182,10 @@ source = "caller's permission grant fits the pages Linux maps for every legal in
 type = "∀ (a : NoCompiler.Deployment.Linux.Input) (w : NoCompiler.Deployment.LinuxA64.Choice), NoCompiler.Deployment.Linux.Legal policy elf a w.toLayout → NoCompiler.Deployment.Linux.GrantFits elf w.toLayout (grant a (NoCompiler.Deployment.LinuxA64.initial elf a w))"
 
 # ---------------------------------------------------------------------------------------------
-# L2, emitted by `nocompiler equiv verify` on linked ELF files (crates/nocompiler-rel/src/deploy.rs);
+# L2, emitted by `nocompiler equiv prove` on linked ELF files (crates/nocompiler-rel/src/deployment/image.rs);
 # checked-in instances RelTests.VerifyL2 (RV64 ET_EXEC) and RelTests.VerifyL2A64 (AArch64 PIE).
 # The template is a format string with per-ISA parts, so the instances carry no template drift
-# check: regenerate them when deploy.rs changes (their headers say how).
+# check: regenerate them when deployment/image.rs changes (their headers say how).
 
 [[theorem]]
 name = "RelTests.VerifyL2.deployed_equiv"
@@ -223,7 +223,7 @@ about = "L2 (AArch64 PIE, ET_DYN + PT_INTERP): both files parse, each code image
 name = "hL"
 category = "l2-relocation"
 source = "the dynamic loader: the left file's executable bytes at their link-time addresses, unchanged by relocation (load base 0)"
-type = "NoCompiler.Deployment.Image.Holds RelTests.VerifyL2A64.imgL 0 (NoCompiler.A64.Rel.view mL)"
+type = "NoCompiler.Deployment.Image.Holds RelTests.VerifyL2A64.imgL 0 (NoCompiler.ISA.AArch64.Rel.view mL)"
 
 [[theorem.hypothesis]]
 name = "xL"
@@ -235,7 +235,7 @@ type = "NoCompiler.Deployment.Image.HoldsExec RelTests.VerifyL2A64.imgL 0 mL"
 name = "hR"
 category = "l2-relocation"
 source = "the dynamic loader: the right file's executable bytes at their link-time addresses, unchanged by relocation (load base 0)"
-type = "NoCompiler.Deployment.Image.Holds RelTests.VerifyL2A64.imgR 0 (NoCompiler.A64.Rel.view mR)"
+type = "NoCompiler.Deployment.Image.Holds RelTests.VerifyL2A64.imgR 0 (NoCompiler.ISA.AArch64.Rel.view mR)"
 
 [[theorem.hypothesis]]
 name = "xR"
@@ -294,7 +294,7 @@ source = "the deployment: the same argv, envp, AT_RANDOM bytes, layout (equal-la
 type = "NoCompiler.Deployment.Linux.CoupledA64 inL inR cL cR"
 
 # ---------------------------------------------------------------------------------------------
-# In-place replacement (Deployment/InPlace.lean; `nocompiler equiv verify --in-place`).
+# In-place replacement (Deployment/InPlace.lean; `nocompiler equiv prove --in-place`).
 
 [[theorem]]
 name = "NoCompiler.Deployment.Elf.sameOutside_sound"
@@ -419,7 +419,7 @@ type = "(NoCompiler.Deployment.LinuxA64.target policy (RelTests.L4MainA64.image 
 name = "handler"
 category = "environment"
 source = "the native SVC handler implements the modeled supervisor-call contract"
-type = "NoCompiler.A64.Adequacy.HandlerOk svc"
+type = "NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc"
 
 # ---------------------------------------------------------------------------------------------
 # L4, first example (RelTests/L4Main.lean): A's replace_main (L3) on ELF files, with the L2 binding,
@@ -447,13 +447,13 @@ type = "chL.auxiliary = chR.auxiliary"
 name = "he"
 category = "input-contract"
 source = "main's entry contract (pc at main, live, ra outside and aligned, sp 16-aligned) at the left process's initial state"
-type = "NoCompiler.Entry RelTests.ReplaceMainCtx.C.domL RelTests.ReplaceMain.Left.fn_main.entry (NoCompiler.Deployment.LinuxRV64.initial RelTests.L4Main.elfL inL chL)"
+type = "NoCompiler.ISA.RV64.Entry RelTests.ReplaceMainCtx.C.domL RelTests.ReplaceMain.Left.fn_main.entry (NoCompiler.Deployment.LinuxRV64.initial RelTests.L4Main.elfL inL chL)"
 
 [[theorem.hypothesis]]
 name = "hR0"
 category = "input-contract"
 source = "main returns outside the candidate program (ra), as in replace_main"
-type = "¬NoCompiler.Shared.Dom.mem RelTests.ReplaceMainCtx.C.domR ((NoCompiler.Deployment.LinuxRV64.initial RelTests.L4Main.elfL inL chL).reg 1)"
+type = "¬NoCompiler.Machine.Dom.mem RelTests.ReplaceMainCtx.C.domR ((NoCompiler.Deployment.LinuxRV64.initial RelTests.L4Main.elfL inL chL).reg 1)"
 
 [[theorem.hypothesis]]
 name = "hpre"
@@ -463,11 +463,11 @@ type = "(RelTests.ReplaceMain.Left.fn_main.sig.spec T).pre a (NoCompiler.Deploym
 
 
 # ---------------------------------------------------------------------------------------------
-# L4, person: benchmarks/optimization/person/statements.toml (library PersonProof, not built by CI;
+# L4, person: benchmarks/optimization/person/statements.toml (library Person, not built by CI;
 # `nocompiler-audit statements --file benchmarks/optimization/person/statements.toml`).
 
 [[theorem]]
-name = "NoCompiler.Deployment.ThumbBootPrefix.Fixture.replacement_observations"
+name = "NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.replacement_observations"
 module = "RelTests.ThumbBootPrefix"
 about = "Cold-reset firmware replacement: linked ELF32 images with the same Flash/SRAM board profile and seed observe the same return PC, r0 and initialized data"
 
@@ -475,25 +475,25 @@ about = "Cold-reset firmware replacement: linked ELF32 images with the same Flas
 name = "runL"
 category = "input-contract"
 source = "the original hardware execution from the modeled reset state; its existence is proved by complete_hardware"
-type = "NoCompiler.Armv7em.HwRun NoCompiler.Armv7em.Profile.base NoCompiler.Deployment.ThumbBootPrefix.Fixture.completeBody (NoCompiler.Deployment.ThumbBootPrefix.Fixture.completeBoot Bool.false) left"
+type = "NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody (NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBoot Bool.false) left"
 
 [[theorem.hypothesis]]
 name = "runR"
 category = "input-contract"
 source = "the candidate hardware execution from the modeled reset state; its existence is proved by complete_hardware"
-type = "NoCompiler.Armv7em.HwRun NoCompiler.Armv7em.Profile.base NoCompiler.Deployment.ThumbBootPrefix.Fixture.completeBody (NoCompiler.Deployment.ThumbBootPrefix.Fixture.completeBoot Bool.true) right"
+type = "NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody (NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBoot Bool.true) right"
 
 [[theorem.hypothesis]]
 name = "exitL"
 category = "input-contract"
 source = "the original outcome is outside the checked domain"
-type = "¬NoCompiler.Armv7em.InD NoCompiler.Deployment.ThumbBootPrefix.Fixture.completeBody left"
+type = "¬NoCompiler.ISA.Armv7EM.InD NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody left"
 
 [[theorem.hypothesis]]
 name = "exitR"
 category = "input-contract"
 source = "the candidate outcome is outside the checked domain"
-type = "¬NoCompiler.Armv7em.InD NoCompiler.Deployment.ThumbBootPrefix.Fixture.completeBody right"
+type = "¬NoCompiler.ISA.Armv7EM.InD NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody right"
 
 [[theorem]]
 name = "RelTests.ThumbTypedReplacement.typed_l4"

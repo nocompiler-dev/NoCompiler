@@ -1,10 +1,12 @@
 import RelTests.ReplaceCall
 import RelTests.ReplaceRV64Facts
-import NoCompiler.Rel.Replacement.Context.RV64
+import NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.ISA.RV64
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 Whole-program replacement where the **replaced function calls an unchanged one** (M4 (b)):
-`examples/rel/replace_call_{l,r}.s`. `main` calls `f`; `f` (replaced) saves `ra` in its frame,
+`tests/regression/equivalence/replace_call_{l,r}.s`. `main` calls `f`; `f` (replaced) saves `ra` in its frame,
 calls `g` and doubles the result; `g` is the same code at the same address in both programs.
 
 - The region is a relational call contract on the shared call model (`regionK`, a
@@ -18,7 +20,7 @@ calls `g` and doubles the result; `g` is the same code at the same address in bo
 Every piece is a `decide +kernel` Bool check.
 -/
 namespace RelTests.ReplaceCallCtx
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open RelTests.ReplaceCall
 
 abbrev cL : Code := F.codeL
@@ -37,13 +39,13 @@ def C : CtxCert where
 
 def rets : List Word := [0x11134]
 
-def rs : List (Typed.Fn × Typed.Fn × Cert) := [(F.fnL, F.fnR, F.cert)]
+def rs : List (ISA.RV64.Typed.Fn × ISA.RV64.Typed.Fn × Cert) := [(F.fnL, F.fnR, F.cert)]
 
 /-- The unchanged function `f` calls, typed on the original image. -/
-def sh : List Typed.Fn := [Left.fn_g]
+def sh : List ISA.RV64.Typed.Fn := [Left.fn_g]
 
 /-- The same function, typed on the candidate image. -/
-def add : List Typed.Fn := [Right.fn_g]
+def add : List ISA.RV64.Typed.Fn := [Right.fn_g]
 
 theorem ctx_ok : ctxOk C rets cL cR = true := by decide +kernel
 
@@ -59,7 +61,7 @@ theorem det_R : Core.Det (stepOf cR) (inDom C.domR) :=
   RelTests.ReplaceRV64Facts.det_of (RelTests.ReplaceRV64Facts.noEcallB_sound (by decide +kernel))
 
 /-- **Whole-program total refinement with a call from the replaced region into unchanged code.** -/
-theorem replace_call {T : Typed.TokEnv} {a : Typed.Val × Typed.TokFp} {s0 : State}
+theorem replace_call {T : Typed.TokEnv} {a : Logic.Val × Typed.TokFp} {s0 : State}
     (he : Entry C.domL Left.fn_main.entry s0) (hR0 : ¬ C.domR.mem (s0.reg 1))
     (hpre : (Left.fn_main.sig.spec T).pre a s0) :
     Core.TotalRefine (stepOf cL) (stepOf cR) (inDom C.domL) (inDom C.domR)

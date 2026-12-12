@@ -1,12 +1,13 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
+open NoCompiler.ISA.AArch64.Typed
 
 /-! Soundness audit of the AArch64 natural-loop order τ (D-19, audit E-24): the record of
-    `tests/typed/corpus/a64/o2_bs.s` (a loop whose head comes after two blocks of its body) is
+    `tests/corpus/typed/a64/o2_bs.s` (a loop whose head comes after two blocks of its body) is
     accepted with its τ, and rejected with the address order or an order that is not a
     permutation of the points. -/
 
 namespace TypedTests.A64AuditTau
-open NoCompiler NoCompiler.A64
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed (Sig TokEnv)
 
 /-- `bs` (Safe) -/

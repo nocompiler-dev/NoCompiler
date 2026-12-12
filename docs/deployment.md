@@ -44,7 +44,7 @@ A code image becomes bytes at a link-time base. Two sources put them in memory (
 | Thumb-2 | halfwords (a 32-bit instruction is two) | 2; the Thumb bit is not an address bit | `thumbBind_loaded` → `Code.Loaded` |
 | RV64C | bytes | 2 | `rvcBind_loaded` |
 
-The binding check (`rvBind`, `thumbBind`, …) is a Boolean that Lean evaluates on the embedded file bytes: by `native_decide` in the default proof mode, by `decide +kernel` under `--kernel-only` ([trust.md](trust.md)). The Rust ELF reader only proposes ranges and symbols; it is not trusted for a proved result. Equivalence of two slices transfers to any two images that hold them (`Rel.PartialEquiv.ofBinds`).
+The binding check (`rvBind`, `thumbBind`, …) is a Boolean that Lean evaluates on the embedded file bytes: by `native_decide` in the default proof mode, by `decide +kernel` under `--kernel-only` ([trust.md](trust.md)). The Rust ELF reader only proposes ranges and symbols; it is not trusted for a proved result. Equivalence of two slices transfers to any two images that hold them (`ISA.RV64.Rel.PartialEquiv.ofBinds`).
 
 ## Function scope on linked files (L2)
 
@@ -121,6 +121,6 @@ The other kinds, `original-program-obligation`, `candidate-obligation` and `chec
 ## Reproducing
 
 ```sh
-examples/deploy/build.sh    # rebuild the deployment example pairs (clang, ld.lld)
-examples/deploy/check.sh    # check them, including the rejected variants
+examples/deployment/build.sh    # rebuild the deployment example pairs (clang, ld.lld)
+examples/deployment/check.sh    # check them, including the rejected variants
 ```

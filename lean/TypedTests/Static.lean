@@ -1,11 +1,13 @@
-import NoCompiler.Typed.Checker.Soundness
-/-! Static data in the Lean checker (I30/I32 with the linked image, docs/implementation/checker.md):
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
+
+open NoCompiler.Logic
+/-! Static data in the Lean checker (I30/I32 with the linked image, docs/implementation/typed.md):
     `auipc a1, 0; ld a0, 16(a1); ret` reads the read-only word at 0x1010. The data symbol's
     capability is a `borrow ℓ ↦ bytes[8] ro` clause and the image gives `ℓ = 0x1010`;
     `auipc`'s literal then meets `ℓ` in the solver, so the access is allowed; with the address
     as the capability's base after the entry (the export's pinned point types) the field is
     read too (`fn42` below). -/
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 namespace TypedTests.Static
 

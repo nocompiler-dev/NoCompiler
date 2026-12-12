@@ -1,9 +1,11 @@
 import RelTests.ReplaceMain
-import NoCompiler.Rel.Replacement.Mixed.Safe
+import NoCompiler.Deployment.RV64.Safe
+open NoCompiler.ISA.RV64
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 H-safe and H-term **derived from the typed check** (docs/specification/replacement.md, option (b)) on a
-small typed program: the original of `RelTests/ReplaceMain` (`examples/rel/replace_main_l.s`,
+small typed program: the original of `RelTests/ReplaceMain` (`tests/regression/equivalence/replace_main_l.s`,
 `main` calling `f` and `g`), placed in a mixed image (`codeImage`). Its closed typed program
 `Left.prog` is checked on the image, and `main`'s environment domain covers the three functions.
 For every environment, floating-point registers and entry `main`'s signature admits, the mixed
@@ -14,26 +16,26 @@ Negative: the candidate's image does not bind the original's code (`bindB` fails
 does not apply to a mismatched image.
 -/
 namespace RelTests.ReplaceMixedSafe
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open RelTests.ReplaceMain
 
 /-- The original's code in a mixed image. -/
-def img : RV64Mixed.Image := codeImage F.codeL
+def img : NoCompiler.ISA.RV64.Mixed.Image := codeImage F.codeL
 
 /-- `main`'s domain in the typed program's environment: `main`, `f`, `g`. -/
 def D : Dom := [(0x11120, 48), (0x11150, 8), (0x11158, 8)]
 
 theorem bind_ok : bindB img F.codeL = true := by decide +kernel
 
-theorem prog_ok : Typed.Prog.check F.codeL [] Left.prog = true := by decide +kernel
+theorem prog_ok : ISA.RV64.Typed.Prog.check F.codeL [] Left.prog = true := by decide +kernel
 
-theorem main_env : (Left.fn_main.entry, Left.fn_main.sig, D) ∈ Typed.Prog.env [] Left.prog := by
+theorem main_env : (Left.fn_main.entry, Left.fn_main.sig, D) ∈ ISA.RV64.Typed.Prog.env [] Left.prog := by
   decide +kernel
 
 /-- **H-safe and H-term of a typed original, derived.** -/
 theorem safe_term (E : SysEnv) (fp : NoCompiler.Reg → Word) {T : Typed.TokEnv}
-    {a : Typed.Val × Typed.TokFp} {s0 : State} (he : Entry D Left.fn_main.entry s0)
+    {a : Logic.Val × Typed.TokFp} {s0 : State} (he : Entry D Left.fn_main.entry s0)
     (hpre : (Left.fn_main.sig.spec T).pre a s0) :
     FaultFreeS (stepM E img) (inP D) { integer := s0, fp := fp } ∧ TermS (stepM E img) (inP D) { integer := s0, fp := fp } :=
   safe_term_of_prog bind_ok prog_ok main_env he hpre E fp

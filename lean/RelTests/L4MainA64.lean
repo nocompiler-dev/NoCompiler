@@ -1,23 +1,24 @@
 import NoCompiler.Deployment.LinuxReplacementA64
 import NoCompiler.Deployment.L2
 import RelTests.ReplaceMainA64
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 AArch64 in-place whole-program replacement between two separately loaded Linux ELFs.
-The two images are built from `examples/rel/a64/replace_main_{l,r}.s` with
+The two images are built from `examples/equivalence/a64/replace_main_{l,r}.s` with
 `clang --target=aarch64-linux-gnu -c` and
-`ld.lld -m aarch64elf -z max-page-size=4096 --no-relax -e main -T examples/deploy/layout-main-a64.ld`.
+`ld.lld -m aarch64elf -z max-page-size=4096 --no-relax -e main -T examples/deployment/layout-main-a64.ld`.
 The changed word is the first instruction of `bump`; both versions tail-call `helper`.
 -/
 namespace RelTests.L4MainA64
-open NoCompiler Shared Core Deployment Rel Replace ReplaceCtxA64
+open NoCompiler Machine Core Deployment Rel NoCompiler.Rel.Replacement NoCompiler.ISA.AArch64.Rel.Replacement.Context
 open RelTests.ReplaceMainA64
 
 set_option maxRecDepth 100000
 set_option maxHeartbeats 300000
 
 def bytes (b : Bool) : ByteArray :=
-  if b then elf_file "../../examples/deploy/a64-main_r.elf" else elf_file "../../examples/deploy/a64-main_l.elf"
+  if b then elf_file "../../examples/deployment/a64-main_r.elf" else elf_file "../../examples/deployment/a64-main_l.elf"
 
 def image (b : Bool) : Elf :=
   (parseElfWith LinuxA64.pageRules LinuxA64.machine (bytes b)).getD ⟨ByteArray.empty, LinuxA64.pageRules, 0, 0, 0, 0, []⟩
@@ -33,7 +34,7 @@ theorem parsedOnTarget (b : Bool) : (image b).ParsedFor LinuxA64.pageRules Linux
 
 def sampleInput : Linux.Input := ⟨[[112]], [], 42⟩
 
-def samplePolicy : Linux.Policy := ⟨128⟩
+def samplePolicy : Linux.Policy := ⟨128, 0x1000⟩
 
 def sampleLayout : Linux.Layout :=
   let layout : Linux.Layout := ⟨0x700000, 0x701000, 0x700100, 0x700400, 0x700380, [],
@@ -111,27 +112,27 @@ theorem l4 (T : Typed.TokEnv) {inL inR : Linux.Input} {l r : LinuxA64.Choice} {p
     let s := LinuxA64.initial (image false) inL l
     let t := LinuxA64.initial (image true) inR r
     (code false).LoadedA s.mem ∧ (code true).LoadedA t.mem ∧
-    TotalRefine (A64.Step (code false) top) (A64.Step (code true) top)
-      (A64.InD D) (A64.InD D) Obs s t ∧
-    Safe.SafeS (A64.Step (code true) top)
-      (A64.Step (code true) ((A64.Sig.spec (main true).sig T).perm mainArgs t)) (A64.InD D) t ∧
-    Safe.FaultFreeS (A64.Step (code true) top) (A64.InD D) t ∧
-    Core.Exec (A64.Step (code true) top) (A64.InD D)
-      ((A64.Sig.spec (main true).sig T).Done mainArgs t) t :=
+    TotalRefine (NoCompiler.ISA.AArch64.Step (code false) top) (NoCompiler.ISA.AArch64.Step (code true) top)
+      (NoCompiler.ISA.AArch64.InD D) (NoCompiler.ISA.AArch64.InD D) Obs s t ∧
+    NoCompiler.Rel.Replacement.Safe.SafeS (NoCompiler.ISA.AArch64.Step (code true) top)
+      (NoCompiler.ISA.AArch64.Step (code true) ((NoCompiler.ISA.AArch64.Typed.Sig.spec (main true).sig T).perm mainArgs t)) (NoCompiler.ISA.AArch64.InD D) t ∧
+    NoCompiler.Rel.Replacement.Safe.FaultFreeS (NoCompiler.ISA.AArch64.Step (code true) top) (NoCompiler.ISA.AArch64.InD D) t ∧
+    Core.Exec (NoCompiler.ISA.AArch64.Step (code true) top) (NoCompiler.ISA.AArch64.InD D)
+      ((NoCompiler.ISA.AArch64.Typed.Sig.spec (main true).sig T).Done mainArgs t) t :=
   certificate.sound T coupled aux legalL legalR
 
 /-- With a contract-respecting syscall handler, the candidate ELF is memory-safe and
     every hardware execution terminates with the checked postcondition. -/
 theorem candidateHw (T : Typed.TokEnv) (input : Linux.Input) (choice : LinuxA64.Choice)
     {policy : Linux.Policy} (legal : (LinuxA64.target policy (image true)).legal input choice)
-    {svc : Arm64.State → Arm64.State} (handler : A64.Adequacy.HandlerOk svc) :
+    {svc : Arm64.State → Arm64.State} (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
     let s := LinuxA64.initial (image true) input choice
-    let spec := A64.Sig.spec (main true).sig T
-    (∀ t, A64.HwRun svc D s t → A64.InD D t →
-      (∃ t', A64.HwStep svc t t') ∧
-      ∀ t', A64.HwStep svc t t' → A64.Step (code true) (spec.perm mainArgs s) t t') ∧
-    (∀ t, A64.HwRun svc D s t → ¬ A64.InD D t → spec.Done mainArgs s t) ∧
-    ¬ ∃ f : Nat → Arm64.State, f 0 = s ∧ ∀ n, A64.InD D (f n) ∧ A64.HwStep svc (f n) (f (n + 1)) := by
+    let spec := NoCompiler.ISA.AArch64.Typed.Sig.spec (main true).sig T
+    (∀ t, NoCompiler.ISA.AArch64.HwRun svc D s t → NoCompiler.ISA.AArch64.InD D t →
+      (∃ t', NoCompiler.ISA.AArch64.HwStep svc t t') ∧
+      ∀ t', NoCompiler.ISA.AArch64.HwStep svc t t' → NoCompiler.ISA.AArch64.Step (code true) (spec.perm mainArgs s) t t') ∧
+    (∀ t, NoCompiler.ISA.AArch64.HwRun svc D s t → ¬ NoCompiler.ISA.AArch64.InD D t → spec.Done mainArgs s t) ∧
+    ¬ ∃ f : Nat → Arm64.State, f 0 = s ∧ ∀ n, NoCompiler.ISA.AArch64.InD D (f n) ∧ NoCompiler.ISA.AArch64.HwStep svc (f n) (f (n + 1)) := by
   let s := LinuxA64.initial (image true) input choice
   have limits := noFootprint (σ := (main true).sig) rfl rfl T mainArgs s (code true)
   exact certificate.hardware T input choice legal handler (mainPre true T s) limits.1 limits.2

@@ -1,5 +1,7 @@
 import RelTests.ReplaceRV64Facts
-import NoCompiler.Rel.Composition
+import NoCompiler.Deployment.Link.Basic
+open NoCompiler.ISA.RV64
+open NoCompiler.Deployment.Link NoCompiler.ISA.RV64.Rel
 
 /-!
 RV64 integration test of the replacement composition (review of PR #95, item 4): existing typed +
@@ -32,7 +34,7 @@ def Inv (l r : State) : Prop := Agree l r ∧ Good l
 
 theorem mem_main {p : Word} (h : (p - 0x11120).toNat < 20) : DLall.mem p ∧ DRall.mem p := by
   constructor <;>
-    simp only [Shared.Dom.mem, DLall, DRall, List.any_cons, decide_eq_true h, Bool.true_or]
+    simp only [Machine.Dom.mem, DLall, DRall, List.any_cons, decide_eq_true h, Bool.true_or]
 
 theorem inv_dom {l r : State} (inv : Inv l r) : inL l ↔ inR r := by
   obtain ⟨ag, g⟩ := inv
@@ -61,7 +63,7 @@ def sigOkB (σ : Typed.Sig) : Bool :=
   σ.inRegs == [(10, ⟨0, [(1, 0)]⟩)] && σ.pre == .tt && σ.entryCaps.isEmpty && σ.stack == 0
 
 theorem pre_of {σ : Typed.Sig} (T : Typed.TokEnv) (s : State) (h : sigOkB σ = true) :
-    ∃ a : Typed.Val × Typed.TokFp, σ.Pre T a.1 a.2 s := by
+    ∃ a : Logic.Val × Typed.TokFp, σ.Pre T a.1 a.2 s := by
   simp only [sigOkB, Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at h
   obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
   refine ⟨(fun _ => ((s.reg 10).toNat : Int), fun _ => []), ?_⟩
@@ -70,7 +72,7 @@ theorem pre_of {σ : Typed.Sig} (T : Typed.TokEnv) (s : State) (h : sigOkB σ = 
     rw [h1] at hp
     simp only [List.mem_singleton] at hp
     subst hp
-    simp [Typed.HasInt, Typed.IExpr.eval]
+    simp [Typed.HasInt, Logic.IExpr.eval]
   · rw [h2]; rfl
   · intro c hc; rw [h3] at hc; cases hc
   · intro i j hi; rw [h3] at hi; cases hi
@@ -86,15 +88,15 @@ theorem agree_of_obs {X : Cert} (ho : outsAllB X = true) (hz : X.zone = 0) {l r 
   refine ⟨hp, ?_, ht, he, fun x => ?_⟩
   · funext x
     apply hm x
-    · simp [Spec.stackRegion, Shared.Region.mem, Cert.obs, hz]
+    · simp [NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem, Cert.obs, hz]
     · rw [ag.mem]
   · have := List.all_eq_true.mp ho x (List.mem_finRange x)
     simp only [Bool.or_eq_true, beq_iff_eq, List.contains_iff_mem] at this
     rcases this with e | e
-    · subst e; simp [State.reg]
+    · subst e; simp [NoCompiler.ISA.RV64.State.reg]
     · exact hreg x e
 
-theorem region_seg {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv) {ret : Word}
+theorem region_seg {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv) {ret : Word}
     (hcL : fL.check cL = true) (hcR : fR.check cR = true) (hnL : fL.callees = [])
     (hnR : fR.callees = []) (hpL' : fL.sig.isPartial = false) (hpR' : fR.sig.isPartial = false)
     (hck : checkV cL [(fL.entry, 4 * fL.size)] fL.entry cR [(fR.entry, 4 * fR.size)] fR.entry X = true)
@@ -102,11 +104,11 @@ theorem region_seg {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv) {ret : Word}
     (hu : X.uniOkWith fL fR = true) (hw : sigWeaker fL.sig fR.sig = true)
     (hmf : fR.sig.memFree = true) (hsig : sigOkB fL.sig = true) (ho : outsAllB X = true)
     (hz : X.zone = 0) (heR : fR.entry = fL.entry)
-    (hin0 : Shared.Dom.mem [(fL.entry, 4 * fL.size)] fL.entry)
+    (hin0 : Machine.Dom.mem [(fL.entry, 4 * fL.size)] fL.entry)
     (subL : ∀ u, inDom [(fL.entry, 4 * fL.size)] u → inL u)
     (subR : ∀ u, inDom [(fR.entry, 4 * fR.size)] u → inR u)
-    (hretL : ¬ Shared.Dom.mem [(fL.entry, 4 * fL.size)] ret)
-    (hretR : ¬ Shared.Dom.mem [(fR.entry, 4 * fR.size)] ret) (hretA : aligned ret 4)
+    (hretL : ¬ Machine.Dom.mem [(fL.entry, 4 * fL.size)] ret)
+    (hretR : ¬ Machine.Dom.mem [(fR.entry, 4 * fR.size)] ret) (hretA : aligned ret 4)
     (hretOk : okPc ret) (hretF : ret ≠ eF) (hretG : ret ≠ eG)
     {l r : State} (inv : Inv l r) (hpc : l.pc = fL.entry) (hra : l.reg 1 = ret) (hin : inL l) :
     ∃ DL DR : State → Prop, DL l ∧ (∀ u, DL u → inL u) ∧ (∀ u, DR u → inR u) ∧
@@ -127,7 +129,7 @@ theorem region_seg {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv) {ret : Word}
     ⟨by rw [heR, ← ag.pc, hpc], fun x => (ag.reg x).symm, ag.trace.symm, ag.exit.symm,
       fun x _ => by rw [ag.mem]⟩
   have rr := regionRefines_of_typedZ (T := T) hcL hcR hnL hnR hpL' hpR' hck ht hpre hu hw hmf
-  have totL := exec_top ((Typed.Fn.check_sound_leaf fL cL T hcL hnL hpL') a l heL hpa)
+  have totL := exec_top ((ISA.RV64.Typed.Fn.check_sound_leaf fL cL T hcL hnL hpL') a l heL hpa)
   refine ⟨inDom [(fL.entry, 4 * fL.size)], inDom [(fR.entry, 4 * fR.size)],
     ⟨by rw [hpc]; exact hin0, hex⟩, subL, subR, fun l' run => ?_⟩
   obtain ⟨r', hr', hob⟩ := rr.matchRun ⟨heL, ⟨a, hpa⟩, heRe, zt⟩
@@ -184,7 +186,7 @@ theorem exec_iop_shape {op : IOp} {rd rs : Reg} {imm : BitVec 12} {s s' : State}
     s'.pc = s.pc + 4 ∧ ∀ x, x ≠ rd → s'.reg x = s.reg x := by
   simp only [exec] at hx
   cases hx
-  exact ⟨rfl, fun x hne => by simp [State.reg_setReg_other _ _ _ _ hne]⟩
+  exact ⟨rfl, fun x hne => by simp [NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ hne]⟩
 
 theorem exec_jal_shape {rd : Reg} {off : BitVec 21} {s s' : State} (hrd : (2 : Reg) ≠ rd)
     (hx : exec (.jal rd off) s = some s') :
@@ -192,8 +194,8 @@ theorem exec_jal_shape {rd : Reg} {off : BitVec 21} {s s' : State} (hrd : (2 : R
   simp only [exec, jumpTo] at hx
   split at hx
   · cases hx
-    refine ⟨rfl, ?_, fun h => by simp [State.reg_setReg_same _ _ _ h]⟩
-    simp [State.reg_setReg_other _ _ _ _ hrd]
+    refine ⟨rfl, ?_, fun h => by simp [NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ h]⟩
+    simp [NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ hrd]
   · cases hx
 
 theorem exec_branch_shape {op : BrOp} {rs1 rs2 : Reg} {off : BitVec 13} {s s' : State}
@@ -280,20 +282,20 @@ theorem sub_dom {e : Word} {n : Nat} {D : Dom} (h : ∀ p, (p - e).toNat < n →
     ∀ u, inDom [(e, n)] u → inDom D u := by
   intro u ⟨hm, hx⟩
   refine ⟨h _ ?_, hx⟩
-  simpa [Shared.Dom.mem] using hm
+  simpa [Machine.Dom.mem] using hm
 
 theorem subFL : ∀ u, inDom [(F.fnL.entry, 4 * F.fnL.size)] u → inL u := by
   rw [dFL]; exact sub_dom fun p h => by
-    unfold eF at h; simp only [Shared.Dom.mem, DLall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
+    unfold eF at h; simp only [Machine.Dom.mem, DLall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
 theorem subFR : ∀ u, inDom [(F.fnR.entry, 4 * F.fnR.size)] u → inR u := by
   rw [dFR]; exact sub_dom fun p h => by
-    unfold eF at h; simp only [Shared.Dom.mem, DRall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
+    unfold eF at h; simp only [Machine.Dom.mem, DRall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
 theorem subGL : ∀ u, inDom [(G.fnL.entry, 4 * G.fnL.size)] u → inL u := by
   rw [dGL]; exact sub_dom fun p h => by
-    unfold eG at h; simp only [Shared.Dom.mem, DLall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
+    unfold eG at h; simp only [Machine.Dom.mem, DLall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
 theorem subGR : ∀ u, inDom [(G.fnR.entry, 4 * G.fnR.size)] u → inR u := by
   rw [dGR]; exact sub_dom fun p h => by
-    unfold eG at h; simp only [Shared.Dom.mem, DRall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
+    unfold eG at h; simp only [Machine.Dom.mem, DRall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
 
 theorem segF {l r : State} (inv : Inv l r) (hpc : l.pc = eF) (hra : l.reg 1 = M2) (hin : inL l) :
     ∃ DL DR : State → Prop, DL l ∧ (∀ u, DL u → inL u) ∧ (∀ u, DR u → inR u) ∧

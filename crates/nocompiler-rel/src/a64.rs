@@ -1,22 +1,23 @@
 //! AArch64 pairs for `nocompiler equiv prove` (docs/specification/equivalence.md, "AArch64"): the same pipeline as RISC-V's
-//! general checker, with the AArch64 relational checker in Lean (`NoCompiler.A64.Rel`).
+//! general checker, with the AArch64 relational checker in Lean (`NoCompiler.ISA.AArch64.Rel`).
 //!
 //! * The target comes from the linked ELF (`e_machine` 183) of both sides, or `--target aarch64`.
 //! * Stage 1 (compiled Lean): the certificate (given with `--cert`, or proposed by
-//!   `A64.Rel.infer`: loop-head cuts, symbolic samples, affine invariants, Houdini), its check, the
-//!   reasons of a rejection (`A64.Rel.explain`).
-//! * Stage 2: the theorem `A64.Rel.PartialEquiv codeL DL eL codeR DR eR (A64.Rel.Pre cert) …`,
+//!   `ISA.AArch64.Rel.infer`: loop-head cuts, symbolic samples, affine invariants, Houdini), its check, the
+//!   reasons of a rejection (`ISA.AArch64.Rel.explain`).
+//! * Stage 2: the theorem `ISA.AArch64.Rel.PartialEquiv codeL DL eL codeR DR eR (ISA.AArch64.Rel.Pre cert) …`,
 //!   by the library tactics (`NoCompiler.Tactic`: `nocompiler_table`, one kernel check per entry of
 //!   the table of refutation certificates, `nocompiler_kernel`, `nocompiler_check`), each part in
 //!   the kernel (`--kernel`) or by `native_decide` (`set_option nocompiler.native true`).
 //!
 //! Nothing here is trusted: the verdict is a Lean theorem whose axioms are checked.
 
-use nocompiler_typed::prove::Evidence;
+use crate::certificate::CertRegisters;
+use nocompiler_proof::axioms::Evidence;
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
-use crate::prove::{Opts, Side};
+use crate::prove::{Opts, Side, Strategy};
 
 /// `EM_AARCH64`.
 pub const EM_AARCH64: u16 = 183;
@@ -33,15 +34,12 @@ pub fn is_a64(s: &Side) -> bool {
 
 /// The result registers: `--outs` in AArch64 names (`x0,x1`); RISC-V's default `a0` is `x0`.
 pub fn outs(o: &Opts) -> Result<Vec<u8>, String> {
-    let text = if o.outs == "a0" {
-        "x0"
-    } else {
-        o.outs.as_str()
-    };
+    let text = o.outs.as_deref().unwrap_or("x0");
     text.split(',')
         .filter(|x| !x.trim().is_empty())
         .map(|x| {
-            crate::relcert::regidx(x.trim())
+            nocompiler_typed::target::Target::Aarch64
+                .regidx(x.trim())
                 .map(|r| r as u8)
                 .ok_or(format!("--outs: unknown AArch64 register {x}"))
         })
@@ -104,14 +102,14 @@ fn side_ns(s: &Side, ns: &str) -> String {
 }
 
 /// The image and region of one side; for a typed side the region is the record's
-/// (`[(fn.entry, 4 * fn.size)]`, what `A64.Fn.check_sound` speaks of).
+/// (`[(fn.entry, 4 * fn.size)]`, what `ISA.AArch64.Typed.Fn.check_sound` speaks of).
 fn code_def(name: &str, s: &Side) -> String {
     match &s.export {
         Some((_, ns, id)) => {
             let ns = side_ns(s, ns);
             let ws: Vec<String> = s.words.iter().map(|w| format!("0x{w:08x}#32")).collect();
             format!(
-                "open {ns} in\ndef sig{name} : Typed.Sig := sig_{id}\nopen {ns} in\ndef fn{name} : A64.Fn := fn_{id}\n\
+                "open {ns} in\ndef sig{name} : Typed.Sig := sig_{id}\nopen {ns} in\ndef fn{name} : ISA.AArch64.Typed.Fn := fn_{id}\n\
                  def code{name} : Code := ⟨0x{:x}#64, #[{}]⟩\n\
                  def D{name} : Dom := [(fn{name}.entry, 4 * fn{name}.size)]\ndef e{name} : Word := fn{name}.entry\n",
                 s.base,
@@ -177,39 +175,39 @@ fn prove_cert(
     // the typed checkers discharge (`equiv_of_sigU`)
     let (chk, chk_v, pre_t, snd, snd_v) = if uni {
         (
-            "A64.Rel.checkU",
-            "A64.Rel.checkUV",
-            "(A64.Rel.PreU codeL DL codeR DR eR cert)",
-            "A64.Rel.checkU_sound",
-            "A64.Rel.checkUV_sound",
+            "ISA.AArch64.Rel.checkU",
+            "ISA.AArch64.Rel.checkUV",
+            "(ISA.AArch64.Rel.PreU codeL DL codeR DR eR cert)",
+            "ISA.AArch64.Rel.checkU_sound",
+            "ISA.AArch64.Rel.checkUV_sound",
         )
     } else {
         (
-            "A64.Rel.check",
-            "A64.Rel.checkV",
-            "(A64.Rel.Pre cert)",
-            "A64.Rel.check_sound",
-            "A64.Rel.checkV_sound",
+            "ISA.AArch64.Rel.check",
+            "ISA.AArch64.Rel.checkV",
+            "(ISA.AArch64.Rel.Pre cert)",
+            "ISA.AArch64.Rel.check_sound",
+            "ISA.AArch64.Rel.checkV_sound",
         )
     };
     if o.kernel {
         let (main, ents) = crate::prove::split_table(cert)?;
         for (k, e) in ents.iter().enumerate() {
-            thms += &format!("def ref_{k} : List (Tm × Bool) × List Typed.Cert := {e}\n");
+            thms += &format!("def ref_{k} : List (Tm × Bool) × List Logic.Cert := {e}\n");
         }
         thms += &format!("\ndef cert : Cert := {main}\n\n");
         thms += &format!(
             "theorem tab_ok : TableOk cert.table := by nocompiler_table\n\
              theorem rel_ok : {chk_v} codeL DL eL codeR DR eR cert = true := by nocompiler_kernel\n\
-             theorem partial_equiv : A64.Rel.PartialEquiv codeL DL eL codeR DR eR {pre_t}\n    \
-             (A64.Rel.obsOf cert) := {snd_v} rel_ok tab_ok\n"
+             theorem partial_equiv : ISA.AArch64.Rel.PartialEquiv codeL DL eL codeR DR eR {pre_t}\n    \
+             (ISA.AArch64.Rel.obsOf cert) := {snd_v} rel_ok tab_ok\n"
         );
     } else {
         thms += &format!(
             "@[irreducible] def cert : Cert := {cert}\n\n\
              theorem rel_ok : {chk} codeL DL eL codeR DR eR cert = true := by nocompiler_kernel\n\
-             theorem partial_equiv : A64.Rel.PartialEquiv codeL DL eL codeR DR eR {pre_t}\n    \
-             (A64.Rel.obsOf cert) := {snd} rel_ok\n"
+             theorem partial_equiv : ISA.AArch64.Rel.PartialEquiv codeL DL eL codeR DR eR {pre_t}\n    \
+             (ISA.AArch64.Rel.obsOf cert) := {snd} rel_ok\n"
         );
     }
     if typed(l, r) {
@@ -217,22 +215,22 @@ fn prove_cert(
         let (uni_thms, total, total_left) = if uni {
             (
                 format!(
-                    "theorem uni_ok : A64.Rel.uniOkWith fnL fnR cert = true := by {dec}
-theorem leafL : A64.Rel.typedLeafOk fnL codeL = true := by {dec}
-theorem leafR : A64.Rel.typedLeafOk fnR codeR = true := by {dec}
+                    "theorem uni_ok : ISA.AArch64.Rel.uniOkWith fnL fnR cert = true := by {dec}
+theorem leafL : ISA.AArch64.Rel.typedLeafOk fnL codeL = true := by {dec}
+theorem leafR : ISA.AArch64.Rel.typedLeafOk fnR codeR = true := by {dec}
 "
                 ),
-                "A64.Rel.equiv_of_sigU leafL leafR rfl rfl partial_equiv uni_ok pre_ok outs_ok s a b heL hpL
+                "ISA.AArch64.Rel.equiv_of_sigU leafL leafR rfl rfl partial_equiv uni_ok pre_ok outs_ok s a b heL hpL
     hmL heR hpR hmR hkL hkR",
-                "A64.Rel.equiv_of_sigU_left leafL leafR rfl rfl partial_equiv uni_ok pre_ok outs_ok weaker_ok
+                "ISA.AArch64.Rel.equiv_of_sigU_left leafL leafR rfl rfl partial_equiv uni_ok pre_ok outs_ok weaker_ok
     s a heL hpL hmL heR hkL hkR",
             )
         } else {
             (
                 String::new(),
-                "A64.Rel.equiv_of_sig (A64.Fn.check_sound fnL codeL T chkL) (A64.Fn.check_sound fnR codeR T chkR)
+                "ISA.AArch64.Rel.equiv_of_sig (ISA.AArch64.Typed.Fn.check_sound fnL codeL T chkL) (ISA.AArch64.Typed.Fn.check_sound fnR codeR T chkR)
     partial_equiv pre_ok outs_ok s a b heL hpL hmL heR hpR hmR hkL hkR",
-                "A64.Rel.equiv_of_sig_left (A64.Fn.check_sound fnL codeL T chkL) (A64.Fn.check_sound fnR codeR T chkR)
+                "ISA.AArch64.Rel.equiv_of_sig_left (ISA.AArch64.Typed.Fn.check_sound fnL codeL T chkL) (ISA.AArch64.Typed.Fn.check_sound fnR codeR T chkR)
     partial_equiv pre_ok outs_ok weaker_ok s a heL hpL hmL heR hkL hkR",
             )
         };
@@ -240,41 +238,41 @@ theorem leafR : A64.Rel.typedLeafOk fnR codeR = true := by {dec}
             "
 theorem chkL : fnL.check codeL = true := by nocompiler_check
 theorem chkR : fnR.check codeR = true := by nocompiler_check
-theorem pre_ok : A64.Rel.sigPreOk2 sigL sigR cert.pre = true := by {dec}
-theorem outs_ok : A64.Rel.outsOk sigL sigR cert = true := by {dec}
+theorem pre_ok : ISA.AArch64.Rel.sigPreOk2 sigL sigR cert.pre = true := by {dec}
+theorem outs_ok : ISA.AArch64.Rel.outsOk sigL sigR cert = true := by {dec}
 {uni_thms}
 /-- Both functions finish, meet their signatures, and agree on what the caller observes. -/
-theorem total_equiv (T : Typed.TokEnv) (s : Arm64.State) (a b : Typed.Val × Typed.TokFp)
-    (heL : A64.Entry DL eL s) (hpL : (A64.Sig.spec sigL T).pre a s)
-    (hmL : A64.Mapped ((A64.Sig.spec sigL T).perm a s) s.mem)
-    (heR : A64.Entry DR eR (s.setPC eR)) (hpR : (A64.Sig.spec sigR T).pre b (s.setPC eR))
-    (hmR : A64.Mapped ((A64.Sig.spec sigR T).perm b (s.setPC eR)) (s.setPC eR).mem)
-    (hkL : A64.Protected codeL ((A64.Sig.spec sigL T).perm a s))
-    (hkR : A64.Protected codeR ((A64.Sig.spec sigR T).perm b (s.setPC eR))) :
-    (∃ sL sR, A64.Rel.Run codeL DL s sL ∧ A64.Rel.Run codeR DR (s.setPC eR) sR) ∧
-    (∀ sL, A64.Rel.Run codeL DL s sL → (A64.Sig.spec sigL T).Done a s sL) ∧
-    (∀ sR, A64.Rel.Run codeR DR (s.setPC eR) sR → (A64.Sig.spec sigR T).Done b (s.setPC eR) sR) ∧
-    (∀ sL sR, A64.Rel.Run codeL DL s sL → A64.Rel.Run codeR DR (s.setPC eR) sR →
-      (A64.Rel.obsOf cert).Eq s sL sR) :=
+theorem total_equiv (T : Typed.TokEnv) (s : Arm64.State) (a b : Logic.Val × Typed.TokFp)
+    (heL : ISA.AArch64.Entry DL eL s) (hpL : (ISA.AArch64.Typed.Sig.spec sigL T).pre a s)
+    (hmL : ISA.AArch64.Mapped ((ISA.AArch64.Typed.Sig.spec sigL T).perm a s) s.mem)
+    (heR : ISA.AArch64.Entry DR eR (s.setPC eR)) (hpR : (ISA.AArch64.Typed.Sig.spec sigR T).pre b (s.setPC eR))
+    (hmR : ISA.AArch64.Mapped ((ISA.AArch64.Typed.Sig.spec sigR T).perm b (s.setPC eR)) (s.setPC eR).mem)
+    (hkL : ISA.AArch64.Protected codeL ((ISA.AArch64.Typed.Sig.spec sigL T).perm a s))
+    (hkR : ISA.AArch64.Protected codeR ((ISA.AArch64.Typed.Sig.spec sigR T).perm b (s.setPC eR))) :
+    (∃ sL sR, ISA.AArch64.Rel.Run codeL DL s sL ∧ ISA.AArch64.Rel.Run codeR DR (s.setPC eR) sR) ∧
+    (∀ sL, ISA.AArch64.Rel.Run codeL DL s sL → (ISA.AArch64.Typed.Sig.spec sigL T).Done a s sL) ∧
+    (∀ sR, ISA.AArch64.Rel.Run codeR DR (s.setPC eR) sR → (ISA.AArch64.Typed.Sig.spec sigR T).Done b (s.setPC eR) sR) ∧
+    (∀ sL sR, ISA.AArch64.Rel.Run codeL DL s sL → ISA.AArch64.Rel.Run codeR DR (s.setPC eR) sR →
+      (ISA.AArch64.Rel.obsOf cert).Eq s sL sR) :=
   {total}
 "
         );
         if weaker {
             thms += &format!(
                 "
-theorem weaker_ok : A64.Rel.sigWeaker sigL sigR = true := by {dec}
+theorem weaker_ok : ISA.AArch64.Rel.sigWeaker sigL sigR = true := by {dec}
 
 /-- On every input of the left function: the right one asks no more. -/
-theorem total_equiv_left (T : Typed.TokEnv) (s : Arm64.State) (a : Typed.Val × Typed.TokFp)
-    (heL : A64.Entry DL eL s) (hpL : (A64.Sig.spec sigL T).pre a s)
-    (hmL : A64.Mapped ((A64.Sig.spec sigL T).perm a s) s.mem) (heR : A64.Entry DR eR (s.setPC eR))
-    (hkL : A64.Protected codeL ((A64.Sig.spec sigL T).perm a s))
-    (hkR : A64.Protected codeR ((A64.Sig.spec sigL T).perm a s)) :
-    (∃ sL sR, A64.Rel.Run codeL DL s sL ∧ A64.Rel.Run codeR DR (s.setPC eR) sR) ∧
-    (∀ sL, A64.Rel.Run codeL DL s sL → (A64.Sig.spec sigL T).Done a s sL) ∧
-    (∀ sR, A64.Rel.Run codeR DR (s.setPC eR) sR → (A64.Sig.spec sigR T).Done a (s.setPC eR) sR) ∧
-    (∀ sL sR, A64.Rel.Run codeL DL s sL → A64.Rel.Run codeR DR (s.setPC eR) sR →
-      (A64.Rel.obsOf cert).Eq s sL sR) :=
+theorem total_equiv_left (T : Typed.TokEnv) (s : Arm64.State) (a : Logic.Val × Typed.TokFp)
+    (heL : ISA.AArch64.Entry DL eL s) (hpL : (ISA.AArch64.Typed.Sig.spec sigL T).pre a s)
+    (hmL : ISA.AArch64.Mapped ((ISA.AArch64.Typed.Sig.spec sigL T).perm a s) s.mem) (heR : ISA.AArch64.Entry DR eR (s.setPC eR))
+    (hkL : ISA.AArch64.Protected codeL ((ISA.AArch64.Typed.Sig.spec sigL T).perm a s))
+    (hkR : ISA.AArch64.Protected codeR ((ISA.AArch64.Typed.Sig.spec sigL T).perm a s)) :
+    (∃ sL sR, ISA.AArch64.Rel.Run codeL DL s sL ∧ ISA.AArch64.Rel.Run codeR DR (s.setPC eR) sR) ∧
+    (∀ sL, ISA.AArch64.Rel.Run codeL DL s sL → (ISA.AArch64.Typed.Sig.spec sigL T).Done a s sL) ∧
+    (∀ sR, ISA.AArch64.Rel.Run codeR DR (s.setPC eR) sR → (ISA.AArch64.Typed.Sig.spec sigR T).Done a (s.setPC eR) sR) ∧
+    (∀ sL sR, ISA.AArch64.Rel.Run codeL DL s sL → ISA.AArch64.Rel.Run codeR DR (s.setPC eR) sR →
+      (ISA.AArch64.Rel.obsOf cert).Eq s sL sR) :=
   {total_left}
 "
             );
@@ -337,7 +335,9 @@ fn region_a64(text: &str) -> Result<String, String> {
     if p.len() != 3 && !(p.len() == 4 && p[3] == "ro") {
         return Err(format!("{text}: REG:OFF:LEN[:ro] expected"));
     }
-    let r = crate::relcert::regidx(p[0]).ok_or(format!("{text}: unknown AArch64 register"))?;
+    let r = nocompiler_typed::target::Target::Aarch64
+        .regidx(p[0])
+        .ok_or(format!("{text}: unknown AArch64 register"))?;
     let num = |t: &str| -> Result<i64, String> {
         let (neg, t) = t.strip_prefix('-').map_or((false, t), |r| (true, r));
         let v = if let Some(h) = t.strip_prefix("0x") {
@@ -356,7 +356,7 @@ fn region_a64(text: &str) -> Result<String, String> {
     ))
 }
 
-/// The shared-graph checker (`A64.Rel.Dag`, straight-line code with calls into the image):
+/// The shared-graph checker (`ISA.AArch64.Rel.Dag`, straight-line code with calls into the image):
 /// stage 1 finds the hints and checks natively, stage 2 proves `dagA_sound`. `Ok(None)` when
 /// the checker does not accept the pair (the general checker is tried next).
 pub fn dag(
@@ -384,14 +384,14 @@ pub fn dag(
             .join(", ")
     );
     let c0 = format!(
-        "def C0 : A64.Rel.Dag.DAGCert := {{ outs := {outs_l}, zone := {zone}, regions := [{}] }}\n",
+        "def C0 : ISA.AArch64.Rel.Dag.DAGCert := {{ outs := {outs_l}, zone := {zone}, regions := [{}] }}\n",
         regs.join(", ")
     );
     let stage1 = format!(
         "{}{c0}
 #eval show IO Unit from do
-  let hs := A64.Rel.Dag.hintsOf codeL DL eL codeR DR eR C0
-  IO.println s!\"REL dag {{A64.Rel.Dag.dagCheckA codeL DL eL codeR DR eR {{ C0 with hints := hs }}}}\"
+  let hs := ISA.AArch64.Rel.Dag.hintsOf codeL DL eL codeR DR eR C0
+  IO.println s!\"REL dag {{ISA.AArch64.Rel.Dag.dagCheckA codeL DL eL codeR DR eR {{ C0 with hints := hs }}}}\"
   IO.println s!\"REL hints {{hs}}\"
 end RelCheck
 ",
@@ -417,14 +417,14 @@ end RelCheck
     };
     let stage2 = format!(
         "{}{native}{c0}
-def C : A64.Rel.Dag.DAGCert := {{ C0 with hints := {hints} }}
+def C : ISA.AArch64.Rel.Dag.DAGCert := {{ C0 with hints := {hints} }}
 
-theorem dag_ok : A64.Rel.Dag.dagCheckA codeL DL eL codeR DR eR C = true := by nocompiler_kernel
+theorem dag_ok : ISA.AArch64.Rel.Dag.dagCheckA codeL DL eL codeR DR eR C = true := by nocompiler_kernel
 
 /-- Any two finished runs from the same entry state where the regions are disjoint end at the
     same place with the same results, callee-saved registers and memory outside the zone. -/
-theorem partial_equiv : A64.Rel.PartialEquiv codeL DL eL codeR DR eR (A64.Rel.Dag.RegionsOk C.regions)
-    ⟨C.outs, C.zone⟩ := A64.Rel.Dag.dagA_sound dag_ok
+theorem partial_equiv : ISA.AArch64.Rel.PartialEquiv codeL DL eL codeR DR eR (ISA.AArch64.Rel.Dag.RegionsOk C.regions)
+    ⟨C.outs, C.zone⟩ := ISA.AArch64.Rel.Dag.dagA_sound dag_ok
 end RelCheck
 ",
         header(l, r)
@@ -493,10 +493,13 @@ pub fn general(
     // straight-line untyped pairs (calls into the image followed): the shared-graph checker
     // first; it fails fast on a branch it cannot follow
     let rust = o.infer == "rust" && o.cert.is_none();
-    if !o.no_dag && o.cert.is_none() && !typed(l, r) {
+    if matches!(o.strategy, Strategy::Auto | Strategy::Dag) && o.cert.is_none() && !typed(l, r) {
         if let Some(code) = dag(o, l, r, outs, zone, tmp, res)? {
             return Ok(code);
         }
+    }
+    if o.strategy == Strategy::Dag {
+        return Ok(crate::prove::dag_only_rejects(res));
     }
     let given_outs = format!(
         "[{}]",
@@ -516,7 +519,7 @@ pub fn general(
     };
     // the signatures' entry facts (each entailed by one of them, re-checked in stage 2)
     let auto = if typed(l, r) {
-        "(A64.Rel.sigBounds sigL ++ A64.Rel.sigBounds sigR).eraseDups"
+        "(ISA.AArch64.Rel.sigBounds sigL ++ ISA.AArch64.Rel.sigBounds sigR).eraseDups"
     } else {
         "[]"
     };
@@ -527,18 +530,26 @@ pub fn general(
         if p.trim_start().starts_with('(') {
             given_pre.push(p.clone());
         } else {
-            let t = crate::relcert::parse_expr(p, &std::collections::BTreeMap::new())
-                .map_err(|e| format!("--pre {p}: {e}"))?;
-            given_pre.push(crate::relcert::lean(&t));
+            let t = crate::certificate::parse_expr(
+                p,
+                &std::collections::BTreeMap::new(),
+                nocompiler_typed::target::Target::Aarch64,
+            )
+            .map_err(|e| format!("--pre {p}: {e}"))?;
+            given_pre.push(crate::certificate::lean(&t));
         }
     }
     // the Lean proposer: the buffers' entry facts from sample runs (no wrap, no overlap with the
     // stack zone or a written buffer), as the Rust proposers put in their certificates
     if !rust && o.cert.is_none() {
         for f in crate::a64_infer::buffer_pre(l, r, outs, zone) {
-            let t = crate::relcert::parse_expr(&f, &std::collections::BTreeMap::new())
-                .map_err(|e| format!("buffer fact {f}: {e}"))?;
-            given_pre.push(crate::relcert::lean(&t));
+            let t = crate::certificate::parse_expr(
+                &f,
+                &std::collections::BTreeMap::new(),
+                nocompiler_typed::target::Target::Aarch64,
+            )
+            .map_err(|e| format!("buffer fact {f}: {e}"))?;
+            given_pre.push(crate::certificate::lean(&t));
         }
     }
     let pre = format!("(([{}] : List Tm) ++ {auto})", given_pre.join(", "));
@@ -561,7 +572,8 @@ pub fn general(
         let gv = if text.starts_with('{') {
             text
         } else {
-            match crate::relcert::text_to_cert(
+            match crate::certificate::parse_certificate_lean(
+                nocompiler_typed::target::Target::Aarch64,
                 &text,
                 Some(outs64.clone()),
                 Some(zone),
@@ -578,8 +590,8 @@ pub fn general(
         };
         format!(
             "let X0 : Cert := {gv}\n  let X0 := ({prepare}) X0\n  \
-             let ok0 := A64.Rel.check codeL DL eL codeR DR eR X0\n  \
-             let X := if ok0 && {k} then A64.Rel.withTable codeL DL eL codeR DR eR X0 else X0\n  \
+             let ok0 := ISA.AArch64.Rel.check codeL DL eL codeR DR eR X0\n  \
+             let X := if ok0 && {k} then ISA.AArch64.Rel.withTable codeL DL eL codeR DR eR X0 else X0\n  \
              let ok := ok0",
             k = o.kernel
         )
@@ -610,7 +622,8 @@ pub fn general(
         let candidates = candidates
             .iter()
             .map(|text| {
-                crate::relcert::text_to_cert(
+                crate::certificate::parse_certificate_lean(
+                    nocompiler_typed::target::Target::Aarch64,
                     text,
                     Some(outs64.clone()),
                     Some(zone),
@@ -625,10 +638,10 @@ pub fn general(
   let prepare : Cert → Cert := {prepare}
   let (X0, ok) := candidates.foldl (fun acc cand =>
     if acc.2 then acc else
-    let Y := A64.Rel.houdini (prepare cand) codeL DL eL codeR DR eR 8
-    (Y, A64.Rel.check codeL DL eL codeR DR eR Y))
+    let Y := ISA.AArch64.Rel.houdini (prepare cand) codeL DL eL codeR DR eR 8
+    (Y, ISA.AArch64.Rel.check codeL DL eL codeR DR eR Y))
     (prepare {{ outs := [], zone := {zone} }}, false)
-  let X := if ok && {} then A64.Rel.withTable codeL DL eL codeR DR eR X0 else X0",
+  let X := if ok && {} then ISA.AArch64.Rel.withTable codeL DL eL codeR DR eR X0 else X0",
             candidates.join(", "),
             o.kernel,
         )
@@ -636,9 +649,9 @@ pub fn general(
         res.insert("inference".into(), json!("lean"));
         // a typed pair: the types' unary facts at the cuts when `infer` finds no certificate
         let f = if typed(l, r) && !o.no_sty {
-            "A64.Rel.inferT fnL fnR"
+            "ISA.AArch64.Rel.inferT fnL fnR"
         } else {
-            "A64.Rel.infer"
+            "ISA.AArch64.Rel.infer"
         };
         format!(
             "let (X, ok) := {f} codeL DL eL codeR DR eR {outs_lean} {zone} {pre} {}",
@@ -650,9 +663,9 @@ pub fn general(
     // so when they do not, the certificate is minimized (cut facts, then entry facts) as in
     // kernel mode, and kept only if it still checks
     let fit = if !o.kernel && typed(l, r) && o.cert.is_none() {
-        "let X := if ok && A64.Rel.uniCount X == 0 && !A64.Rel.sigPreOk2 sigL sigR X.pre then
-      let Xm := A64.Rel.minimize X codeL DL eL codeR DR eR
-      if A64.Rel.check codeL DL eL codeR DR eR Xm then Xm else X
+        "let X := if ok && ISA.AArch64.Rel.uniCount X == 0 && !ISA.AArch64.Rel.sigPreOk2 sigL sigR X.pre then
+      let Xm := ISA.AArch64.Rel.minimize X codeL DL eL codeR DR eR
+      if ISA.AArch64.Rel.check codeL DL eL codeR DR eR Xm then Xm else X
     else X"
     } else {
         "pure ()"
@@ -671,25 +684,25 @@ pub fn general(
   IO.println s!\"REL cert {{X.toLean}}\"
   IO.println \"REL end\"
   if !ok then
-    for l in A64.Rel.explain codeL DL eL codeR DR eR X do IO.println s!\"REL why {{l}}\"
+    for l in ISA.AArch64.Rel.explain codeL DL eL codeR DR eR X do IO.println s!\"REL why {{l}}\"
 end RelCheck
 ",
         header(l, r),
         if o.kernel && typed(l, r) {
-            "(if A64.Rel.uniCount X > 0 then A64.Rel.checkUV codeL DL eL codeR DR eR X else A64.Rel.checkV codeL DL eL codeR DR eR X)"
+            "(if ISA.AArch64.Rel.uniCount X > 0 then ISA.AArch64.Rel.checkUV codeL DL eL codeR DR eR X else ISA.AArch64.Rel.checkV codeL DL eL codeR DR eR X)"
         } else if o.kernel {
-            "A64.Rel.checkV codeL DL eL codeR DR eR X"
+            "ISA.AArch64.Rel.checkV codeL DL eL codeR DR eR X"
         } else {
             "true"
         },
         paths = if typed(l, r) {
-            "IO.println s!\"REL paths {A64.Rel.pathCountU X codeL DL eL codeR DR eR}\"\n  \
-             IO.println s!\"REL uni {A64.Rel.uniCount X}\""
+            "IO.println s!\"REL paths {ISA.AArch64.Rel.pathCountU X codeL DL eL codeR DR eR}\"\n  \
+             IO.println s!\"REL uni {ISA.AArch64.Rel.uniCount X}\""
         } else {
-            "IO.println s!\"REL paths {A64.Rel.pathCount X codeL DL eL codeR DR eR}\""
+            "IO.println s!\"REL paths {ISA.AArch64.Rel.pathCount X codeL DL eL codeR DR eR}\""
         },
         weaker = if typed(l, r) {
-            "IO.println s!\"REL weaker {A64.Rel.sigWeaker sigL sigR}\""
+            "IO.println s!\"REL weaker {ISA.AArch64.Rel.sigWeaker sigL sigR}\""
         } else {
             "pure ()"
         },
@@ -737,12 +750,17 @@ end RelCheck
         .out
         .lines()
         .filter_map(|x| x.strip_prefix("REL why "))
-        .map(crate::relcert::explain_text)
+        .map(crate::certificate::explain_text)
         .collect();
     res.insert("why".into(), json!(why));
     let cert_lean = tmp.join("cert.lean");
     std::fs::write(&cert_lean, format!("{cert}\n")).map_err(|e| e.to_string())?;
-    match crate::relcert::cert_to_text(&cert, Some(&l.labels), Some(&r.labels)) {
+    match crate::certificate::format_certificate(
+        &cert,
+        nocompiler_typed::target::Target::Aarch64,
+        Some(&l.labels),
+        Some(&r.labels),
+    ) {
         Ok(t) => {
             let p = tmp.join("cert.txt");
             std::fs::write(&p, &t).map_err(|e| e.to_string())?;
@@ -752,7 +770,7 @@ end RelCheck
             res.insert("cert_text_error".into(), json!(e));
         }
     }
-    if !ok || !o.prove {
+    if !ok || !o.proves() {
         if ok {
             res.insert("cert".into(), json!(cert_lean.to_string_lossy()));
         }

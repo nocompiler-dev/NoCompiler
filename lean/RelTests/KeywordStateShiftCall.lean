@@ -1,7 +1,10 @@
 import RelTests.Elf.KeywordStateShiftBl
 import RelTests.Elf.KeywordMemmovePlt
-import NoCompiler.Rel.Composition
+import NoCompiler.Deployment.Link.Basic
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Values
+import NoCompiler.Machine.Abi64
+open NoCompiler.ISA.RV64
+open NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Rel NoCompiler.ISA.AArch64.Typed
 
 /-! The first measured Keyword INT8 SVDF state-shift call on AArch64, through the shared
 `Core.CallContract` interface.
@@ -25,7 +28,7 @@ both ranges; entry pc and liveness; the argument values x0–x2 of the first mea
 (the IRELATIVE result observed in the measured run); `P` covers the state-buffer loan; and
 the callee proof `body` for `__memcpy_sve`/`__memmove_sve` under that loan alone. -/
 namespace RelTests.KeywordStateShiftCall
-open NoCompiler NoCompiler.A64 NoCompiler.A64.Rel Arm64
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed NoCompiler.ISA.AArch64.Rel Arm64
 
 set_option maxRecDepth 8192
 
@@ -54,15 +57,15 @@ private theorem br : KeywordMemmovePlt.instruction_3 = .inl (.br (.gpr 17#5)) :=
 
 /-- Rewrite a generated `step_N` result to the state computed for its decoded instruction. -/
 private theorem toState {c : Code} {P : NoCompiler.Perm} {D : Dom} {s t : Arm64.State}
-    {i : Arm64.Instr ⊕ Ext.Instr} {j : Arm64.Instr}
-    (h : Reach c P D (· = A64.Rel.ImageStep.run i s) s) (hi : i = .inl j) (e : A64.exec j s = t) :
+    {i : Arm64.Instr ⊕ NoCompiler.ISA.AArch64.Ext.Instr} {j : Arm64.Instr}
+    (h : Reach c P D (· = NoCompiler.ISA.AArch64.Rel.ImageStep.run i s) s) (hi : i = .inl j) (e : NoCompiler.ISA.AArch64.exec j s = t) :
     Reach c P D (· = t) s := by
   subst hi e
   exact h
 
-private theorem runLive {s t : Arm64.State} {i : Arm64.Instr ⊕ Ext.Instr} {j : Arm64.Instr}
-    (hi : i = .inl j) (e : A64.exec j s = t) (live : t.status = .Running) :
-    (A64.Rel.ImageStep.run i s).status = .Running := by
+private theorem runLive {s t : Arm64.State} {i : Arm64.Instr ⊕ NoCompiler.ISA.AArch64.Ext.Instr} {j : Arm64.Instr}
+    (hi : i = .inl j) (e : NoCompiler.ISA.AArch64.exec j s = t) (live : t.status = .Running) :
+    (NoCompiler.ISA.AArch64.Rel.ImageStep.run i s).status = .Running := by
   subst hi e
   exact live
 
@@ -86,23 +89,23 @@ theorem transfer (image : Code) (P : NoCompiler.Perm) (s : Arm64.State)
   let b := (a.writeReg64 (.gpr 16#5) 0x2dc000).advancePC
   let c := (b.writeReg64 (.gpr 17#5) 0x29bf80).advancePC
   let d := (c.writeReg64 (.gpr 16#5) 0x2dc628).advancePC
-  have e0 : A64.exec (.bl (0x2b5f50#64 - 0x25444c#64)) s = a := by
+  have e0 : NoCompiler.ISA.AArch64.exec (.bl (0x2b5f50#64 - 0x25444c#64)) s = a := by
     rw [exec_bl, pc]; rfl
-  have e1 : A64.exec (.adr true (.gpr 16#5) 0x27000) a = b := by
-    simp [A64.exec, execInstWithSvc, State.writeReg64, State.advancePC, a, b, State.setPC]
-  have e2 : A64.exec (.ldr .W64 .X64 false (.gpr 17#5) (.Offset (.gpr 16#5) 1576#64)) b = c := by
+  have e1 : NoCompiler.ISA.AArch64.exec (.adr true (.gpr 16#5) 0x27000) a = b := by
+    simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, State.writeReg64, State.advancePC, a, b, State.setPC]
+  have e2 : NoCompiler.ISA.AArch64.exec (.ldr .W64 .X64 false (.gpr 17#5) (.Offset (.gpr 16#5) 1576#64)) b = c := by
     have rb : b.readReg64 (.gpr 16#5) = 0x2dc000 := rfl
     have hw : b.mem.canRead 0x2dc628#64 8 = true := gotMapped
     have hr : b.mem.read64 0x2dc628#64 = 0x29bf80 := resolved
-    simp [A64.exec, execInstWithSvc, evalAddrMode, checkAddrSPAligned, checkRegSPAligned,
+    simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, evalAddrMode, checkAddrSPAligned, checkRegSPAligned,
       AddrMode.baseReg, rb, MemWidth.bytes, Memory.readSized, State.writeReg]
     simp only [hw, hr]
     rfl
-  have e3 : A64.exec (.addSubImm .W64 .ADD (.gpr 16#5) (.gpr 16#5) 1576#12 false) c = d := by
-    simp [A64.exec, execInstWithSvc, execAddSubImm, evalAddSub, awc_add, State.readReg,
+  have e3 : NoCompiler.ISA.AArch64.exec (.addSubImm .W64 .ADD (.gpr 16#5) (.gpr 16#5) 1576#12 false) c = d := by
+    simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execAddSubImm, evalAddSub, awc_add, State.readReg,
       State.readReg64, State.writeReg, State.writeReg64, State.advancePC, RegFile.read,
       RegFile.write, c, b, a, d]
-  have e4 : A64.exec (.br (.gpr 17#5)) d = atCallee s := rfl
+  have e4 : NoCompiler.ISA.AArch64.exec (.br (.gpr 17#5)) d = atCallee s := rfl
   have apc : a.pc = 0x2b5f50 := rfl
   have bpc : b.pc = 0x2b5f54 := rfl
   have cpc : c.pc = 0x2b5f58 := rfl
@@ -128,7 +131,7 @@ theorem transfer (image : Code) (P : NoCompiler.Perm) (s : Arm64.State)
 /-- The entry state passes the shared contract check. -/
 theorem entryChecked (P : NoCompiler.Perm) (s : Arm64.State) (live : s.status = .Running)
     (x0 : x s 0 = 0x2e0940) (x1 : x s 1 = 0x2e0941) (x2 : x s 2 = 511)
-    (spAligned : aligned s.sp 16) (delegated : NoCompiler.Rel.checkLoans loans P = true) :
+    (spAligned : aligned s.sp 16) (delegated : NoCompiler.Machine.checkLoans loans P = true) :
     contract.check P (atCallee s) = true := by
   have u0 : (atCallee s).readReg64 (.gpr 0) = 0x2e0940 := x0
   have u1 : (atCallee s).readReg64 (.gpr 1) = 0x2e0941 := x1
@@ -137,8 +140,8 @@ theorem entryChecked (P : NoCompiler.Perm) (s : Arm64.State) (live : s.status = 
   have upc : (atCallee s).pc = 0x29bf80 := rfl
   have ulive : (atCallee s).status = .Running := live
   have usp : aligned (atCallee s).sp 16 := spAligned
-  simp only [Core.CallContract.check, contract, a64Target, a64Abi_checkEntry_eq, NoCompiler.Rel.abi64Ok_eq,
-    NoCompiler.Rel.checkStack, Core.Abi.checkStack,
+  simp only [Core.CallContract.check, contract, a64Target, a64Abi_checkEntry_eq, NoCompiler.Machine.abi64Ok_eq,
+    NoCompiler.Machine.checkStack, NoCompiler.Machine.checkStack,
     List.all_cons, List.all_nil, u0, u1, u2, lr, upc, ulive, usp, delegated, beq_self_eq_true,
     Bool.true_or]
   decide +kernel
@@ -152,7 +155,7 @@ theorem stateShiftCall (image : Code) (P : NoCompiler.Perm) (s : Arm64.State)
     (spAligned : aligned s.sp 16)
     (gotMapped : s.mem.canRead 0x2dc628 8 = true) (gotLoan : P.canRead 0x2dc628 8)
     (resolved : s.mem.read64 0x2dc628 = 0x29bf80)
-    (delegated : NoCompiler.Rel.checkLoans loans P = true)
+    (delegated : NoCompiler.Machine.checkLoans loans P = true)
     (body : ∀ u, contract.Holds P u → u.mem = s.mem →
       Exec image contract.loans contract.callee (fun v => v.pc = 0x254450 ∧ returned u v) u) :
     Reach image P callerDom (fun v => v.pc = 0x254450 ∧
@@ -160,7 +163,7 @@ theorem stateShiftCall (image : Code) (P : NoCompiler.Perm) (s : Arm64.State)
   checkedCallReturn (ra := 0x254450) (extra := (·.mem = s.mem)) rfl
     ((transfer image P s site plt pc live gotMapped gotLoan resolved).mono fun _ h =>
       h ▸ ⟨entryChecked P s live x0 x1 x2 spAligned delegated, rfl⟩)
-    (Shared.Dom.sub_of_ranges (by decide)) body
+    (Machine.Dom.sub_of_ranges (by decide)) body
     fun u _ holds mem _ hpc hret => .done ⟨hpc, u, holds, mem, hret⟩
 
 #print axioms stateShiftCall
@@ -177,6 +180,6 @@ example (image : Code) (P : NoCompiler.Perm) (s : Arm64.State) {Q : Arm64.State 
     (fetch : ∀ pc, KeywordMemmovePlt.domain.mem pc → KeywordMemmovePlt.image.fetch pc = image.fetch pc)
     (run : Reach KeywordMemmovePlt.image P KeywordMemmovePlt.domain Q s) :
     Reach image P callerDom Q s :=
-  liftImage (Shared.Dom.sub_of_ranges (by decide)) fetch run
+  liftImage (Machine.Dom.sub_of_ranges (by decide)) fetch run
 
 end RelTests.KeywordStateShiftCall
