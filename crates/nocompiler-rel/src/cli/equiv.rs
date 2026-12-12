@@ -41,7 +41,7 @@ pub enum EquivCommand {
     /// Certificates: infer, explore, replay, explain, convert, refute.
     Cert {
         #[command(subcommand)]
-        command: crate::cert_cli::CertCommand,
+        command: crate::cli::cert::CertCommand,
     },
     /// Developer tools: segment derivations, linking, signatures, solvers, lemma files, the
     /// dead-map and address-origin tables, the linked-range checker.
