@@ -49,7 +49,7 @@ pub enum CertCommand {
     /// pc a looping path revisits; optionally the Lean replay certificate.
     Explore(ExploreArgs),
     /// Generate and verify a relocatable ELF replay bundle in Lean.
-    Replay(Box<crate::replay::ReplayArgs>),
+    Replay(Box<crate::composition::replay::ReplayArgs>),
     /// Print a Lean certificate line (or a checker message) with its terms in the text notation.
     Explain(FileArgs),
     /// Convert a certificate between the text notation and the Lean `Cert` term.
@@ -65,7 +65,7 @@ pub enum CertCommand {
     Pack(PackArgs),
     /// Move one side's addresses (and its labels) by a fixed offset: the certificate of the
     /// same code linked elsewhere.
-    Relocate(crate::cert_edit::RelocateArgs),
+    Relocate(crate::certificate::edit::RelocateArgs),
 }
 
 #[derive(Args)]

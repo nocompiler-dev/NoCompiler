@@ -1,5 +1,7 @@
 //! Generate and check a relocatable ELF replay bundle.
-use crate::segment::{PlanArgs, PlanCode, ReplayPlan, generate_segment, lean_name, read_plans};
+use crate::composition::segment::{
+    PlanArgs, PlanCode, ReplayPlan, generate_segment, lean_name, read_plans,
+};
 use clap::Args;
 use nocompiler_proof::{
     axioms::{AxiomPolicy, Evidence, axiom_command},
@@ -356,7 +358,7 @@ mod tests {
         .unwrap();
         assert_eq!(two.len(), 2);
         assert_eq!(two[1].choices, [(0x18, false)]);
-        assert_eq!(two[1].fuel, crate::segment::DEFAULT_FUEL);
+        assert_eq!(two[1].fuel, crate::composition::segment::DEFAULT_FUEL);
         // per-plan options belong in the file; unknown keys and bad values are errors
         assert!(
             plans(

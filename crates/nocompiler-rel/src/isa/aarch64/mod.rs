@@ -12,12 +12,14 @@
 //!
 //! Nothing here is trusted: the verdict is a Lean theorem whose axioms are checked.
 
+pub mod inference;
+
 use crate::certificate::CertRegisters;
 use nocompiler_proof::axioms::Evidence;
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
-use crate::prove::{Opts, Side, Strategy};
+use crate::equivalence::{Opts, Side, Strategy};
 
 /// `EM_AARCH64`.
 pub const EM_AARCH64: u16 = 183;
@@ -191,7 +193,7 @@ fn prove_cert(
         )
     };
     if o.kernel {
-        let (main, ents) = crate::prove::split_table(cert)?;
+        let (main, ents) = crate::equivalence::split_table(cert)?;
         for (k, e) in ents.iter().enumerate() {
             thms += &format!("def ref_{k} : List (Tm × Bool) × List Logic.Cert := {e}\n");
         }
@@ -279,22 +281,22 @@ theorem total_equiv_left (T : Typed.TokEnv) (s : Arm64.State) (a : Logic.Val × 
         }
     }
     let theorem = if !typed(l, r) {
-        crate::prove::PARTIAL_EQUIV
+        crate::equivalence::PARTIAL_EQUIV
     } else if weaker {
-        crate::prove::TOTAL_EQUIV_LEFT
+        crate::equivalence::TOTAL_EQUIV_LEFT
     } else {
-        crate::prove::TOTAL_EQUIV
+        crate::equivalence::TOTAL_EQUIV
     };
     let module = format!("{}{thms}\nend RelCheck\n", header(l, r));
     let f2 = tmp.join("Stage2.lean");
     let evidence = Evidence {
         theorem,
-        policy: crate::prove::relational_policy(o.kernel),
+        policy: crate::equivalence::relational_policy(o.kernel),
     };
     std::fs::write(&f2, evidence.module(&module)).map_err(|e| e.to_string())?;
-    let lr = crate::prove::run_lean(&f2, !o.kernel, None);
+    let lr = crate::equivalence::run_lean(&f2, !o.kernel, None);
     res.insert("kernel_seconds".into(), json!(lr.secs));
-    let errs = crate::prove::errors(&lr.out);
+    let errs = crate::equivalence::errors(&lr.out);
     let axs = evidence.report(&lr).filter(|a| !a.is_empty());
     res.insert(
         "mode".into(),
@@ -324,7 +326,7 @@ theorem total_equiv_left (T : Typed.TokEnv) (s : Arm64.State) (a : Logic.Val × 
     Ok(if good {
         0
     } else {
-        crate::prove::record_proof_failure(res, &lr, axs.as_deref())
+        crate::equivalence::record_proof_failure(res, &lr, axs.as_deref())
     })
 }
 
@@ -399,15 +401,15 @@ end RelCheck
     );
     let f1 = tmp.join("Dag1.lean");
     std::fs::write(&f1, stage1).map_err(|e| e.to_string())?;
-    let r1 = crate::prove::run_lean(&f1, true, None);
+    let r1 = crate::equivalence::run_lean(&f1, true, None);
     res.insert("dag_seconds".into(), json!(r1.secs));
-    if crate::prove::rel_line(&r1.out, "dag") != Some("true") {
-        if let Some(e) = crate::prove::errors(&r1.out).first() {
+    if crate::equivalence::rel_line(&r1.out, "dag") != Some("true") {
+        if let Some(e) = crate::equivalence::errors(&r1.out).first() {
             res.insert("dag_error".into(), json!(e));
         }
         return Ok(None);
     }
-    let hints = crate::prove::rel_line(&r1.out, "hints")
+    let hints = crate::equivalence::rel_line(&r1.out, "hints")
         .unwrap_or("[]")
         .to_string();
     let native = if o.kernel {
@@ -430,15 +432,15 @@ end RelCheck
         header(l, r)
     );
     let f2 = tmp.join("Stage2.lean");
-    let theorem = crate::prove::PARTIAL_EQUIV;
+    let theorem = crate::equivalence::PARTIAL_EQUIV;
     let evidence = Evidence {
         theorem,
-        policy: crate::prove::relational_policy(o.kernel),
+        policy: crate::equivalence::relational_policy(o.kernel),
     };
     std::fs::write(&f2, evidence.module(&stage2)).map_err(|e| e.to_string())?;
-    let lr = crate::prove::run_lean(&f2, !o.kernel, None);
+    let lr = crate::equivalence::run_lean(&f2, !o.kernel, None);
     res.insert("kernel_seconds".into(), json!(lr.secs));
-    let errs = crate::prove::errors(&lr.out);
+    let errs = crate::equivalence::errors(&lr.out);
     let axs = evidence.report(&lr).filter(|a| !a.is_empty());
     let mut ax_list = axs.clone().unwrap_or_default();
     ax_list.sort();
@@ -464,7 +466,7 @@ end RelCheck
         res.insert("verdict".into(), json!("accept"));
         Ok(Some(0))
     } else {
-        Ok(Some(crate::prove::record_proof_failure(
+        Ok(Some(crate::equivalence::record_proof_failure(
             res,
             &lr,
             axs.as_deref(),
@@ -499,7 +501,7 @@ pub fn general(
         }
     }
     if o.strategy == Strategy::Dag {
-        return Ok(crate::prove::dag_only_rejects(res));
+        return Ok(crate::equivalence::dag_only_rejects(res));
     }
     let given_outs = format!(
         "[{}]",
@@ -542,7 +544,7 @@ pub fn general(
     // the Lean proposer: the buffers' entry facts from sample runs (no wrap, no overlap with the
     // stack zone or a written buffer), as the Rust proposers put in their certificates
     if !rust && o.cert.is_none() {
-        for f in crate::a64_infer::buffer_pre(l, r, outs, zone) {
+        for f in crate::isa::aarch64::inference::buffer_pre(l, r, outs, zone) {
             let t = crate::certificate::parse_expr(
                 &f,
                 &std::collections::BTreeMap::new(),
@@ -598,7 +600,7 @@ pub fn general(
     } else if rust {
         res.insert("inference".into(), json!("rust"));
         let start = std::time::Instant::now();
-        let proposed = crate::a64_infer::propose(l, r, outs, zone);
+        let proposed = crate::isa::aarch64::inference::propose(l, r, outs, zone);
         res.insert(
             "propose_seconds".into(),
             json!(start.elapsed().as_secs_f64()),
@@ -709,26 +711,26 @@ end RelCheck
     );
     let f1 = tmp.join("Stage1.lean");
     std::fs::write(&f1, &stage1).map_err(|e| e.to_string())?;
-    let lr = crate::prove::run_lean(&f1, true, None);
+    let lr = crate::equivalence::run_lean(&f1, true, None);
     res.insert("infer_seconds".into(), json!(lr.secs));
     if let Some(ns) =
-        crate::prove::rel_line(&lr.out, "search_ns").and_then(|s| s.parse::<u64>().ok())
+        crate::equivalence::rel_line(&lr.out, "search_ns").and_then(|s| s.parse::<u64>().ok())
     {
         res.insert("lean_search_seconds".into(), json!(ns as f64 / 1e9));
     }
-    let Some(verdict) = crate::prove::rel_line(&lr.out, "verdict") else {
-        let err = crate::prove::lean_diagnostic(&lr.out);
+    let Some(verdict) = crate::equivalence::rel_line(&lr.out, "verdict") else {
+        let err = crate::equivalence::lean_diagnostic(&lr.out);
         res.insert("verdict".into(), json!("lean-error"));
         res.insert("error".into(), json!(err));
         return Ok(2);
     };
     let ok = verdict.trim() == "true";
-    let cert = crate::prove::rel_cert(&lr.out).ok_or("no certificate printed")?;
+    let cert = crate::equivalence::rel_cert(&lr.out).ok_or("no certificate printed")?;
     res.insert(
         "verdict".into(),
         json!(if ok { "accept" } else { "reject" }),
     );
-    if let Some(p) = crate::prove::rel_line(&lr.out, "paths") {
+    if let Some(p) = crate::equivalence::rel_line(&lr.out, "paths") {
         let nums: Vec<u64> = p
             .trim_matches(|c| c == '(' || c == ')')
             .split(',')
@@ -740,7 +742,7 @@ end RelCheck
         }
     }
     res.insert("nodes".into(), json!(cert.matches("pcL :=").count()));
-    let uni = crate::prove::rel_line(&lr.out, "uni")
+    let uni = crate::equivalence::rel_line(&lr.out, "uni")
         .and_then(|u| u.trim().parse::<u64>().ok())
         .unwrap_or(0);
     if typed(l, r) {
@@ -776,7 +778,8 @@ end RelCheck
         }
         return Ok(if ok { 0 } else { 1 });
     }
-    let weaker = crate::prove::rel_line(&lr.out, "weaker").is_some_and(|w| w.trim() == "true");
+    let weaker =
+        crate::equivalence::rel_line(&lr.out, "weaker").is_some_and(|w| w.trim() == "true");
     if typed(l, r) {
         res.insert("pre_weaker".into(), json!(weaker));
     }

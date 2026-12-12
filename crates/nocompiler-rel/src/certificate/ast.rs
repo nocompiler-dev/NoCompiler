@@ -101,6 +101,8 @@ pub(in crate::certificate) const BUF_CV: u64 = 1 << 23;
 pub struct CertText {
     pub cert: String,
     pub reorders: Vec<String>,
+    /// Read by the tests only; the pipeline uses `raw.sums`.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub sums: Vec<(usize, String)>,
     /// The blocks as read (for the Rust explorer, `reorder::explore`).
     pub(crate) raw: Raw,

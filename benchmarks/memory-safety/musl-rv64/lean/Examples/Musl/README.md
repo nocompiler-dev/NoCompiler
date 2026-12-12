@@ -33,8 +33,10 @@ For memcpy, the general library (`Bytes`, `Track`, `Sound/TrackStep`, `TrackCert
 
 To prove another copy or fill loop:
 
-1. Export its record (`lean/scripts/corpus.py --link --keep`) and its certificate module
-   (`lean/scripts/certgen.py --split`).
+1. Export its record and its certificate module:
+   `nocompiler safe prove FILE.s --image LINKED.elf --export-lean RECORD.lean --certs`
+   writes `RECORD.lean` and `RECORD.lean.certs.lean` before its kernel check (stop it there, or
+   check the module chunk by chunk with `nocompiler proof replay`).
 2. Generate the table:
    `benchmarks/memory-safety/musl-rv64/scripts/trackgen.py RECORD FN MOD --regs DR,SR,NR --vars DV,SV,NV --width W [--fill] [--cursor …]`.
    This writes `<MOD>Record`, `<MOD>Table`, `<MOD>Certs` and `<MOD>TabOk`. If the kernel check

@@ -2,7 +2,7 @@
 
 #![allow(unused_imports)]
 
-use crate::{rules, sigpre};
+use crate::{checker::sigpre, isa::rv64::rules};
 use nocompiler_proof::{
     axioms::{AxiomPolicy, Evidence},
     lean_runtime::{self, Completion, Limits, Mode, Run},
@@ -15,7 +15,7 @@ use std::process::Command;
 use std::time::Instant;
 
 #[allow(unused_imports)]
-use crate::prove::*;
+use crate::equivalence::*;
 
 // ---------------------------------------------------------------------------------------------
 // The command
@@ -93,8 +93,8 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
     let tmp = tmp.canonicalize().map_err(|e| e.to_string())?;
     let l = side(&o.left, "left", &tmp)?;
     let r = side(&o.right, "right", &tmp)?;
-    let a64 = crate::a64::is_a64(&l) || crate::a64::is_a64(&r);
-    let thumb = crate::thumb::is_thumb(&l) || crate::thumb::is_thumb(&r);
+    let a64 = crate::isa::aarch64::is_a64(&l) || crate::isa::aarch64::is_a64(&r);
+    let thumb = crate::isa::armv7em::is_thumb(&l) || crate::isa::armv7em::is_thumb(&r);
     match o.target.as_deref() {
         Some("aarch64") if !a64 => {
             return Err(format!(
@@ -211,10 +211,10 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
         if o.entry_zone != 0 {
             return Err("--entry-zone: RISC-V only".into());
         }
-        if !(crate::a64::is_a64(&l) && crate::a64::is_a64(&r)) {
+        if !(crate::isa::aarch64::is_a64(&l) && crate::isa::aarch64::is_a64(&r)) {
             return Err("the two sides are for different targets (one is AArch64)".into());
         }
-        let typed = crate::a64::typed(&l, &r);
+        let typed = crate::isa::aarch64::typed(&l, &r);
         if o.require_typed && !typed {
             let missing = [&l, &r]
                 .into_iter()
@@ -224,7 +224,7 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
                 .join(", ");
             return Err(format!("missing required typed export: {missing}"));
         }
-        let outs_v = crate::a64::outs(o)?;
+        let outs_v = crate::isa::aarch64::outs(o)?;
         let zone = zone_of(o, &l, &r);
         let mut res = Map::new();
         res.insert("left".into(), json!(format!("{}:{}", l.src, l.func)));
@@ -239,17 +239,17 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
             );
             return Ok((res, 3));
         }
-        let code = crate::a64::general(o, &l, &r, &outs_v, zone, &tmp, &mut res)?;
+        let code = crate::isa::aarch64::general(o, &l, &r, &outs_v, zone, &tmp, &mut res)?;
         return Ok((res, code));
     }
     if thumb {
         if o.entry_zone != 0 {
             return Err("--entry-zone: RISC-V only".into());
         }
-        if !(crate::thumb::is_thumb(&l) && crate::thumb::is_thumb(&r)) {
+        if !(crate::isa::armv7em::is_thumb(&l) && crate::isa::armv7em::is_thumb(&r)) {
             return Err("the two sides are for different targets (one is Thumb)".into());
         }
-        let outs_v = crate::thumb::outs(o)?;
+        let outs_v = crate::isa::armv7em::outs(o)?;
         let zone = zone_of(o, &l, &r);
         let mut res = Map::new();
         res.insert("left".into(), json!(format!("{}:{}", l.src, l.func)));
@@ -263,7 +263,7 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
             );
             return Ok((res, 3));
         }
-        let code = crate::thumb::general(o, &l, &r, &outs_v, zone, &tmp, &mut res)?;
+        let code = crate::isa::armv7em::general(o, &l, &r, &outs_v, zone, &tmp, &mut res)?;
         return Ok((res, code));
     }
     let typed = l.export.is_some() && r.export.is_some();
@@ -378,48 +378,6 @@ pub fn link_main(args: &[String]) -> std::process::ExitCode {
             std::process::ExitCode::from(1)
         }
     }
-}
-
-/// The verdict in one line: both functions memory safe and equivalent (total), equivalent only
-/// (and why safety is not established), or rejected.
-pub fn summary(res: &Map<String, Value>) -> String {
-    let s = |k: &str| res.get(k).and_then(|v| v.as_str()).unwrap_or("");
-    let verdict = s("verdict");
-    let proof = s("proof");
-    if verdict == "not-proved" {
-        let detail = s("error");
-        return if detail.is_empty() {
-            "not proved: the checker accepted but Lean did not establish the theorem".into()
-        } else {
-            format!(
-                "not proved: the checker accepted but Lean did not establish the theorem: {detail}"
-            )
-        };
-    }
-    let theorem = !proof.is_empty() && !verdict.contains("checker");
-    if !verdict.starts_with("accept") {
-        let why = res
-            .get("why")
-            .map(|w| w.to_string())
-            .unwrap_or_else(|| s("error").to_string());
-        return format!("rejected: not shown equivalent {why}")
-            .trim_end()
-            .to_string();
-    }
-    let safe = res.get("safe").and_then(|v| v.as_bool());
-    if theorem && proof == "total" && safe != Some(false) {
-        return "safe and equivalent: a Lean theorem (total: both functions terminate, are memory safe, and agree)".into();
-    }
-    let what = if theorem {
-        format!("equivalent: a Lean theorem ({proof})")
-    } else {
-        "equivalent by the checker (no Lean theorem yet)".into()
-    };
-    let note = [s("safe_error"), s("safe_note")]
-        .into_iter()
-        .find(|x| !x.is_empty())
-        .unwrap_or("the functions have no typed signatures (add #: signatures for memory safety)");
-    format!("{what}; memory safety not established: {note}")
 }
 
 /// `--strategy dag` when the shared-graph checkers did not accept (or do not apply): a

@@ -1,10 +1,10 @@
 //! Untrusted derivation production using the relational checker's RV64 symbolic step.
 
 use crate::certificate::T;
-use crate::check::{
+use crate::checker::straight_line::{
     Atom, Graph, Side, SymbolicStep, V, branch_cond, smt_equal_under, symbolic_entry, symbolic_step,
 };
-use crate::emu::Code;
+use crate::isa::rv64::emu::Code;
 use clap::Args;
 use nocompiler_rv::isa::{BrOp, Instr, ROp};
 use std::collections::BTreeMap;
