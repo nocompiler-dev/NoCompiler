@@ -1,6 +1,7 @@
 import Person.Program.Original
 import Person.Requant.Defs
-import NoCompiler.Deployment.RV64.ControlFlow.Cfi
+import NoCompiler.Deployment.Analysis.ControlFlow.RV64.Cfi
+open NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64
 
 /-!
 H-cfi's static part for person **discharged by a scan of the original's image**
@@ -13,7 +14,7 @@ region do not land strictly inside it), and the start state is not in the region
 -/
 namespace Person.Generated.Scan.Cfi
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf Person.Program.Original
+open NoCompiler.Deployment.ELF.RV64 Person.Program.Original
 open Person.Requant.Defs (fnL)
 
 /-- requant's region. -/
@@ -77,7 +78,7 @@ theorem scan (pc : Word) : cfiOk imgL.fetch (regionDL fnL []) fnL.entry pc = tru
   cfiOk_strict _ (by rw [regD]; decide) (scan_strict pc)
 
 /-- The start state is not in the region. -/
-theorem atEntry0 (inL : Linux.Input) (chL : LinuxRV64.Choice) (fp : NoCompiler.Reg → Word) :
+theorem atEntry0 (inL : NoCompiler.Deployment.Linux.RV64.Input) (chL : NoCompiler.Deployment.Linux.RV64.Choice) (fp : NoCompiler.Reg → Word) :
     AtEntry (regionDL fnL []) fnL.entry (initM elfL inL chL fp) := by
   intro _ h
   rw [regD] at h

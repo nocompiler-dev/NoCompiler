@@ -1,4 +1,5 @@
-import NoCompiler.Deployment.RV64.Elf.Basic
+import NoCompiler.Deployment.ELF.RV64.Basic
+open NoCompiler.Deployment.ELF
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -17,7 +18,7 @@ set_option maxRecDepth 100000
 
 namespace Person.Program.Original
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.Deployment.ELF.RV64
 
 /-! ## The files -/
 

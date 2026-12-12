@@ -48,7 +48,7 @@ pub fn export(req: &ExportRequest) -> Result<Value, String> {
                 .into(),
         );
     };
-    let args = crate::l4gen::L4Args {
+    let args = crate::deployment::replacement::generate::L4Args {
         region: format!("{}:{}", req.elf.display(), req.func),
         cand: cand.display().to_string(),
         name: instance_name(req),
@@ -79,9 +79,9 @@ pub struct ExportFileRequest {
 }
 
 /// `nocompiler proof export`: one Lean file of definitions and the ELF binding
-/// (`l4gen/export.rs`), whatever the checkers say; the report names its constants.
+/// (`generate/export.rs`), whatever the checkers say; the report names its constants.
 pub fn export_file(req: &ExportFileRequest) -> Result<Value, String> {
-    use crate::l4gen::export;
+    use crate::deployment::replacement::generate::export;
     let ns = match &req.namespace {
         Some(n) => {
             export::check_namespace(n)?;
@@ -92,7 +92,7 @@ pub fn export_file(req: &ExportFileRequest) -> Result<Value, String> {
     let Some(cand) = &req.candidate else {
         return export::export_code(&req.target, &req.out, Some(&ns));
     };
-    let args = crate::l4gen::L4Args {
+    let args = crate::deployment::replacement::generate::L4Args {
         region: req.target.clone(),
         cand: cand.display().to_string(),
         name: "Export".into(),
@@ -146,7 +146,7 @@ pub fn expected_for(
     Ok(ExpectedStatement {
         imports: vec![
             format!("L4Gen.{name}.Region"),
-            "NoCompiler.Deployment.RV64.Liveness.Dead".into(),
+            "NoCompiler.Deployment.Analysis.Liveness.RV64.Dead".into(),
         ],
         definitions: s("opens")?,
         statement: s("statement")?,
@@ -182,11 +182,14 @@ mod tests {
 
     #[test]
     fn obligation_statement_names_the_instance() {
-        let s = crate::l4gen::region_obligation("10, 1, 2");
+        let s = crate::deployment::replacement::generate::region_obligation("10, 1, 2");
         assert!(
             s.contains("RegionEqV codeL codeR (regionDL fnL []) fnL.entry (sigPreRdV fnL fnR T)")
         );
         assert!(s.contains("(obsOf [10, 1, 2])"));
-        assert!(crate::l4gen::obligation_opens("L4Gen.X").ends_with("open L4Gen.X.R"));
+        assert!(
+            crate::deployment::replacement::generate::obligation_opens("L4Gen.X")
+                .ends_with("open L4Gen.X.R")
+        );
     }
 }

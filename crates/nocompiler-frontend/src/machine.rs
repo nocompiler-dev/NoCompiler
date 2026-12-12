@@ -8,9 +8,9 @@
 //! two-operand branches so the same abstract domains, loop invariant synthesis,
 //! struct invariant discovery, and CHC pruning run uniformly across all ISAs.
 use crate::target::Target;
+use nocompiler_typed::rv64::isa::Rv64Reg;
 use nocompiler_typed::{
     a64::parse as a64,
-    checker::cfg::ControlFlow,
     rv64::asm,
     rv64::isa::{BrOp, IOp, Instr, LdOp, RA, ROp, Reg, SP, ShOp, StOp, Target as RvTarget, ZERO},
     thumb::parse as thumb,
@@ -423,7 +423,7 @@ pub struct MachineFunc {
 
 impl MachineFunc {
     pub fn from_rv64(func: &asm::Func) -> Self {
-        let cfg = ControlFlow::new(func);
+        let cfg = nocompiler_typed::rv64::cfg::control_flow(func);
         let points = func
             .instrs
             .iter()

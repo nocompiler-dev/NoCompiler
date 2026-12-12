@@ -588,7 +588,7 @@ run = ["{bin}/nocompiler", "equiv", "prove", "lean/RelTests/deployment-fixtures/
 id = "lean-elf-image"
 label = "semantic-negative"
 plan = "§4 binding: an ET_REL input"
-what = "Deployment.Image.parse rejects ET_REL, ET_CORE, big-endian, unknown headers, an entry outside executable bytes, a load past the file"
+what = "Deployment.ELF.Image.parse rejects ET_REL, ET_CORE, big-endian, unknown headers, an entry outside executable bytes, a load past the file"
 lean = "RelTests.ElfImage"
 
 [[case]]

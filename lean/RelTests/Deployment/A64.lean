@@ -1,21 +1,22 @@
 import RelTests.Deployment.Fixtures
 import NoCompiler.ISA.AArch64.Rel.Main
-import NoCompiler.Deployment.LinuxA64
-import NoCompiler.Deployment.AArch64
+import NoCompiler.Deployment.Linux.AArch64.Basic
+import NoCompiler.Deployment.Binding.AArch64Ready
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Call
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Load
+open NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 
 namespace NoCompiler.Deployment.Fixtures.Arm
-open Arm64 NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed NoCompiler.Deployment.AArch64
+open Arm64 NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed NoCompiler.Deployment.Binding
 
 private def binary (extra : Bool) : Elf := if extra then armRight else armLeft
 private def code (extra : Bool) : Code := if extra then armRightCode else armLeftCode
 private def domain (extra : Bool) : Dom := [((code extra).base,4*(code extra).words.size)]
 private def sysLoadPc (extra : Bool) : Word := (code extra).base + if extra then 8 else 4
-private def grant (_ : Linux.Input) (s : Arm64.State) : NoCompiler.Perm := ⟨[⟨s.sp,8⟩],[]⟩
-private def post (a : Linux.Input) (s t : Arm64.State) : Prop :=
+private def grant (_ : NoCompiler.Deployment.Linux.RV64.Input) (s : Arm64.State) : NoCompiler.Perm := ⟨[⟨s.sp,8⟩],[]⟩
+private def post (a : NoCompiler.Deployment.Linux.RV64.Input) (s t : Arm64.State) : Prop :=
   t.status = .Exited (BitVec.ofNat 64 a.argv.length) ∧ t.trace = [] ∧ t.mem = s.mem ∧ t.fs = s.fs
 
 private theorem imageOK (extra : Bool) : codeCheck (binary extra) (code extra) = true := by
@@ -25,9 +26,9 @@ private theorem imageOK (extra : Bool) : codeCheck (binary extra) (code extra) =
 
 set_option maxRecDepth 32000 in
 private theorem ready (extra : Bool) :
-    Ready (LinuxA64.target testPolicy (binary extra)) (code extra) grant :=
-  (LinuxA64.ready (by cases extra <;> rfl) (imageOK extra)
-    (fun _ _ legal => Linux.argcGrantFits legal)).2
+    NoCompiler.Deployment.Binding.AArch64.Ready (NoCompiler.Deployment.Linux.AArch64.target testPolicy (binary extra)) (code extra) grant :=
+  (NoCompiler.Deployment.Linux.AArch64.ready (by cases extra <;> rfl) (imageOK extra)
+    (fun _ _ legal => NoCompiler.Deployment.Linux.RV64.argcGrantFits legal)).2
 
 private theorem advance {c : Code} {P : NoCompiler.Perm} {D : Dom} {s t : Arm64.State} {i : Arm64.Instr}
     (inD : D.mem s.pc) (live : s.status = .Running) (fetch : instrAt c s.pc = some i)
@@ -71,10 +72,10 @@ private theorem exitOnly {c : Code} {P : NoCompiler.Perm} {D : Dom} {s : Arm64.S
     · contradiction
 
 private theorem body (extra : Bool) :
-    (LinuxA64.target testPolicy (binary extra)).Covers (fun a s => NoCompiler.ISA.AArch64.Exec
+    (NoCompiler.Deployment.Linux.AArch64.target testPolicy (binary extra)).Covers (fun a s => NoCompiler.ISA.AArch64.Exec
       (code extra) (grant a s) (domain extra) (post a s) s) := by
   intro a w legal
-  let s := LinuxA64.initial (binary extra) a w
+  let s := NoCompiler.Deployment.Linux.AArch64.initial (binary extra) a w
   let n := BitVec.ofNat 64 a.argv.length
   let t := (s.writeReg64 (.gpr 0#5) n).advancePC
   let u := (if extra then t.writeReg64 (.gpr 0#5) n else t).setPC (sysLoadPc extra)
@@ -83,7 +84,7 @@ private theorem body (extra : Bool) :
     change (binary extra).entry = (code extra).base
     cases extra <;> decide +kernel
   have live : s.status = .Running := rfl
-  have read : s.mem.read64 s.sp = n := LinuxA64.argc legal.2
+  have read : s.mem.read64 s.sp = n := NoCompiler.Deployment.Linux.AArch64.argc legal.2
   have sAligned : Arm64.checkAddrSPAligned s (.Offset .sp 0#64) = true := by
     have h := legal.2.spAligned
     change (w.sp &&& 15#64 == 0#64) = true
@@ -137,7 +138,7 @@ private theorem body (extra : Bool) :
   have f3 : instrAt (code extra) (sysLoadPc extra+4) = some (.system false 0#16) := by cases extra <;> decide
   have xv : xr v 0 = n := by cases h : extra <;> simp [xr,v,u,t,h,
     Arm64.State.writeReg64,Arm64.State.advancePC,Arm64.State.setPC,RegFile.read,RegFile.write]
-  have trace : v.trace = [] := by cases h : extra <;> simp [v,u,t,h,Arm64.State.setPC,Arm64.State.advancePC,Arm64.State.writeReg64,s,LinuxA64.initial]
+  have trace : v.trace = [] := by cases h : extra <;> simp [v,u,t,h,Arm64.State.setPC,Arm64.State.advancePC,Arm64.State.writeReg64,s,NoCompiler.Deployment.Linux.AArch64.initial]
   have r3 := exitOnly (P := grant a s) (s := v) d3 ulive f3 rfl trace
   have mem : v.mem = s.mem := by cases h : extra <;> simp [v,u,t,h,Arm64.State.setPC,Arm64.State.advancePC,Arm64.State.writeReg64]
   have fs : v.fs = s.fs := by cases h : extra <;> simp [v,u,t,h,Arm64.State.setPC,Arm64.State.advancePC,Arm64.State.writeReg64]
@@ -147,9 +148,9 @@ private theorem body (extra : Bool) :
   exact r0.trans fun _ e => e.symm ▸ r1.trans fun _ e => e.symm ▸ r2.trans fun _ e => e.symm ▸ finalRun
 
 /-- Apply the existing machine theorem directly to the ELF-derived state. -/
-theorem whole (extra : Bool) (a : Linux.Input) (w : LinuxA64.Choice)
-    (legal : (LinuxA64.target testPolicy (binary extra)).legal a w) (h : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
-    let s := LinuxA64.initial (binary extra) a w
+theorem whole (extra : Bool) (a : NoCompiler.Deployment.Linux.RV64.Input) (w : NoCompiler.Deployment.Linux.AArch64.Choice)
+    (legal : (NoCompiler.Deployment.Linux.AArch64.target testPolicy (binary extra)).legal a w) (h : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
+    let s := NoCompiler.Deployment.Linux.AArch64.initial (binary extra) a w
     ∀ t, NoCompiler.ISA.AArch64.HwRun svc (domain extra) s t → ¬ InD (domain extra) t → post a s t := by
   intro s t run final
   have bound := ready extra
@@ -170,10 +171,10 @@ private theorem finishedRun {c : Code} {P : NoCompiler.Perm} {D : Dom}
     obtain ⟨t, run, final⟩ := ih v allowed (NoCompiler.ISA.AArch64.Adequacy.step_loaded allowed protectedCode loaded)
     exact ⟨t, .step inside hardware run, final⟩
 
-theorem finishes (extra : Bool) (input : Linux.Input) (choice : LinuxA64.Choice)
-    (legal : (LinuxA64.target testPolicy (binary extra)).legal input choice)
+theorem finishes (extra : Bool) (input : NoCompiler.Deployment.Linux.RV64.Input) (choice : NoCompiler.Deployment.Linux.AArch64.Choice)
+    (legal : (NoCompiler.Deployment.Linux.AArch64.target testPolicy (binary extra)).legal input choice)
     (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
-    ∃ t, NoCompiler.ISA.AArch64.HwRun svc (domain extra) (LinuxA64.initial (binary extra) input choice) t ∧
+    ∃ t, NoCompiler.ISA.AArch64.HwRun svc (domain extra) (NoCompiler.Deployment.Linux.AArch64.initial (binary extra) input choice) t ∧
       ¬ InD (domain extra) t :=
   let bound := ready extra
   finishedRun handler (body extra input choice legal) (bound.loaded input choice legal)
@@ -181,14 +182,14 @@ theorem finishes (extra : Bool) (input : Linux.Input) (choice : LinuxA64.Choice)
 
 /-- Compare the process exit observations under the checked SVC contract,
     with independent ELF, stack, and random bytes on each side. -/
-theorem independentExit (leftInput rightInput : Linux.Input)
+theorem independentExit (leftInput rightInput : NoCompiler.Deployment.Linux.RV64.Input)
     (same : leftInput.SameInvocation rightInput)
-    (left : LinuxA64.Choice) (right : LinuxA64.Choice)
-    (leftLegal : (LinuxA64.target testPolicy armLeft).legal leftInput left)
-    (rightLegal : (LinuxA64.target testPolicy armRight).legal rightInput right)
+    (left : NoCompiler.Deployment.Linux.AArch64.Choice) (right : NoCompiler.Deployment.Linux.AArch64.Choice)
+    (leftLegal : (NoCompiler.Deployment.Linux.AArch64.target testPolicy armLeft).legal leftInput left)
+    (rightLegal : (NoCompiler.Deployment.Linux.AArch64.target testPolicy armRight).legal rightInput right)
     (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) {l r : Arm64.State}
-    (runL : NoCompiler.ISA.AArch64.HwRun svc (domain false) (LinuxA64.initial armLeft leftInput left) l)
-    (runR : NoCompiler.ISA.AArch64.HwRun svc (domain true) (LinuxA64.initial armRight rightInput right) r)
+    (runL : NoCompiler.ISA.AArch64.HwRun svc (domain false) (NoCompiler.Deployment.Linux.AArch64.initial armLeft leftInput left) l)
+    (runR : NoCompiler.ISA.AArch64.HwRun svc (domain true) (NoCompiler.Deployment.Linux.AArch64.initial armRight rightInput right) r)
     (endL : ¬ InD (domain false) l) (endR : ¬ InD (domain true) r) :
     l.status = r.status ∧ l.trace = r.trace := by
   obtain ⟨exitL, traceL, _, _⟩ := whole false leftInput left leftLegal handler l runL endL
@@ -197,18 +198,18 @@ theorem independentExit (leftInput rightInput : Linux.Input)
 
 set_option maxRecDepth 32000 in
 example (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
-    let left : LinuxA64.Choice := ⟨lowerStack armLeft, {}⟩
-    let right : LinuxA64.Choice := ⟨upperStack armRight, {}⟩
+    let left : NoCompiler.Deployment.Linux.AArch64.Choice := ⟨lowerStack armLeft, {}⟩
+    let right : NoCompiler.Deployment.Linux.AArch64.Choice := ⟨upperStack armRight, {}⟩
     let inputR := { sample with randomBytes := 99 }
     ∃ l r,
-      NoCompiler.ISA.AArch64.HwRun svc (domain false) (LinuxA64.initial armLeft sample left) l ∧
-      NoCompiler.ISA.AArch64.HwRun svc (domain true) (LinuxA64.initial armRight inputR right) r ∧
+      NoCompiler.ISA.AArch64.HwRun svc (domain false) (NoCompiler.Deployment.Linux.AArch64.initial armLeft sample left) l ∧
+      NoCompiler.ISA.AArch64.HwRun svc (domain true) (NoCompiler.Deployment.Linux.AArch64.initial armRight inputR right) r ∧
       (¬ InD (domain false) l) ∧ (¬ InD (domain true) r) ∧
       l.status = r.status ∧ l.trace = r.trace := by
   intro left right inputR
-  have legalL : (LinuxA64.target testPolicy armLeft).legal sample left :=
+  have legalL : (NoCompiler.Deployment.Linux.AArch64.target testPolicy armLeft).legal sample left :=
     ⟨rfl, armLeftLegal⟩
-  have legalR : (LinuxA64.target testPolicy armRight).legal inputR right :=
+  have legalR : (NoCompiler.Deployment.Linux.AArch64.target testPolicy armRight).legal inputR right :=
     ⟨rfl, armRightLegal.withRandomBytes 99⟩
   obtain ⟨l, runL, endL⟩ := finishes false sample left legalL handler
   obtain ⟨r, runR, endR⟩ := finishes true inputR right legalR handler
@@ -222,7 +223,7 @@ private def leafBytes (extra : Bool) : ByteArray :=
   if extra then deployment_elf "aarch64-leaf-right.elf" else deployment_elf "aarch64-leaf-left.elf"
 
 private def leafElf (extra : Bool) : Elf :=
-  (parseElfWith LinuxA64.pageRules 183 (leafBytes extra)).getD (binary extra)
+  (parseElfWith NoCompiler.Deployment.Linux.AArch64.pageRules 183 (leafBytes extra)).getD (binary extra)
 
 private def leafCode (extra : Bool) : Code :=
   if extra then ⟨0x180078, #[0x91000400, 0x91000400, 0xd65f03c0]⟩
@@ -337,18 +338,18 @@ private theorem projectRun (extra : Bool) {s t : Arm64.State}
         subst i
         cases kind
 
-private def leafEntry (extra : Bool) (input : Linux.Input) (choice : LinuxA64.Choice)
+private def leafEntry (extra : Bool) (input : NoCompiler.Deployment.Linux.RV64.Input) (choice : NoCompiler.Deployment.Linux.AArch64.Choice)
     (arg link : Word) : Arm64.State :=
-  let s := (LinuxA64.initial (leafElf extra) input choice).writeReg64 (.gpr 0#5) arg
+  let s := (NoCompiler.Deployment.Linux.AArch64.initial (leafElf extra) input choice).writeReg64 (.gpr 0#5) arg
   s.writeReg64 (.gpr 30#5) link
 
 /-- The ordinary relational checker compares the separately loaded AArch64
 leaf bodies. Each entry has its own stack and initial memory. The function
 call supplies the shared x0 argument and return address in x30. -/
 theorem checkedIndependentArmLeaves
-    (leftInput rightInput : Linux.Input) (left right : LinuxA64.Choice)
-    (_leftLegal : (LinuxA64.target testPolicy (leafElf false)).legal leftInput left)
-    (_rightLegal : (LinuxA64.target testPolicy (leafElf true)).legal rightInput right)
+    (leftInput rightInput : NoCompiler.Deployment.Linux.RV64.Input) (left right : NoCompiler.Deployment.Linux.AArch64.Choice)
+    (_leftLegal : (NoCompiler.Deployment.Linux.AArch64.target testPolicy (leafElf false)).legal leftInput left)
+    (_rightLegal : (NoCompiler.Deployment.Linux.AArch64.target testPolicy (leafElf true)).legal rightInput right)
     (arg link : Word) (outsideL : ¬ (leafDom false).mem link)
     (outsideR : ¬ (leafDom true).mem link) (linkAligned : aligned link 4)
     {l r : Arm64.State} :
@@ -359,8 +360,8 @@ theorem checkedIndependentArmLeaves
       NoCompiler.ISA.AArch64.Rel.Run (leafCode true) (leafDom true) r₀ r →
       l.pc = r.pc ∧ l.status = r.status ∧ xr l 0 = xr r 0) := by
   intro l₀ r₀
-  refine ⟨LinuxA64.loaded (leafBound false) leftInput left.toLayout,
-    LinuxA64.loaded (leafBound true) rightInput right.toLayout, ?_⟩
+  refine ⟨NoCompiler.Deployment.Linux.AArch64.loaded (leafBound false) leftInput left.toLayout,
+    NoCompiler.Deployment.Linux.AArch64.loaded (leafBound true) rightInput right.toLayout, ?_⟩
   intro runL runR
   have oneEntry : project r₀ = (project l₀).setPC (leafCode true).base := rfl
   have entry : NoCompiler.ISA.AArch64.Rel.RelEntry (leafDom false) (leafDom true) (project l₀) :=
@@ -374,8 +375,8 @@ theorem checkedIndependentArmLeaves
     simpa [NoCompiler.ISA.AArch64.reg, project, xr, RegFile.read, RegFile.write] using h⟩
 
 private theorem leafLayouts :
-    Linux.Legal testPolicy (leafElf false) sample (lowerStack (leafElf false)) ∧
-    Linux.Legal testPolicy (leafElf true) sample (upperStack (leafElf true)) := by
+    NoCompiler.Deployment.Linux.RV64.Legal testPolicy (leafElf false) sample (lowerStack (leafElf false)) ∧
+    NoCompiler.Deployment.Linux.RV64.Legal testPolicy (leafElf true) sample (upperStack (leafElf true)) := by
   refine ⟨?_,?_⟩
   all_goals constructor
   all_goals first
@@ -391,8 +392,8 @@ private theorem leafLayouts :
       exact List.mem_append_right _ member
 
 example :
-    ∃ left right, (LinuxA64.target testPolicy (leafElf false)).legal sample left ∧
-      (LinuxA64.target testPolicy (leafElf true)).legal {sample with randomBytes := 99} right ∧
+    ∃ left right, (NoCompiler.Deployment.Linux.AArch64.target testPolicy (leafElf false)).legal sample left ∧
+      (NoCompiler.Deployment.Linux.AArch64.target testPolicy (leafElf true)).legal {sample with randomBytes := 99} right ∧
       left.sp ≠ right.sp := by
   refine ⟨⟨lowerStack (leafElf false), {}⟩, ⟨upperStack (leafElf true), {}⟩,
     ⟨rfl,leafLayouts.1⟩, ⟨rfl,leafLayouts.2.withRandomBytes 99⟩, ?_⟩

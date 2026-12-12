@@ -146,7 +146,7 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
             &[f.as_str()],
         );
     }
-    let e = nocompiler_rv::elf::Elf::parse(&bytes).map_err(|e| e.to_string())?;
+    let e = nocompiler_format::elf64::Elf::parse(&bytes).map_err(|e| e.to_string())?;
     let text_sec = e
         .sections
         .iter()
@@ -283,7 +283,7 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
                         && !s.name.is_empty()
                         && !s.name.starts_with("__rl_")
                         && !s.name.starts_with('$')
-                        && s.name != crate::l4gen::FALLBACK
+                        && s.name != crate::deployment::replacement::generate::FALLBACK
                         && defined(&s.name)
                 }) {
                     let cn = size_of(cs.value, cs.size);

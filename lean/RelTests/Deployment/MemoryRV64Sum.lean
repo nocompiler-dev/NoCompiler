@@ -1,5 +1,6 @@
 import RelTests.Deployment.MemoryRV64SumCertificate
 import RelTests.Deployment.MemoryChecks
+open NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement
 open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Fixtures.Memory
@@ -54,16 +55,16 @@ private theorem rvSumRightSafe (T : Typed.TokEnv) :
 
 set_option maxHeartbeats 0 in
 /-- Apply the relational certificate to independently loaded sum functions. -/
-theorem rvSumIndependentHardware (inputL inputR : Linux.Input) (left right : LinuxRV64.Choice)
-    (_legalL : (LinuxRV64.target testPolicy (rvSumElf false)).legal inputL left)
-    (_legalR : (LinuxRV64.target testPolicy (rvSumElf true)).legal inputR right)
+theorem rvSumIndependentHardware (inputL inputR : NoCompiler.Deployment.Linux.RV64.Input) (left right : NoCompiler.Deployment.Linux.RV64.Choice)
+    (_legalL : (NoCompiler.Deployment.Linux.RV64.target testPolicy (rvSumElf false)).legal inputL left)
+    (_legalR : (NoCompiler.Deployment.Linux.RV64.target testPolicy (rvSumElf true)).legal inputR right)
     (T : Typed.TokEnv) (argsL argsR : Logic.Val × Typed.TokFp) (ρ : Rel.Env) :
-    let sL := LinuxRV64.initial (rvSumElf false) inputL left
-    let sR := LinuxRV64.initial (rvSumElf true) inputR right
+    let sL := NoCompiler.Deployment.Linux.RV64.initial (rvSumElf false) inputL left
+    let sR := NoCompiler.Deployment.Linux.RV64.initial (rvSumElf true) inputR right
     let PL := ((rvSumLeftTyped.sig.spec T).perm argsL sL)
     let PR := ((rvSumRightTyped.sig.spec T).perm argsR sR)
-    Linux.GrantFits (rvSumElf false) left.toLayout PL →
-    Linux.GrantFits (rvSumElf true) right.toLayout PR →
+    NoCompiler.Deployment.Linux.RV64.GrantFits (rvSumElf false) left.toLayout PL →
+    NoCompiler.Deployment.Linux.RV64.GrantFits (rvSumElf true) right.toLayout PR →
     Entry (body rvSumL) leftBase sL → rvSumLeftTyped.sig.Pre T argsL.1 argsL.2 sL →
     Entry (body rvSumR) rightBase sR → rvSumRightTyped.sig.Pre T argsR.1 argsR.2 sR →
     NoCompiler.Rel.Gen.Ctx (M := NoCompiler.ISA.RV64.Rel.traceMach sL.trace) NoCompiler.ISA.RV64.Rel.Lowered.isa ρ sL (body rvSumL) (body rvSumR) 9 sR.mem →
@@ -75,9 +76,9 @@ theorem rvSumIndependentHardware (inputL inputR : Linux.Input) (left right : Lin
   intro sL sR PL PR fitsL fitsR entryL preL entryR preR ctx repL repR pre memory l r runL runR endL endR
   have execL := rvSumLeftSafe T argsL sL entryL preL
   have execR := rvSumRightSafe T argsR sR entryR preR
-  have relL := rvRunOfHardware execL (codeCheck_loaded (rvSumBound false) (Linux.initialBacking inputL left.toLayout))
+  have relL := rvRunOfHardware execL (codeCheck_loaded (rvSumBound false) (NoCompiler.Deployment.Linux.RV64.initialBacking inputL left.toLayout))
     (deploymentCodeProtected (rvSumBound false) fitsL) runL endL
-  have relR := rvRunOfHardware execR (codeCheck_loaded (rvSumBound true) (Linux.initialBacking inputR right.toLayout))
+  have relR := rvRunOfHardware execR (codeCheck_loaded (rvSumBound true) (NoCompiler.Deployment.Linux.RV64.initialBacking inputR right.toLayout))
     (deploymentCodeProtected (rvSumBound true) fitsR) runR endR
   have result := NoCompiler.Rel.Gen.checkWith_sound_using (M := NoCompiler.ISA.RV64.Rel.traceMach sL.trace) (Inv := rvSumRead.Holds)
     (NoCompiler.ISA.RV64.Rel.traceSym sL.trace) rvSumDecSound rvSumCheckCertified

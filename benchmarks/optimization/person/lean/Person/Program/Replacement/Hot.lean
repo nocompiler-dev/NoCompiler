@@ -1,6 +1,7 @@
 import Person.Requant.Region
 import Person.Conv.Guard.Basic
-import NoCompiler.Deployment.RV64.Liveness.DeadRegion
+import NoCompiler.Deployment.Replacement.InPlace.RV64.RegionMatch
+open NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -27,7 +28,7 @@ hot region's entry precondition `Prc`, so it is among the entry obligations (`he
 
 namespace Person.Program.Replacement.Hot
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Deployment.RV64
+
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open Person.Requant.Defs (fnL)
 open Person.Requant.Region (obsV)

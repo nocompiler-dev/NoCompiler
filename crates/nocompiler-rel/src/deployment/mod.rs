@@ -11,3 +11,4 @@
 pub(crate) mod analysis;
 pub(crate) mod elf;
 pub mod image;
+pub mod replacement;

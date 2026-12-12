@@ -5,7 +5,7 @@
 //! llvm-mc, `tests/semantics.rs` checks the Lean decoder and semantics against
 //! it and against qemu-riscv64, `tests/sail.rs` against the Sail model.
 
-pub mod elf;
+use nocompiler_format::elf64 as elf;
 pub mod isa;
 
 /// ELF `e_flags` bit for the C extension.

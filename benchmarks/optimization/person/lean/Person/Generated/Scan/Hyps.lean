@@ -1,5 +1,6 @@
 import Person.Generated.Scan.Cfi
-import NoCompiler.Deployment.RV64.Sys
+import NoCompiler.Deployment.Linux.RV64.Sys
+open NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Linux.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -19,13 +20,13 @@ set_option maxRecDepth 100000
 
 namespace Person.Generated.Scan.Hyps
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.Deployment.ELF.RV64
 open Person.Program.Original
 open Person.Requant.Defs (fnL)
 
 /-- requant's call sites in person-orig: the `jalr ra, off(ra)` of every `auipc ra` + `jalr ra`
     pair whose target is `0x8dbf4`, at any 2-aligned pc of the text (found by the generator's scan,
-    crates/nocompiler-rel/src/l4gen.rs; a list of 12 read off llvm-objdump missed six). -/
+    crates/nocompiler-rel/src/deployment/replacement/generate.rs; a list of 12 read off llvm-objdump missed six). -/
 def callSites : List Word :=
   [0x8c798, 0x8c964, 0x8ca1c, 0x8cafc, 0x8cb98, 0x8cc3c, 0x8d628, 0x8d808, 0x8d8cc, 0x8d9b8,
     0x8da60, 0x8db10, 0x8f468, 0x8f614, 0x8f71c, 0x8f80c, 0x8f8e8, 0x931c0]
@@ -59,7 +60,7 @@ theorem entry_mem : (regionDL fnL []).mem fnL.entry := by rw [region_eq]; decide
 
 theorem zero_out : ¬ (regionDL fnL []).mem 0 := by rw [region_eq]; decide
 
-theorem init_out {inL : Linux.Input} {chL : LinuxRV64.Choice} {fp : NoCompiler.Reg → Word} :
+theorem init_out {inL : NoCompiler.Deployment.Linux.RV64.Input} {chL : NoCompiler.Deployment.Linux.RV64.Choice} {fp : NoCompiler.Reg → Word} :
     EntInv (regionDL fnL []) fnL.entry (initM elfL inL chL fp) := by
   intro _ hD
   have : (initM elfL inL chL fp).integer.pc = 0x8341c := rfl

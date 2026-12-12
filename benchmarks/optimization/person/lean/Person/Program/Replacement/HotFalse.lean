@@ -1,7 +1,8 @@
 import Person.Program.Replacement.Hot
 import Person.Conv.Guard.Image
 import Person.Conv.Guard.Read
-import NoCompiler.Deployment.RV64.OutOfPlace.Basic
+import NoCompiler.Deployment.Replacement.OutOfPlace.Basic
+open NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvHot: the guard false (`GuardFalseM`)
@@ -24,8 +25,8 @@ fact) and every changed byte below `0x10f000` (`hZ`) it reads none of them.
 
 namespace Person.Program.Replacement.HotFalse
 open Person.Program.Replacement.Hot
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
-open NoCompiler.Deployment.RV64.OutOfPlace.Zone (jal_step bindJumpB)
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.Replacement.OutOfPlace.RV64.Zone (jal_step bindJumpB)
 open Person.Conv.Guard.ImageCode (codeI DI eI codeA DA eA certAlI)
 open Person.Conv.Guard.Image (guard_false_img stepA stepA_pc codeA_run)
 

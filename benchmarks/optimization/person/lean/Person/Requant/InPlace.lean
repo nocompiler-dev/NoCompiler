@@ -1,6 +1,7 @@
 import Person.Requant.Image
 import Person.Requant.Region
-import NoCompiler.Deployment.RV64.Liveness.DeadEntry
+import NoCompiler.Deployment.Analysis.Liveness.RV64.DeadEntry
+open NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -50,7 +51,7 @@ set_option maxRecDepth 100000
 namespace Person.Requant.InPlace
 open Person.Requant.Image
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.Deployment.ELF.RV64
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open Person.Program.Original (elfL imgL fetchL byteL imgL_size)
 open Person.Requant.Defs (fnL fnR)
@@ -63,8 +64,8 @@ open Person.Requant.Region (obsV region_equiv)
     initial state is matched by the candidate's from its own, the results equal but for memory in
     the 140 replaced bytes and the registers still dead (`K`; a finished process is observed
     by its trace, exit and memory). Hypotheses: see the module's doc. -/
-theorem person_l4_fast (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64.Choice}
-    (h : Linux.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
+theorem person_l4_fast (E : SysEnv) {inL inR : NoCompiler.Deployment.Linux.RV64.Input} {chL chR : NoCompiler.Deployment.Linux.RV64.Choice}
+    (h : NoCompiler.Deployment.Linux.RV64.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
     (fp : NoCompiler.Reg → Word) (T : Typed.TokEnv) (K : DeadMap) (J : List Word)
     -- checked by the tool: the dead map's scan of the original outside the region
     (hdead : deadOkXE imgL.fetch (regionDL fnL []) K J = true)
@@ -92,8 +93,8 @@ theorem person_l4_fast (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64
 /-- **person L4, the fast requant candidate, preserving the original's behaviour**: as
     `person_l4_fast`, without H-safe and H-term. Whenever the original finishes without a fault,
     the candidate finishes, each result related to an original one. -/
-theorem person_l4_fast_cond (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64.Choice}
-    (h : Linux.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
+theorem person_l4_fast_cond (E : SysEnv) {inL inR : NoCompiler.Deployment.Linux.RV64.Input} {chL chR : NoCompiler.Deployment.Linux.RV64.Choice}
+    (h : NoCompiler.Deployment.Linux.RV64.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
     (fp : NoCompiler.Reg → Word) (T : Typed.TokEnv) (K : DeadMap) (J : List Word)
     -- checked by the tool: the dead map's scan of the original outside the region
     (hdead : deadOkXE imgL.fetch (regionDL fnL []) K J = true)

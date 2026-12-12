@@ -1,5 +1,6 @@
-import NoCompiler.Deployment.RV64.ControlFlow.Cfi
+import NoCompiler.Deployment.Analysis.ControlFlow.RV64.Cfi
 import NoCompiler.ISA.RV64.Rel.LoweredSound
+open NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -9,7 +10,7 @@ their register and memory effects. -/
 namespace NoCompiler.ISA.RV64.Rel.MixedBlock
 open NoCompiler.Rel
 
-open NoCompiler.Machine NoCompiler.Deployment.RV64
+open NoCompiler.Machine
 open NoCompiler.ISA.RV64.Lowering (view sem evs)
 open NoCompiler.ISA.RV64.Lowering.Mixed (lowerInt outM lowerInt_run)
 

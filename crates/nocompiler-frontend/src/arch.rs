@@ -8,6 +8,7 @@ use crate::{
     machine::MachineFunc, memory, target::Target, thumb_arch,
 };
 use nocompiler_logic::integer::checked::lin::{Names, Var};
+use nocompiler_typed::rv64::isa::Rv64Reg;
 use nocompiler_typed::{
     a64,
     rv64::asm,

@@ -1,4 +1,5 @@
 import RelTests.Deployment.MemoryCopyCertificates
+open NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF
 open NoCompiler.Machine
 open NoCompiler.ISA.RV64
 
@@ -12,20 +13,20 @@ private def binds (page : PageRules) (machine : Nat) (bytes : ByteArray) (c : Co
   | some elf => (elf.entry == c.base) && codeCheck elf c
   | none => false
 
-example : binds LinuxRV64.pageRules 243 (deployment_elf "rv64-sum-left.elf") rvSumL = true ∧
-    binds LinuxRV64.pageRules 243 (deployment_elf "rv64-sum-right.elf") rvSumR = true ∧
-    binds LinuxA64.pageRules 183 (deployment_elf "aarch64-sum-left.elf") armSumL = true ∧
-    binds LinuxA64.pageRules 183 (deployment_elf "aarch64-sum-right.elf") armSumR = true := by decide +kernel
+example : binds NoCompiler.Deployment.Linux.RV64.pageRules 243 (deployment_elf "rv64-sum-left.elf") rvSumL = true ∧
+    binds NoCompiler.Deployment.Linux.RV64.pageRules 243 (deployment_elf "rv64-sum-right.elf") rvSumR = true ∧
+    binds NoCompiler.Deployment.Linux.AArch64.pageRules 183 (deployment_elf "aarch64-sum-left.elf") armSumL = true ∧
+    binds NoCompiler.Deployment.Linux.AArch64.pageRules 183 (deployment_elf "aarch64-sum-right.elf") armSumR = true := by decide +kernel
 
-example : binds LinuxRV64.pageRules 243 (deployment_elf "rv64-copy-left.elf") rvCopyL = true ∧
-    binds LinuxRV64.pageRules 243 (deployment_elf "rv64-copy-right.elf") rvCopyR = true ∧
-    binds LinuxA64.pageRules 183 (deployment_elf "aarch64-copy-left.elf") armCopyL = true ∧
-    binds LinuxA64.pageRules 183 (deployment_elf "aarch64-copy-right.elf") armCopyR = true := by decide +kernel
+example : binds NoCompiler.Deployment.Linux.RV64.pageRules 243 (deployment_elf "rv64-copy-left.elf") rvCopyL = true ∧
+    binds NoCompiler.Deployment.Linux.RV64.pageRules 243 (deployment_elf "rv64-copy-right.elf") rvCopyR = true ∧
+    binds NoCompiler.Deployment.Linux.AArch64.pageRules 183 (deployment_elf "aarch64-copy-left.elf") armCopyL = true ∧
+    binds NoCompiler.Deployment.Linux.AArch64.pageRules 183 (deployment_elf "aarch64-copy-right.elf") armCopyR = true := by decide +kernel
 
-example : binds LinuxRV64.pageRules 243 (deployment_elf "rv64-memcpy-left.elf") rvMemcpyL = true ∧
-    binds LinuxRV64.pageRules 243 (deployment_elf "rv64-memcpy-right.elf") rvMemcpyR = true ∧
-    binds LinuxA64.pageRules 183 (deployment_elf "aarch64-memcpy-left.elf") armMemcpyL = true ∧
-    binds LinuxA64.pageRules 183 (deployment_elf "aarch64-memcpy-right.elf") armMemcpyR = true := by
+example : binds NoCompiler.Deployment.Linux.RV64.pageRules 243 (deployment_elf "rv64-memcpy-left.elf") rvMemcpyL = true ∧
+    binds NoCompiler.Deployment.Linux.RV64.pageRules 243 (deployment_elf "rv64-memcpy-right.elf") rvMemcpyR = true ∧
+    binds NoCompiler.Deployment.Linux.AArch64.pageRules 183 (deployment_elf "aarch64-memcpy-left.elf") armMemcpyL = true ∧
+    binds NoCompiler.Deployment.Linux.AArch64.pageRules 183 (deployment_elf "aarch64-memcpy-right.elf") armMemcpyR = true := by
   decide +kernel
 
 end

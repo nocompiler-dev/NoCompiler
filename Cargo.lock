@@ -498,6 +498,7 @@ dependencies = [
  "clap",
  "nocompiler-arch",
  "nocompiler-core",
+ "nocompiler-format",
  "nocompiler-ir",
  "nocompiler-logic",
  "nocompiler-proof",
@@ -528,6 +529,9 @@ dependencies = [
 [[package]]
 name = "nocompiler-rv"
 version = "0.1.5"
+dependencies = [
+ "nocompiler-format",
+]
 
 [[package]]
 name = "nocompiler-sla"
@@ -548,9 +552,9 @@ dependencies = [
  "libc",
  "nocompiler-arch",
  "nocompiler-core",
+ "nocompiler-format",
  "nocompiler-logic",
  "nocompiler-proof",
- "nocompiler-rv",
  "serde_json",
  "tempfile",
 ]

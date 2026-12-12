@@ -1,5 +1,6 @@
-import NoCompiler.Deployment.Image
+import NoCompiler.Deployment.ELF.Image
 import RelTests.Deployment.Fixtures
+open NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF NoCompiler.Deployment.ELF.Image
 
 /-! The ISA-free ELF image layer (`Deployment.Image`) on linked fixtures, checked by the kernel:
 ET_EXEC on RV64 and AArch64 (agreeing with the Linux loader model's parser), a dynamically linked
@@ -7,7 +8,7 @@ AArch64 PIE (ET_DYN + PT_INTERP + PT_DYNAMIC: accepted for byte binding), a 32-b
 executable (ELF32), and rejections: the relocatable object (ET_REL), and single-field mutations.
 Fixtures: `deployment-fixtures/build-image.sh`. -/
 namespace RelTests.ElfImage
-open NoCompiler.Deployment NoCompiler.Deployment.Image NoCompiler.Deployment.Fixtures
+open NoCompiler.Deployment NoCompiler.Deployment.Fixtures
 
 def pieBytes : ByteArray := deployment_elf "aarch64-pie.elf"
 def relBytes : ByteArray := deployment_elf "aarch64-sum.rel"
@@ -72,7 +73,7 @@ example : parse (poke rvLeftBytes (64 + 33) 0xff) = none := by decide +kernel
 
 end RelTests.ElfImage
 
-#print axioms NoCompiler.Deployment.Image.parse_byte_file
-#print axioms NoCompiler.Deployment.Image.parse_entry
-#print axioms NoCompiler.Deployment.Image.parse_type
-#print axioms NoCompiler.Deployment.Image.parse_perm
+#print axioms NoCompiler.Deployment.ELF.Image.parse_byte_file
+#print axioms NoCompiler.Deployment.ELF.Image.parse_entry
+#print axioms NoCompiler.Deployment.ELF.Image.parse_type
+#print axioms NoCompiler.Deployment.ELF.Image.parse_perm

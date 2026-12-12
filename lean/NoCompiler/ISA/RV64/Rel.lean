@@ -8,7 +8,6 @@ import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 import NoCompiler.ISA.RV64.Rel.Composition.CallObs
 import NoCompiler.ISA.RV64.Rel.Composition.CallProof
 import NoCompiler.ISA.RV64.Rel.Composition.Point
-import NoCompiler.ISA.RV64.Rel.Composition.RegionHand
 import NoCompiler.ISA.RV64.Rel.Equiv
 import NoCompiler.ISA.RV64.Rel.BvEquiv
 import NoCompiler.ISA.RV64.Rel.Dag.Basic

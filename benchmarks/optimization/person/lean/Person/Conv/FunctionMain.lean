@@ -1,5 +1,6 @@
 import Person.Conv.Contract
 import Person.Program.Replacement.HotFalse
+open NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -33,7 +34,7 @@ set_option maxRecDepth 100000
 
 namespace Person.Conv.FunctionMain
 open Person.Conv.Contract
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Machine NoCompiler.Rel.Replacement
 open Person.Program.Replacement.Hot (Drc ec Dc Dq)
 open Person.Conv.FinalImage (cLc cRcF)

@@ -1,11 +1,12 @@
 import RelTests.Deployment.Elf
-import NoCompiler.Deployment.BareMetal.Thumb.BootPrefix
-import NoCompiler.Deployment.BareMetal.Thumb.Flash
+import NoCompiler.Deployment.BareMetal.Armv7EM.BootPrefix
+import NoCompiler.Deployment.BareMetal.Armv7EM.Flash
+open NoCompiler.Deployment.BareMetal.Armv7EM.BootPrefix
 open NoCompiler.ISA.Armv7EM
 
 set_option maxRecDepth 32000
 
-namespace NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture
+namespace NoCompiler.Deployment.BareMetal.Armv7EM.BootPrefix.Fixture
 
 open NoCompiler.ISA.Armv7EM
 
@@ -13,18 +14,18 @@ def bytes : ByteArray := deployment_elf "thumb-init.elf"
 
 def candidateBytes : ByteArray := deployment_elf "thumb-replacement.elf"
 
-def imageOf (input : ByteArray) : Image.Image :=
-  (Image.parse input).getD ⟨ByteArray.empty, .elf32, .exec, 0, 0, []⟩
+def imageOf (input : ByteArray) : NoCompiler.Deployment.ELF.Image.Image :=
+  (NoCompiler.Deployment.ELF.Image.parse input).getD ⟨ByteArray.empty, .elf32, .exec, 0, 0, []⟩
 
-def img : Image.Image := imageOf bytes
+def img : NoCompiler.Deployment.ELF.Image.Image := imageOf bytes
 
-def board : NoCompiler.Deployment.BareMetal.Thumb.Flash.Board :=
+def board : NoCompiler.Deployment.BareMetal.Armv7EM.Flash.Board :=
   ⟨⟨0x08000000, 0x20000000, 0x20004000⟩, 0x08000000, 0x08010000, 0x20000000, 0x20004000, 256⟩
 
 def seed : NoCompiler.ISA.Armv7EM.State :=
   ⟨fun _ => 0, 0, false, false, false, false, false, 0, fun _ => 0xa5, false⟩
 
-def boot : NoCompiler.ISA.Armv7EM.State := NoCompiler.Deployment.BareMetal.Thumb.Flash.initial board img seed
+def boot : NoCompiler.ISA.Armv7EM.State := NoCompiler.Deployment.BareMetal.Armv7EM.Flash.initial board img seed
 
 def codeOf (replacement : Halfword) : NoCompiler.ISA.Armv7EM.Code :=
   ⟨0x08000008, #[0x4805, 0x4906, 0x6802, 0x600a, 0x2200, 0x604a, 0xf000, 0xf801,
@@ -57,10 +58,10 @@ theorem protectedCode (replacement : Halfword) : NoCompiler.ISA.Armv7EM.Protecte
   bv_omega
 
 theorem hw_run : NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base bootBody boot out ∧ code.Loaded out.mem := by
-  have checked : NoCompiler.Deployment.BareMetal.Thumb.Flash.check board img = true := by decide +kernel
-  have bound : Image.thumbBind img 0x08000008 code = true := by decide +kernel
+  have checked : NoCompiler.Deployment.BareMetal.Armv7EM.Flash.check board img = true := by decide +kernel
+  have bound : NoCompiler.Deployment.Binding.thumbBind img 0x08000008 code = true := by decide +kernel
   exact (sound replay_ok).2 (protectedCode _)
-    (NoCompiler.Deployment.BareMetal.Thumb.Flash.loaded (NoCompiler.Deployment.BareMetal.Thumb.Flash.layout_of_check checked) bound rfl)
+    (NoCompiler.Deployment.BareMetal.Armv7EM.Flash.loaded (NoCompiler.Deployment.BareMetal.Armv7EM.Flash.layout_of_check checked) bound rfl)
 
 theorem initialized :
     NoCompiler.ISA.Armv7EM.read32 out.mem 0x20000000 = 0x12345678 ∧
@@ -79,11 +80,11 @@ theorem in_place :
 
 def completeBody : Dom32 := bootBody ++ leafBody
 
-def variant (candidate : Bool) : Image.Image × NoCompiler.ISA.Armv7EM.Code :=
+def variant (candidate : Bool) : NoCompiler.Deployment.ELF.Image.Image × NoCompiler.ISA.Armv7EM.Code :=
   if candidate then (imageOf candidateBytes, codeOf 0x4600) else (img, code)
 
 def completeBoot (candidate : Bool) : NoCompiler.ISA.Armv7EM.State :=
-  NoCompiler.Deployment.BareMetal.Thumb.Flash.initial board (variant candidate).1 seed
+  NoCompiler.Deployment.BareMetal.Armv7EM.Flash.initial board (variant candidate).1 seed
 
 def completeRun (candidate : Bool) : Option NoCompiler.ISA.Armv7EM.State :=
   run NoCompiler.ISA.Armv7EM.Profile.base (variant candidate).2 perm completeBody 9 (completeBoot candidate)
@@ -103,15 +104,15 @@ theorem complete_hardware (candidate : Bool) :
     NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base completeBody (completeBoot candidate) (completeOut candidate) ∧
     (∀ s, NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base completeBody (completeBoot candidate) s →
       ¬ NoCompiler.ISA.Armv7EM.InD completeBody s → s = completeOut candidate) := by
-  have checked : NoCompiler.Deployment.BareMetal.Thumb.Flash.check board (variant candidate).1 = true := by
+  have checked : NoCompiler.Deployment.BareMetal.Armv7EM.Flash.check board (variant candidate).1 = true := by
     cases candidate <;> decide +kernel
-  have bound : Image.thumbBind (variant candidate).1 0x08000008 (variant candidate).2 = true := by
+  have bound : NoCompiler.Deployment.Binding.thumbBind (variant candidate).1 0x08000008 (variant candidate).2 = true := by
     cases candidate <;> decide +kernel
   have base : (variant candidate).2.base = 0x08000008 := by cases candidate <;> rfl
   have hprot : NoCompiler.ISA.Armv7EM.Protected (variant candidate).2 perm := by
     cases candidate <;> exact protectedCode _
   have loaded : (variant candidate).2.Loaded (completeBoot candidate).mem :=
-    NoCompiler.Deployment.BareMetal.Thumb.Flash.loaded (NoCompiler.Deployment.BareMetal.Thumb.Flash.layout_of_check checked) bound base
+    NoCompiler.Deployment.BareMetal.Armv7EM.Flash.loaded (NoCompiler.Deployment.BareMetal.Armv7EM.Flash.layout_of_check checked) bound base
   have replay := sound (complete_ok candidate)
   exact ⟨(replay.2 hprot loaded).1, (NoCompiler.ISA.Armv7EM.Exec.hw_all replay.1 hprot loaded).2.1⟩
 
@@ -131,4 +132,4 @@ theorem replacement_observations {left right : NoCompiler.ISA.Armv7EM.State}
 #print axioms hw_run
 #print axioms replacement_observations
 
-end NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture
+end NoCompiler.Deployment.BareMetal.Armv7EM.BootPrefix.Fixture

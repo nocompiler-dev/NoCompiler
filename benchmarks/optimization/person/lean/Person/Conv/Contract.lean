@@ -6,6 +6,7 @@ import Person.Conv.Compose
 import Person.Conv.FastPath.Kept
 import Person.Conv.FastPath.Reorder.PairCell
 import Person.Conv.Guard.Spec
+open NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -28,7 +29,7 @@ set_option maxRecDepth 100000
 
 namespace Person.Conv.Contract
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Deployment.RV64 NoCompiler.Rel.Reorder
+open NoCompiler.Rel.Reorder
 open NoCompiler.Machine NoCompiler.Rel.Replacement
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 open Person.Program.Replacement.Hot (Drc ec)

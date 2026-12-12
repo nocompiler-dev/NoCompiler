@@ -1,6 +1,7 @@
 import Person.Requant.Image
 import Person.Requant.Region
-import NoCompiler.Deployment.RV64.Liveness.DeadEntry
+import NoCompiler.Deployment.Analysis.Liveness.RV64.DeadEntry
+open NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -21,8 +22,8 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
 namespace Person.Generated.Scan.Dead
-open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Deployment.RV64.Elf
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.ELF.RV64
 open Person.Requant.Image (getR)
 
 /-- The dead registers in the candidate's region (pcs not listed: none dead). -/

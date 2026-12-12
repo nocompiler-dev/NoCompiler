@@ -1,4 +1,4 @@
-import NoCompiler.Deployment.Certificate
+import NoCompiler.Deployment.Replacement.Certificate
 import RelTests.Deployment.Fixtures
 
 namespace NoCompiler.Deployment.Fixtures

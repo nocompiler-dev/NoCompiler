@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Checker.Replay
 import Person.Conv.FinalImage
+open NoCompiler.Deployment.Replacement.InPlace.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -146,7 +147,7 @@ end RBody
 
 namespace PersonReplayChecks
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
-open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.Deployment.ELF.RV64
 
 /-- The finite image check compares fetched raw words, even at unvisited holes. -/
 def fetchedWith (get : Word → Option (NoCompiler.ISA.RV64.Mixed.Width × BitVec 32)) (c : Code) : Bool :=

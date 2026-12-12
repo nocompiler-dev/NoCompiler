@@ -1,4 +1,5 @@
 import RelTests.Deployment.MemoryChecks
+open NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement
 open NoCompiler.ISA.AArch64
 
 namespace NoCompiler.Deployment.Fixtures.Memory
@@ -10,14 +11,14 @@ set_option maxRecDepth 32000
 private def armMemcpyElf (extra : Bool) : Elf :=
   let bytes := if extra then deployment_elf "aarch64-memcpy-right.elf"
     else deployment_elf "aarch64-memcpy-left.elf"
-  (parseElfWith LinuxA64.pageRules 183 bytes).getD (if extra then armRight else armLeft)
+  (parseElfWith NoCompiler.Deployment.Linux.AArch64.pageRules 183 bytes).getD (if extra then armRight else armLeft)
 
 private theorem armMemcpyBound (extra : Bool) :
     codeCheck (armMemcpyElf extra) (if extra then armMemcpyR else armMemcpyL) = true := by cases extra <;> decide +kernel
 
-private def armMemcpyEntry (extra : Bool) (input : Linux.Input) (choice : LinuxA64.Choice)
+private def armMemcpyEntry (extra : Bool) (input : NoCompiler.Deployment.Linux.RV64.Input) (choice : NoCompiler.Deployment.Linux.AArch64.Choice)
     (src dst count link : Word) : Arm64.State :=
-  let s := LinuxA64.initial (armMemcpyElf extra) input choice
+  let s := NoCompiler.Deployment.Linux.AArch64.initial (armMemcpyElf extra) input choice
   let s := s.writeReg64 (.gpr 0) dst
   let s := s.writeReg64 (.gpr 1) src
   let s := s.writeReg64 (.gpr 2) count
@@ -58,9 +59,9 @@ private theorem armMemcpyLeftSafe (T : Typed.TokEnv) :
   NoCompiler.ISA.AArch64.Typed.Fn.check_sound armMemcpyLeftTyped armMemcpyL T (by decide +kernel)
 
 set_option maxHeartbeats 0 in
-theorem armMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxA64.Choice)
-    (_legalL : (LinuxA64.target testPolicy (armMemcpyElf false)).legal inputL left)
-    (_legalR : (LinuxA64.target testPolicy (armMemcpyElf true)).legal inputR right)
+theorem armMemcpyIndependent (inputL inputR : NoCompiler.Deployment.Linux.RV64.Input) (left right : NoCompiler.Deployment.Linux.AArch64.Choice)
+    (_legalL : (NoCompiler.Deployment.Linux.AArch64.target testPolicy (armMemcpyElf false)).legal inputL left)
+    (_legalR : (NoCompiler.Deployment.Linux.AArch64.target testPolicy (armMemcpyElf true)).legal inputR right)
     (srcL srcR dstL dstR count linkL linkR : Word)
     {svc : Arm64.State → Arm64.State} (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc)
     (T : Typed.TokEnv) (argsL argsR : Logic.Val × Typed.TokFp) (W : NoCompiler.Rel.RegionPair.CopyWindows) (ρ : Rel.Env) :
@@ -68,8 +69,8 @@ theorem armMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxA6
     let sR := armMemcpyEntry true inputR right srcR dstR count linkR
     let PL := (NoCompiler.ISA.AArch64.Typed.Sig.spec armMemcpyLeftTyped.sig T).perm argsL sL
     let PR := (NoCompiler.ISA.AArch64.Typed.Sig.spec armMemcpyRightTyped.sig T).perm argsR sR
-    Linux.GrantFits (armMemcpyElf false) left.toLayout PL →
-    Linux.GrantFits (armMemcpyElf true) right.toLayout PR →
+    NoCompiler.Deployment.Linux.RV64.GrantFits (armMemcpyElf false) left.toLayout PL →
+    NoCompiler.Deployment.Linux.RV64.GrantFits (armMemcpyElf true) right.toLayout PR →
     NoCompiler.ISA.AArch64.Entry (body armMemcpyL) leftBase sL → NoCompiler.ISA.AArch64.Typed.Sig.Pre armMemcpyLeftTyped.sig T argsL.1 argsL.2 sL →
     NoCompiler.ISA.AArch64.Entry (body armMemcpyR) rightBase sR → NoCompiler.ISA.AArch64.Typed.Sig.Pre armMemcpyRightTyped.sig T argsR.1 argsR.2 sR →
     NoCompiler.Rel.Gen.Ctx (M := NoCompiler.ISA.AArch64.Rel.mach) NoCompiler.ISA.AArch64.Rel.isa ρ sL (body armMemcpyL) (body armMemcpyR) 9 (NoCompiler.ISA.AArch64.mem sR) →
@@ -86,12 +87,12 @@ theorem armMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxA6
   have protectionL := deploymentCodeProtected (armMemcpyBound false) fitsL
   have protectionR := deploymentCodeProtected (armMemcpyBound true) fitsR
   have safeL := armMemcpyLeftSafe T argsL sL entryL preL
-    (LinuxA64.mapped (fun _ h => fitsL.pageReadable h) (fun _ h => fitsL.pageWritable h)) protectionL
+    (NoCompiler.Deployment.Linux.AArch64.mapped (fun _ h => fitsL.pageReadable h) (fun _ h => fitsL.pageWritable h)) protectionL
   have safeR := armMemcpyRightSafe T argsR sR entryR preR
-    (LinuxA64.mapped (fun _ h => fitsR.pageReadable h) (fun _ h => fitsR.pageWritable h)) protectionR
-  have relL := armRunOfHardware handler safeL (LinuxA64.loaded (armMemcpyBound false) inputL left.toLayout)
+    (NoCompiler.Deployment.Linux.AArch64.mapped (fun _ h => fitsR.pageReadable h) (fun _ h => fitsR.pageWritable h)) protectionR
+  have relL := armRunOfHardware handler safeL (NoCompiler.Deployment.Linux.AArch64.loaded (armMemcpyBound false) inputL left.toLayout)
     protectionL runL endL
-  have relR := armRunOfHardware handler safeR (LinuxA64.loaded (armMemcpyBound true) inputR right.toLayout)
+  have relR := armRunOfHardware handler safeR (NoCompiler.Deployment.Linux.AArch64.loaded (armMemcpyBound true) inputR right.toLayout)
     protectionR runR endR
   obtain ⟨memL, memR⟩ := ctx.entryMemory (by decide)
   have inv := armCopyLoop.enter stable

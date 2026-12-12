@@ -1,5 +1,6 @@
 import RelTests.Deployment.MemoryA64SumCertificate
 import RelTests.Deployment.MemoryChecks
+open NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement
 open NoCompiler.ISA.AArch64
 
 namespace NoCompiler.Deployment.Fixtures.Memory
@@ -61,15 +62,15 @@ private theorem armSumRightSafe (T : Typed.TokEnv) :
 private def armSumElf (extra : Bool) : Elf :=
   let bytes := if extra then deployment_elf "aarch64-sum-right.elf"
     else deployment_elf "aarch64-sum-left.elf"
-  (parseElfWith LinuxA64.pageRules 183 bytes).getD (if extra then armRight else armLeft)
+  (parseElfWith NoCompiler.Deployment.Linux.AArch64.pageRules 183 bytes).getD (if extra then armRight else armLeft)
 
 private theorem armSumBound (extra : Bool) :
     codeCheck (armSumElf extra) (if extra then armSumR else armSumL) = true := by
   cases extra <;> decide +kernel
 
-private def armSumEntry (extra : Bool) (input : Linux.Input) (choice : LinuxA64.Choice)
+private def armSumEntry (extra : Bool) (input : NoCompiler.Deployment.Linux.RV64.Input) (choice : NoCompiler.Deployment.Linux.AArch64.Choice)
     (src count link : Word) : Arm64.State :=
-  let s := LinuxA64.initial (armSumElf extra) input choice
+  let s := NoCompiler.Deployment.Linux.AArch64.initial (armSumElf extra) input choice
   let s := s.writeReg64 (.gpr 0) src
   let s := s.writeReg64 (.gpr 1) count
   s.writeReg64 (.gpr 30) link
@@ -77,9 +78,9 @@ private def armSumEntry (extra : Bool) (input : Linux.Input) (choice : LinuxA64.
 /-- Compose checked unary safety and the loop certificate over the loaded
 ELFs. The entry representation relates the actual argument regions to the
 certificate's separate memory and pointer slots. -/
-theorem armSumIndependentHardware (inputL inputR : Linux.Input) (left right : LinuxA64.Choice)
-    (_legalL : (LinuxA64.target testPolicy (armSumElf false)).legal inputL left)
-    (_legalR : (LinuxA64.target testPolicy (armSumElf true)).legal inputR right)
+theorem armSumIndependentHardware (inputL inputR : NoCompiler.Deployment.Linux.RV64.Input) (left right : NoCompiler.Deployment.Linux.AArch64.Choice)
+    (_legalL : (NoCompiler.Deployment.Linux.AArch64.target testPolicy (armSumElf false)).legal inputL left)
+    (_legalR : (NoCompiler.Deployment.Linux.AArch64.target testPolicy (armSumElf true)).legal inputR right)
     (srcL srcR count linkL linkR : Word)
     (T : Typed.TokEnv) (argsL argsR : Logic.Val × Typed.TokFp) (ρ : Rel.Env)
     {svc : Arm64.State → Arm64.State} (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
@@ -87,8 +88,8 @@ theorem armSumIndependentHardware (inputL inputR : Linux.Input) (left right : Li
     let sR := armSumEntry true inputR right srcR count linkR
     let PL := (NoCompiler.ISA.AArch64.Typed.Sig.spec armSumLeftTyped.sig T).perm argsL sL
     let PR := (NoCompiler.ISA.AArch64.Typed.Sig.spec armSumRightTyped.sig T).perm argsR sR
-    Linux.GrantFits (armSumElf false) left.toLayout PL →
-    Linux.GrantFits (armSumElf true) right.toLayout PR →
+    NoCompiler.Deployment.Linux.RV64.GrantFits (armSumElf false) left.toLayout PL →
+    NoCompiler.Deployment.Linux.RV64.GrantFits (armSumElf true) right.toLayout PR →
     NoCompiler.ISA.AArch64.Entry (body armSumL) leftBase sL → NoCompiler.ISA.AArch64.Typed.Sig.Pre armSumLeftTyped.sig T argsL.1 argsL.2 sL →
     NoCompiler.ISA.AArch64.Entry (body armSumR) rightBase sR → NoCompiler.ISA.AArch64.Typed.Sig.Pre armSumRightTyped.sig T argsR.1 argsR.2 sR →
     NoCompiler.Rel.Gen.Ctx (M := NoCompiler.ISA.AArch64.Rel.mach) NoCompiler.ISA.AArch64.Rel.isa ρ sL (body armSumL) (body armSumR) 9 (NoCompiler.ISA.AArch64.mem sR) →
@@ -100,16 +101,16 @@ theorem armSumIndependentHardware (inputL inputR : Linux.Input) (left right : Li
       xr l 0 = xr r 0 := by
   intro sL sR PL PR fitsL fitsR entryL preL entryR preR ctx repL repR pre memory l r runL runR endL endR
   have mappedL : Mapped PL sL.mem :=
-    LinuxA64.mapped (fun _ h => fitsL.pageReadable h) (fun _ h => fitsL.pageWritable h)
+    NoCompiler.Deployment.Linux.AArch64.mapped (fun _ h => fitsL.pageReadable h) (fun _ h => fitsL.pageWritable h)
   have mappedR : Mapped PR sR.mem :=
-    LinuxA64.mapped (fun _ h => fitsR.pageReadable h) (fun _ h => fitsR.pageWritable h)
+    NoCompiler.Deployment.Linux.AArch64.mapped (fun _ h => fitsR.pageReadable h) (fun _ h => fitsR.pageWritable h)
   have protectionL := deploymentCodeProtected (armSumBound false) fitsL
   have protectionR := deploymentCodeProtected (armSumBound true) fitsR
   have safeL := armSumLeftSafe T argsL sL entryL preL mappedL protectionL
   have safeR := armSumRightSafe T argsR sR entryR preR mappedR protectionR
-  have relL := armRunOfHardware handler safeL (LinuxA64.loaded (armSumBound false) inputL left.toLayout)
+  have relL := armRunOfHardware handler safeL (NoCompiler.Deployment.Linux.AArch64.loaded (armSumBound false) inputL left.toLayout)
     protectionL runL endL
-  have relR := armRunOfHardware handler safeR (LinuxA64.loaded (armSumBound true) inputR right.toLayout)
+  have relR := armRunOfHardware handler safeR (NoCompiler.Deployment.Linux.AArch64.loaded (armSumBound true) inputR right.toLayout)
     protectionR runR endR
   exact armSumCheckedIndependent armSumCheckCertified ctx repL repR pre memory relL relR
 

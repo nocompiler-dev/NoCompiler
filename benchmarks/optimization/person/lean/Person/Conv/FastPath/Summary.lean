@@ -1,6 +1,7 @@
 import Person.Conv.Compose
 import NoCompiler.Rel.Reorder.Prelude
 import NoCompiler.ISA.RV64.Rel.LoweredU
+open NoCompiler.Deployment.Analysis.Liveness.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -18,7 +19,7 @@ gives `NestSem`: what `same_of_reorder` took from `ReorderCert.sound`. `same_of_
 -/
 
 namespace Person.Conv.FastPath.Summary
-open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open NoCompiler.Rel.Reorder
 open Person.Conv.Compose

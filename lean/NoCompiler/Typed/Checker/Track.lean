@@ -25,7 +25,7 @@ by every step between typed states, into the signature's post plus an extra prop
 * `copyArgs_of_sig`/`fillArgs_of_sig` (Sound/TrackArgs.lean) derive `0 ≤ n` and `w·n < 2^64`
   from the capabilities; a fill's post is conditional on `w·n < 2^64`.
 
-The table is produced by an untrusted run (`lean/scripts/tablegen.lean`) and checked by the
+The table is produced by an untrusted run (`benchmarks/memory-safety/musl-rv64/scripts/tablegen.lean`) and checked by the
 kernel as `tabOk fn code args table`, one `decide +kernel` per point (`tabOk_of_parts`), with
 certificates for its entailments (`Table.certs`, TrackCerts.lean). Soundness does not depend on
 the certificates.
