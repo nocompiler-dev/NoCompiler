@@ -600,7 +600,7 @@ fn evaluate(lean_dir: &Path, module: &str) -> Result<String, Box<dyn std::error:
 mod log_table_tests {
     use super::*;
 
-    /// The tables `certgen.py` (`parse_log` + `table`) wrote for the same log, which
+    /// The tables the retired lean/scripts/certgen.py (`parse_log` + `table`) wrote for this log, which
     /// `safe cert-tables` replaces: duplicates dropped, a broken line ignored, the entry tag.
     #[test]
     fn tables_match_the_python_generator() {
