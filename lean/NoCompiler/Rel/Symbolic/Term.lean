@@ -146,4 +146,11 @@ def cmp : Tm → Tm → Ordering
 
 end Tm
 
+/-- `a = b` as a condition. -/
+def eqT (a b : Tm) : Tm := .br .beq a b
+
+theorem eqT_B (ρ : Env) (a b : Tm) : (eqT a b).B ρ = (a.W ρ == b.W ρ) := by
+  show evalBr .beq (a.W ρ) (b.W ρ) = _
+  simp [evalBr]
+
 end NoCompiler.Rel

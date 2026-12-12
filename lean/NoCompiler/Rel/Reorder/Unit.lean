@@ -10,9 +10,6 @@ the start memory outside the zone and the cells (`unitWrites_sound`).
 namespace NoCompiler.Rel.Reorder
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 
-/-- `a = b` as a condition. -/
-def eqT (a b : Tm) : Tm := .br .beq a b
-
 /-- The zone: `z` bytes below `sp` and `zh` bytes from `sp` up (a frame's slots). -/
 def zoneR (sp : Word) (z zh : Nat) : Machine.Region 64 := ⟨sp - BitVec.ofNat 64 z, z + zh⟩
 
@@ -71,10 +68,6 @@ def unitWrites {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Optio
     (cells : List Tm) (Mv : Tm) (ends : List (Side × Path)) : Bool :=
   ends.all fun o => base o.1.mem == Mv &&
     (stores o.1.mem).all fun p => storeOk I dec z zh cells o.2 p.1 p.2
-
-theorem eqT_B (ρ : Env) (a b : Tm) : (eqT a b).B ρ = (a.W ρ == b.W ρ) := by
-  show evalBr .beq (a.W ρ) (b.W ρ) = _
-  simp [evalBr]
 
 /-- **Writes, sound.** At an end whose path holds, a byte outside the zone and at no cell holds
     what the start memory holds. -/
