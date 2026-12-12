@@ -13,7 +13,7 @@ use crate::{
 use nocompiler_logic::integer::checked::lin::{Lin, Var};
 use nocompiler_typed::{
     a64::parse::{AddSubOp, Addr, Func, Ins, Label, ValOp, XReg},
-    rv64::isa::Reg,
+    language::Reg,
 };
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};

@@ -11,7 +11,6 @@ use crate::{
 };
 use nocompiler_logic::integer::checked::lin::{Lin, Var};
 use nocompiler_typed::{
-    checker::cfg::ControlFlow,
     rv64::asm::Func,
     rv64::isa::{Instr, Reg, SP},
 };
@@ -60,7 +59,7 @@ fn entry_demands<T: Default>(
     mut demands: Vec<T>,
     union: impl Fn(&mut T, &T) -> bool,
 ) -> T {
-    let cfg = ControlFlow::new(func);
+    let cfg = nocompiler_typed::rv64::cfg::control_flow(func);
     let mut queue: VecDeque<_> = cfg.reverse_postorder.iter().rev().copied().collect();
     let mut queued = vec![true; demands.len()];
     while let Some(node) = queue.pop_front() {

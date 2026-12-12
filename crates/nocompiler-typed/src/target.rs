@@ -5,7 +5,8 @@
 //! Lean module a file goes to. A file's target is given (`--target`) or recognised from its
 //! text; an ELF image's from its header.
 
-use crate::rv64::isa::Reg;
+use crate::language::Reg;
+use crate::rv64::isa::Rv64Reg;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Target {

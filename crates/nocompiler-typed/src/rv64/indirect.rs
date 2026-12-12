@@ -1,9 +1,8 @@
 //! Candidate callees for register calls in an ELF proof.
 use crate::{
-    checker::cfg::ControlFlow,
     language::syntax::{SFormula, SInv, SLin, SRegTy},
     rv64::asm::{Func, Program, Reloc},
-    rv64::isa::{IOp, Instr, RA, Reg, ShOp, Target, ZERO},
+    rv64::isa::{IOp, Instr, RA, Reg, Rv64Reg, ShOp, Target, ZERO},
 };
 use nocompiler_logic::integer::checked::lin::TWO64;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -87,7 +86,7 @@ pub fn resolve_register_calls(program: &mut Program, symbols: &BTreeMap<String, 
 
     for body in &mut program.funcs {
         resolve_function_addresses(body, symbols, &targets);
-        let cfg = ControlFlow::new(body);
+        let cfg = crate::rv64::cfg::control_flow(body);
         let states = constants_at_entries(body);
         let mut target_registers = BTreeSet::new();
         for (point, state) in body.instrs.iter().zip(&states) {
