@@ -95,6 +95,7 @@ end
 end Person.Conv.FastPath.Left.CellValue
 
 namespace Person.Conv.FastPath.Left.CellValue
+open Person.Conv.Arithmetic.Finish
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Conv.FastPath.Compare
 open Person.Conv.Arithmetic.Finish Person.Conv.FastPath.Left.Accumulator Person.Conv.FastPath.Left.CellValue
 
