@@ -33,7 +33,7 @@ For memcpy, the general library (`Bytes`, `Track`, `Sound/TrackStep`, `TrackCert
 
 To prove another copy or fill loop:
 
-1. Export its record (`lean/scripts/corpus.py --link --keep`) and its certificate module
+1. Export its record (`scripts/ci/corpus.py --link --keep`) and its certificate module
    (`lean/scripts/certgen.py --split`).
 2. Generate the table:
    `lean/scripts/trackgen.py RECORD FN MOD --regs DR,SR,NR --vars DV,SV,NV --width W [--fill] [--cursor …]`.
