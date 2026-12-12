@@ -62,7 +62,7 @@ const TAIL: [(&str, K); 4] = [
     ("hsysmiss", K::OriginalProgramObligation),
 ];
 
-/// The fixed binders of one template (`l4gen/Main*.lean.in`, `l4multi/Main.lean.in`).
+/// The fixed binders of one template (`generate/Main*.lean.in`, `multi/Main.lean.in`).
 pub(crate) struct Template(&'static [&'static [(&'static str, K)]]);
 
 /// `Main.lean.in` and `MainOop.lean.in`.
@@ -106,7 +106,7 @@ pub(crate) const MAIN_STACK: Template = Template(&[
         ("hsysstack", K::OriginalProgramObligation),
     ],
 ]);
-/// `l4multi/Main.lean.in` (the regions' binders are added per region).
+/// `multi/Main.lean.in` (the regions' binders are added per region).
 pub(crate) const MULTI: Template = Template(&[
     &COUPLING,
     &[
@@ -237,7 +237,7 @@ mod tests {
             (include_str!("MainNewSeg.lean.in"), MAIN_NEW_SEG),
             (include_str!("MainDead.lean.in"), MAIN_DEAD),
             (include_str!("MainStack.lean.in"), MAIN_STACK),
-            (include_str!("../l4multi/Main.lean.in"), MULTI),
+            (include_str!("../multi/Main.lean.in"), MULTI),
         ] {
             let a = Declared::of(&table).assumptions(&fill(t), "l4_contracts");
             assert!(a.is_ok(), "{a:?}");

@@ -664,8 +664,8 @@ pub(crate) fn build_hot_patch_trampoline(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::l4gen::a64::A64_ISA;
-    use crate::l4gen::rv64::RV64_ISA;
+    use crate::deployment::replacement::generate::a64::A64_ISA;
+    use crate::deployment::replacement::generate::rv64::RV64_ISA;
 
     #[test]
     fn new_segment_repurposes_note() {
@@ -674,14 +674,15 @@ mod tests {
         let Ok(bytes) = std::fs::read(&path) else {
             return;
         };
-        let elf = crate::l4gen::parse_elf(bytes).unwrap();
-        let isa = crate::l4gen::isa::isa_for_machine(elf.machine).unwrap();
+        let elf = crate::deployment::replacement::generate::parse_elf(bytes).unwrap();
+        let isa =
+            crate::deployment::replacement::generate::isa::isa_for_machine(elf.machine).unwrap();
         let (pl, seg) = new_segment(&elf, isa, 0x8d3e8, 1562, None).unwrap();
         assert_eq!((pl.start, pl.end, seg.phdr_index), (0x10e000, 0x10e61c, 9));
         assert_eq!(seg.offset % PAGE, seg.vaddr % PAGE);
         let mut out = elf.bytes.clone();
         write_new_segment(&mut out, &seg, &[0x13, 0, 0, 0]);
-        let e2 = crate::l4gen::parse_elf(out.clone()).unwrap();
+        let e2 = crate::deployment::replacement::generate::parse_elf(out.clone()).unwrap();
         assert_eq!(e2.segs.len(), elf.segs.len() + 1);
         let s = e2.segs.iter().find(|s| s.vaddr == seg.vaddr).unwrap();
         assert_eq!((s.off, s.filesz, s.memsz, s.flags), (seg.offset, 4, 4, 5));
@@ -806,11 +807,12 @@ mod tests {
     #[test]
     fn person_freeres_placement_is_dead() {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let elf = crate::l4gen::parse_elf(
+        let elf = crate::deployment::replacement::generate::parse_elf(
             std::fs::read(root.join("benchmarks/optimization/person/elf/person-orig.elf")).unwrap(),
         )
         .unwrap();
-        let isa = crate::l4gen::isa::isa_for_machine(elf.machine).unwrap();
+        let isa =
+            crate::deployment::replacement::generate::isa::isa_for_machine(elf.machine).unwrap();
         let ts = elf.segs.iter().find(|s| s.flags & 1 != 0).unwrap();
         let text = Text {
             bytes: &elf.bytes,
@@ -844,8 +846,11 @@ mod tests {
             if !path.exists() {
                 continue;
             }
-            let elf = crate::l4gen::parse_elf(std::fs::read(&path).unwrap()).unwrap();
-            let isa = crate::l4gen::isa::isa_for_machine(elf.machine).unwrap();
+            let elf =
+                crate::deployment::replacement::generate::parse_elf(std::fs::read(&path).unwrap())
+                    .unwrap();
+            let isa = crate::deployment::replacement::generate::isa::isa_for_machine(elf.machine)
+                .unwrap();
             let ts = elf.segs.iter().find(|s| s.flags & 1 != 0).unwrap();
             let text = Text {
                 bytes: &elf.bytes,
@@ -853,9 +858,13 @@ mod tests {
                 off: ts.off,
                 size: ts.filesz,
             };
-            let (inc3_lo, inc3_sz) = crate::l4gen::find_symbol(&elf.bytes, "inc3").unwrap();
-            let (mul5_lo, mul5_sz) = crate::l4gen::find_symbol(&elf.bytes, "mul5").unwrap();
-            let (dead_lo, _) = crate::l4gen::find_symbol(&elf.bytes, "unused_helper").unwrap();
+            let (inc3_lo, inc3_sz) =
+                crate::deployment::replacement::generate::find_symbol(&elf.bytes, "inc3").unwrap();
+            let (mul5_lo, mul5_sz) =
+                crate::deployment::replacement::generate::find_symbol(&elf.bytes, "mul5").unwrap();
+            let (dead_lo, _) =
+                crate::deployment::replacement::generate::find_symbol(&elf.bytes, "unused_helper")
+                    .unwrap();
             let reserved = vec![(inc3_lo, inc3_lo + inc3_sz)];
 
             // Automatic discovery picks `unused_helper`.

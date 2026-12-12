@@ -15,7 +15,7 @@ pub(crate) const EM_RISCV: u16 = 243;
 pub(crate) const EM_AARCH64: u16 = 183;
 
 /// Static Lean template configuration for one ISA, parameterizing the single shared template set
-/// under `l4gen/*.lean.in` and `l4multi/*.lean.in`.
+/// under `generate/*.lean.in` and `multi/*.lean.in`.
 pub(crate) struct IsaLean {
     pub(crate) emachine: u16,
     pub(crate) isa_label: &'static str,
@@ -214,7 +214,7 @@ pub(crate) trait L4Isa: Sync {
         pre_param: &str,
         pre_arg: &str,
     ) -> String;
-    /// Proof body of `hfetchD` in `l4multi/Elf.lean`.
+    /// Proof body of `hfetchD` in `multi/Elf.lean`.
     fn multi_hfetch_proof(
         &self,
         p1: &str,

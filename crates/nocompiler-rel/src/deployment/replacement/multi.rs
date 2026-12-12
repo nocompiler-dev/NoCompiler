@@ -17,7 +17,9 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
 
-use crate::l4gen::{fill, find_symbol, hex, parse_elf, parse_hex, relative, sha256_hex};
+use crate::deployment::replacement::generate::{
+    fill, find_symbol, hex, parse_elf, parse_hex, relative, sha256_hex,
+};
 
 /// A multi-region L4 request. No CLI of its own: `prove ORIG.elf C1,C2 --function F1,F2` (E) builds
 /// one and calls [`MultiSpec::generate`].
@@ -136,7 +138,7 @@ impl MultiSpec {
         }
         let elf_path = fs::canonicalize(&self.elf).map_err(|e| format!("{}: {e}", self.elf))?;
         let elf = parse_elf(fs::read(&elf_path).map_err(|e| format!("{}: {e}", self.elf))?)?;
-        let isa = crate::l4gen::isa::isa_for_machine(elf.machine)?;
+        let isa = crate::deployment::replacement::generate::isa::isa_for_machine(elf.machine)?;
         let lean = isa.lean();
         let mut rs = self
             .regions
@@ -209,7 +211,7 @@ impl MultiSpec {
                 hex(r.hi),
                 r.cand
             );
-            let one = crate::l4gen::L4Args {
+            let one = crate::deployment::replacement::generate::L4Args {
                 region: format!("{}:{}:{}", self.elf, hex(r.lo), hex(r.hi)),
                 cand: r.cand.clone(),
                 name: sub,
@@ -802,15 +804,16 @@ impl MultiSpec {
         ];
         fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         // the hypotheses the theorem keeps: the template's, and each region's
-        let mut declared =
-            crate::l4gen::assumptions::Declared::of(&crate::l4gen::assumptions::MULTI);
+        let mut declared = crate::deployment::replacement::generate::assumptions::Declared::of(
+            &crate::deployment::replacement::generate::assumptions::MULTI,
+        );
         for (k, _) in ks() {
             declared.add_region(k, !sites[k - 1].2);
         }
-        let main = fill(include_str!("l4multi/Main.lean.in"), &vars);
+        let main = fill(include_str!("multi/Main.lean.in"), &vars);
         let assumptions = declared.assumptions(&main, "l4_contracts")?;
         for (m, t) in [
-            ("Elf", fill(include_str!("l4multi/Elf.lean.in"), &vars)),
+            ("Elf", fill(include_str!("multi/Elf.lean.in"), &vars)),
             ("Main", main),
         ] {
             fs::write(dir.join(format!("{m}.lean")), t).map_err(|e| format!("{m}.lean: {e}"))?;
@@ -832,14 +835,14 @@ impl MultiSpec {
                 "placement": sites[k - 1].3,
             })).collect::<Vec<_>>(),
             "theorem": format!("{p}.Main.l4_contracts"),
-            "assumptions": crate::l4gen::assumptions::to_json(&assumptions),
+            "assumptions": crate::deployment::replacement::generate::assumptions::to_json(&assumptions),
             "built": false,
             "verified": false,
         });
         let mut report = report;
         if self.build {
             let module = format!("{p}.Main");
-            let mut trusted = crate::l4gen::generated_imports(&dir);
+            let mut trusted = crate::deployment::replacement::generate::generated_imports(&dir);
             trusted.extend((1..=n).map(|k| format!("{}.Elf", pk(k))));
             let untrusted: Vec<String> = rs
                 .iter()
@@ -860,7 +863,7 @@ impl MultiSpec {
                 artifacts.push((format!("candidate_{k}"), path, h));
             }
             let lean_dir = fs::canonicalize(&self.lean).map_err(|e| e.to_string())?;
-            crate::l4gen::ProofBuild {
+            crate::deployment::replacement::generate::ProofBuild {
                 lean: &self.lean,
                 lean_dir: &lean_dir,
                 dir: &dir,

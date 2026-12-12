@@ -17,13 +17,10 @@ pub mod infer;
 pub mod kernel {
     pub use nocompiler_typed::safe_prove::*;
 }
-pub mod l4gen;
-pub mod l4multi;
 pub mod linalg;
 mod linked_region;
 pub mod prove;
 pub mod reorder;
-pub mod replacement;
 pub mod replay;
 pub mod rules;
 pub mod segment;
