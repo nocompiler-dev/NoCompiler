@@ -3,6 +3,7 @@ import NoCompiler.Tactic.Equiv
 import NoCompiler.Tactic.Symbolic
 import NoCompiler.Tactic.AArch64
 import NoCompiler.Tactic.Armv7EM
+import NoCompiler.Tactic.SegmentVC
 
 /-!
 # NoCompiler as a Lean library: tactics

@@ -33,8 +33,12 @@ def HasIntMod (n : Nat) (ι : Val) (w : BitVec 64) (e : IExpr) : Prop :=
 theorem hasIntMod_64 {ι : Val} {w : BitVec 64} {e : IExpr} : HasIntMod 64 ι w e ↔ HasInt ι w e :=
   Iff.rfl
 
-/-- The ISA-independent content of a point type. Registers are numbered as the consumer's
-    register file (`0 … 31`). -/
+/-- The ISA-independent content of a point type: the common scalar point-fact representation a
+    typed checker passes to the relational checker. Registers are named by their `Nat` index in
+    the consumer's register file (`0 … 31`) and their values are 64-bit words (a 32-bit
+    register, RV32 or Thumb-2, held zero-extended, with `width` 32). It is not a machine-state
+    type: it says what holds of the registers and variables at a point, and the relational
+    checker reads only that. -/
 structure PointFact where
   /-- The register width: `int(e)` is `e` modulo `2^width`, capabilities lie below `2^width`.
       64 for RV64 and AArch64, 32 for Thumb-2 (whose registers are held zero-extended). -/
