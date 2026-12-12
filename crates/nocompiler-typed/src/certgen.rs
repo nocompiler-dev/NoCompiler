@@ -610,6 +610,8 @@ mod log_table_tests {
                    CERT 5 1 broken ::: [0]\n\
                    SPLIT 3 1 [none, some 2] NoCompiler.Typed.g3\n\
                    ENT 3 NoCompiler.Typed.e3\n\
+                   SPLIT 6 0 [none] g6\n\
+                   ENT 7 e7\n\
                    CERT 999999 0 entrygoal ::: [] ::: [CStep.c]\n\
                    DONE f true [true, true]\n";
         let tables = read_tables(log, &[("f", 8)]).pop().unwrap();
@@ -623,6 +625,8 @@ mod log_table_tests {
                      [(g3, 1, [none, some 2])] [e3]"
                         .to_owned()
                 ),
+                (6, ".table [] [(g6, 0, [none])] []".to_owned()),
+                (7, ".table [] [] [e7]".to_owned()),
                 (
                     ENTRY,
                     ".table [(entrygoal, 0, [], [CStep.c])] [] []".to_owned()
