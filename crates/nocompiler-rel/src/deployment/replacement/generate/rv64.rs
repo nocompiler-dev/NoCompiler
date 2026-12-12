@@ -1090,7 +1090,7 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
     }
 
     fn oop_ns(&self) -> &'static str {
-        "NoCompiler.Deployment.Replacement.OutOfPlace.Zone"
+        "NoCompiler.Deployment.Replacement.OutOfPlace.RV64.Zone"
     }
 
     fn oop_cfi_scan_ty(&self, dom: &str, _fn_l: &str, _sites: &str) -> String {
