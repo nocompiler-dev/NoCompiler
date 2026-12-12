@@ -90,10 +90,10 @@ flowchart BT
   core["nocompiler-core: addresses, memory map, byte reader, Arch"]
   types["nocompiler-types: C types, demangling"]
   sleigh["nocompiler-sleigh: SLEIGH specs, decoder"]
-  rv["nocompiler-rv: RV64 profile (mirrors lean/isa/rv64), minimal ELF64 reader"]
+  rv["nocompiler-rv: RV64 profile (mirrors lean/isa/rv64)"]
   logic["nocompiler-logic: integer expressions, Presburger, cutting-plane certificates"]
   proof["nocompiler-proof: run Lean, axiom policy, artifact audit, proof report"]
-  format["nocompiler-format: ELF, PE, Mach-O loader"]
+  format["nocompiler-format: ELF, PE, Mach-O loader; elf64 reader"]
   arch["nocompiler-arch: x86, AArch64, A32/T32 decoders"]
   ir["nocompiler-ir: p-code IR, lifting"]
   asm["nocompiler-asm: assembler"]
@@ -127,13 +127,14 @@ flowchart BT
   ir --> api
   format --> api
   core --> typed
-  rv --> typed
+  format --> typed
   logic --> typed
   proof --> typed
   typed --> rel
   logic --> rel
   proof --> rel
   rv --> rel
+  format --> rv
   arch --> rel
   ir --> rel
   typed --> frontend
@@ -164,8 +165,18 @@ Rules the crates keep:
   (Omega test with budgets; an overflow can only reject).
 - One enum for the verified ISAs: `nocompiler_typed::target::Target` (rel's certificate parser uses it).
   `nocompiler_core::Arch` is the analysis side's (every decodable architecture, SLEIGH included).
-- One minimal ELF64 reader on the verification side: `nocompiler_rv::elf` (sections, symbols, program
-  headers). `nocompiler-format` is the full loader of the analysis side.
+- ELF: two readers in one crate, on purpose. `nocompiler_format::elf64` is the verification side's
+  (rv, typed, rel, cli): sections, symbols and program headers of a little-endian ELF64, borrowed
+  from the file, no dependencies, short enough to review against the gABI. `nocompiler_format::elf`
+  is the analysis side's full loader (relocations, dynamic linking, DWARF, the `nocompiler-types`
+  object model), which the verifier does not need. Still separate: ELF32 headers in
+  `nocompiler_rel::deployment::image` and `nocompiler_typed::toolchain` (Thumb), the object reader
+  `nocompiler_typed::rv64::object`, the CLI's `skeleton::elf`.
+- Registers in `nocompiler-typed`: `language::Reg` is a register number as each Lean model numbers
+  it (Lean's shared `Reg`), with no names. Names are per ISA (`target::Target::{parse_reg,
+  reg_name}`; RISC-V ABI names and callee-saved sets through `rv64::isa::Rv64Reg`). `language` and
+  `checker` name no RV64 item; `checker::cfg` works on instruction indices and successor lists, and
+  each ISA builds those (`rv64::cfg` from an RV64 `asm::Func`, AArch64/Thumb as closures).
 - Upward edges only as dev-dependencies (tests): `nocompiler-ir`, `-db`, `-decomp` tests load
   fixtures through `nocompiler-analysis` / `nocompiler-api`; `nocompiler-sla` tests compile specs with
   `nocompiler-sleigh`.

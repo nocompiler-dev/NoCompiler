@@ -33,21 +33,21 @@ const RV64_LEAN: IsaLean = IsaLean {
     agm_init: "agm_initial h aux entry_eq same_bytes fp",
     region_ok_imports: "import NoCompiler.ISA.RV64.Rel.Replacement.Context",
     region_ok_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context",
-    elf_imports: "import NoCompiler.Deployment.RV64.L4\nimport NoCompiler.Deployment.RV64.Instance\nimport NoCompiler.Deployment.RV64.Liveness.Dead",
-    elf_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
-    cfi_imports: "\nimport NoCompiler.Deployment.RV64.Instance",
-    cfi_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
-    hyps_imports: "\nimport NoCompiler.Deployment.RV64.Sys\nimport NoCompiler.Deployment.RV64.Liveness.Dead",
-    hyps_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
-    addr_imports: "\nimport NoCompiler.Deployment.RV64.Address.Basic",
-    addr_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
-    main_imports: "\nimport NoCompiler.Deployment.RV64.Sys\nimport NoCompiler.Deployment.RV64.Miss",
-    main_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
-    multi_elf_imports: "import NoCompiler.Deployment.RV64.Elf.Multi
-import NoCompiler.Deployment.RV64.Instance
-import NoCompiler.Deployment.RV64.Sys
-import NoCompiler.Deployment.RV64.Miss",
-    multi_elf_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf NoCompiler.Deployment.RV64.MultiRegion",
+    elf_imports: "import NoCompiler.Deployment.Replacement.InPlace.RV64.L4\nimport NoCompiler.Deployment.Replacement.InPlace.RV64.Instance\nimport NoCompiler.Deployment.Analysis.Liveness.RV64.Dead",
+    elf_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding.Check NoCompiler.Deployment.ELF.RV64",
+    cfi_imports: "\nimport NoCompiler.Deployment.Replacement.InPlace.RV64.Instance",
+    cfi_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding.Check NoCompiler.Deployment.ELF.RV64",
+    hyps_imports: "\nimport NoCompiler.Deployment.Linux.RV64.Sys\nimport NoCompiler.Deployment.Analysis.Liveness.RV64.Dead",
+    hyps_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding.Check NoCompiler.Deployment.ELF.RV64",
+    addr_imports: "\nimport NoCompiler.Deployment.Analysis.Address.RV64.Basic",
+    addr_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding.Check NoCompiler.Deployment.ELF.RV64",
+    main_imports: "\nimport NoCompiler.Deployment.Linux.RV64.Sys\nimport NoCompiler.Deployment.Analysis.Address.RV64.Miss",
+    main_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding.Check NoCompiler.Deployment.ELF.RV64",
+    multi_elf_imports: "import NoCompiler.Deployment.ELF.RV64.Multi
+import NoCompiler.Deployment.Replacement.InPlace.RV64.Instance
+import NoCompiler.Deployment.Linux.RV64.Sys
+import NoCompiler.Deployment.Analysis.Address.RV64.Miss",
+    multi_elf_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding.Check NoCompiler.Deployment.ELF.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64.MultiRegion",
     no_sys_name: "noEcall",
     agm_pred: "AgM Z l r",
     seg_of_eq_name: "Seg.ofEq",
@@ -1090,7 +1090,7 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
     }
 
     fn oop_ns(&self) -> &'static str {
-        "NoCompiler.Deployment.RV64.OutOfPlace.Zone"
+        "NoCompiler.Deployment.Replacement.OutOfPlace.Zone"
     }
 
     fn oop_cfi_scan_ty(&self, dom: &str, _fn_l: &str, _sites: &str) -> String {
@@ -1129,7 +1129,7 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
         reach: &str,
     ) -> String {
         format!(
-            "NoCompiler.Deployment.RV64.OutOfPlace.Zone.entInvOOP_reachedR {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {entry_out} {hcall} {hcallsp} {reach}"
+            "NoCompiler.Deployment.Replacement.OutOfPlace.RV64.Zone.entInvOOP_reachedR {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {entry_out} {hcall} {hcallsp} {reach}"
         )
     }
 
@@ -1149,7 +1149,7 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
         hcallsp: &str,
     ) -> String {
         format!(
-            "NoCompiler.Deployment.RV64.OutOfPlace.Zone.entryHypOOP_of_scanPR T {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {pre_arg} {entry_out} {hcall} {hcallsp}"
+            "NoCompiler.Deployment.Replacement.OutOfPlace.RV64.Zone.entryHypOOP_of_scanPR T {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {pre_arg} {entry_out} {hcall} {hcallsp}"
         )
     }
 

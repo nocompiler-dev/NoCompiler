@@ -4,7 +4,7 @@
 //! end exclusive; the form for stripped files). The relational proof is the one `prove` emits on
 //! the files' `.text` (`codeL`, `codeR`); this module adds, in the same Lean module, that those
 //! code images are what the files deliver: the files' bytes are embedded (`elf_file`), parsed
-//! (`Deployment.Image.parse`) and bound to the code (`rvBind`) by the kernel. The result is the
+//! (`Deployment.ELF.Image.parse`) and bound to the code (`rvBind`) by the kernel. The result is the
 //! theorem `RelCheck.deployed_equiv`, whose only hypotheses are the loader assumptions
 //! `Holds img 0 m` (category `l2-relocation`), and, for `ET_EXEC`, `RelCheck.linux_loaded{L,R}`:
 //! the same binding under the Linux loader model with no hypothesis.
@@ -330,7 +330,7 @@ fn read_side(spec: &str, path: &str) -> Result<Side, String> {
     if bytes.get(4) == Some(&1) && bytes.get(18..20) == Some(&[40, 0]) {
         return read_thumb_side(spec, path, path, &bytes, &rest);
     }
-    let e = nocompiler_rv::elf::Elf::parse(&bytes).map_err(|e| format!("{path}: {e}"))?;
+    let e = nocompiler_format::elf64::Elf::parse(&bytes).map_err(|e| format!("{path}: {e}"))?;
     let kind = u16::from_le_bytes([bytes[16], bytes[17]]);
     if kind != 2 && kind != 3 {
         // ET_REL (an object: addresses not final), ET_CORE, …: no image to bind
@@ -566,9 +566,9 @@ fn insert(module: &str, section: &str, thumb: bool) -> Option<String> {
     let at = module.rfind("end RelCheck")?;
     let head = &module[..at];
     let imports = if thumb {
-        "import NoCompiler.Deployment.L2\nimport NoCompiler.Deployment.BindThumb\n"
+        "import NoCompiler.Deployment.Replacement.InPlace.L2\nimport NoCompiler.Deployment.Binding.Armv7EM\n"
     } else {
-        "import NoCompiler.Deployment.L2\n"
+        "import NoCompiler.Deployment.Replacement.InPlace.L2\n"
     };
     Some(format!("{imports}{head}{section}{}", &module[at..]))
 }
@@ -709,8 +709,8 @@ pub(crate) fn verify_thumb_l4(
         && let Err(e) = lint_certificate(
             module,
             &[
-                "NoCompiler.Deployment.L2",
-                "NoCompiler.Deployment.BareMetal.Thumb.Replacement",
+                "NoCompiler.Deployment.Replacement.InPlace.L2",
+                "NoCompiler.Deployment.BareMetal.Armv7EM.Replacement",
             ],
         )
     {
@@ -1118,13 +1118,13 @@ pub(crate) fn verify_a64_l4(
     };
     let proof = dir.join("Deployed.lean");
     let source = format!(
-        r#"import NoCompiler.Deployment.L2
-import NoCompiler.Deployment.LinuxReplacementA64
+        r#"import NoCompiler.Deployment.Replacement.InPlace.L2
+import NoCompiler.Deployment.Linux.AArch64.Replacement
 import {module}
 
 set_option maxRecDepth 100000
 namespace RelCheck
-def certificate : NoCompiler.Deployment.LinuxA64.ReplacementCertificate
+def certificate : NoCompiler.Deployment.Linux.AArch64.ReplacementCertificate
     (elf_file "left.elf") (elf_file "right.elf") := {module}.certificate
 theorem deployed_l4 : certificate.Result := certificate.sound
 theorem deployed_candidate_hw : certificate.HardwareResult := certificate.hardware
@@ -1151,8 +1151,8 @@ end RelCheck
     if let Err(e) = lint_certificate(
         module,
         &[
-            "NoCompiler.Deployment.L2",
-            "NoCompiler.Deployment.LinuxReplacementA64",
+            "NoCompiler.Deployment.Replacement.InPlace.L2",
+            "NoCompiler.Deployment.Linux.AArch64.Replacement",
         ],
     ) {
         result.insert("reason".into(), json!("audit-failed"));
@@ -1253,7 +1253,7 @@ mod tests {
             "import X\nnamespace RelCheck\ntheorem partial_equiv : A\n    B := foo\nend RelCheck\n";
         assert_eq!(partial_statement(m).unwrap(), "A\n    B");
         let out = insert(m, "SECTION\n", false).unwrap();
-        assert!(out.starts_with("import NoCompiler.Deployment.L2\nimport X"));
+        assert!(out.starts_with("import NoCompiler.Deployment.Replacement.InPlace.L2\nimport X"));
         assert!(out.ends_with("SECTION\nend RelCheck\n"));
     }
 

@@ -9,7 +9,7 @@ import NoCompiler.Typed.Checker.TrackTwo
 import NoCompiler.Typed.Language.ExitPolicy
 import NoCompiler.Typed.Semantics.Ends
 import NoCompiler.Typed.Interface
-import NoCompiler.Typed.PointFacts
+import NoCompiler.Typed.Point.Facts
 import NoCompiler.Typed.Language.Basic
 import NoCompiler.Typed.Semantics.Capability
 import NoCompiler.Typed.Semantics.Signature
@@ -24,8 +24,17 @@ import NoCompiler.Typed.Point.Scalar
 import NoCompiler.Typed.Point.Slots
 import NoCompiler.Typed.Point.Store
 import NoCompiler.Typed.Semantics.SigCompare
+import NoCompiler.Typed.Checker.Call
+import NoCompiler.Typed.Point.Capability
+import NoCompiler.Typed.Soundness.Address
+import NoCompiler.Typed.Soundness.Call
+import NoCompiler.Typed.Soundness.State
 
 /-!
-`NoCompiler.Typed`: the signature language, its meaning, and the RV64 typed checker with
-its soundness proof (`Typed/Checker`). Entry module: imports every `NoCompiler/Typed/` module.
+`NoCompiler.Typed`: the ISA-independent typed layer: the signature language
+(`Typed/Language`) and its meaning (`Typed/Semantics`), the checker parts every ISA shares
+(`Typed/Checker`: state, calls, addresses, tracked cells) with their soundness
+(`Typed/Soundness`), the generic point types and transfer (`Typed/Point`, with the point facts
+the relational checker reads, `Typed/Point/Facts`). The per-ISA typed checkers are
+`NoCompiler.ISA.<ISA>.Typed`. Entry module: imports every `NoCompiler/Typed/` module.
 -/

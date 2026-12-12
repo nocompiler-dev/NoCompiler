@@ -1,6 +1,7 @@
 import RelTests.Deployment.Fixtures
 import TypedTests.Frame
 import NoCompiler.ISA.RV64.Rel.Checker.Soundness
+open NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF
 open NoCompiler.ISA.RV64
 
 /-! Exercise the ordinary checker on a real callee reached from the
@@ -22,19 +23,19 @@ private theorem relationalChecked :
   by decide +kernel
 
 set_option maxRecDepth 32000 in
-theorem checkedFrameFromStart (T : TokEnv) (input : Linux.Input) (w : LinuxRV64.Choice)
-    (legal : (LinuxRV64.target testPolicy rvBss).legal input w) :
-    ∃ entry, HwRun [(0x1000e8, 4)] (LinuxRV64.initial rvBss input w) entry ∧
+theorem checkedFrameFromStart (T : TokEnv) (input : NoCompiler.Deployment.Linux.RV64.Input) (w : NoCompiler.Deployment.Linux.RV64.Choice)
+    (legal : (NoCompiler.Deployment.Linux.RV64.target testPolicy rvBss).legal input w) :
+    ∃ entry, HwRun [(0x1000e8, 4)] (NoCompiler.Deployment.Linux.RV64.initial rvBss input w) entry ∧
       (∀ t, HwRun frameDom entry t → Final frameDom t →
         (frame.sig.spec T).Done (fun _ => 0, fun _ => ∅) entry t) ∧
       (∀ l r, NoCompiler.ISA.RV64.Rel.Run linkedCode frameDom entry l → NoCompiler.ISA.RV64.Rel.Run linkedCode frameDom entry r →
         frameCert.obs.Eq entry l r) := by
-  let s := LinuxRV64.initial rvBss input w
+  let s := NoCompiler.Deployment.Linux.RV64.initial rvBss input w
   let entry := (s.setReg Reg.ra 0x1000ec).setPc frame.entry
   let params : Val × TokFp := (fun _ => 0, fun _ => ∅)
   let spec := frame.sig.spec T
   have loaded : linkedCode.Loaded s.mem :=
-    codeCheck_loaded imageOK (Linux.initialBacking input w.toLayout)
+    codeCheck_loaded imageOK (NoCompiler.Deployment.Linux.RV64.initialBacking input w.toLayout)
   have pc : s.pc = 0x1000e8 := rfl
   have call : Step linkedCode (spec.perm params entry) s entry := by
     refine Step.exec (s := s) (i := .jal Reg.ra 12) rfl ?_ trivial ?_
@@ -56,15 +57,15 @@ theorem checkedFrameFromStart (T : TokEnv) (input : Linux.Input) (w : LinuxRV64.
   have pre : spec.pre params entry := by
     simp [spec, Sig.spec, frame, TypedTests.Frame.fn, TypedTests.Frame.sig, Sig.Pre,
       Sig.RegsHave, Sig.entryCaps, Separated, Constr.holds, Constr.eval, spBound]
-  have fits : Linux.GrantFits rvBss w.toLayout (spec.perm params entry) := by
-    change Linux.GrantFits rvBss w.toLayout ⟨[], [⟨w.sp - 32,32⟩]⟩
-    exact Linux.reservedStackGrantFits legal.2 32 (by decide)
-  have maps : ∀ x, linkedCode.mem x → (LinuxRV64.pages rvBss w).exec x := by
+  have fits : NoCompiler.Deployment.Linux.RV64.GrantFits rvBss w.toLayout (spec.perm params entry) := by
+    change NoCompiler.Deployment.Linux.RV64.GrantFits rvBss w.toLayout ⟨[], [⟨w.sp - 32,32⟩]⟩
+    exact NoCompiler.Deployment.Linux.RV64.reservedStackGrantFits legal.2 32 (by decide)
+  have maps : ∀ x, linkedCode.mem x → (NoCompiler.Deployment.Linux.RV64.pages rvBss w).exec x := by
     intro x hx
     have good := codeCheck_exec imageOK hx
     simp only [Elf.execByte, Bool.and_eq_true] at good
-    simp [LinuxRV64.pages, Linux.pageExec, good.1]
-  have protectedCode := RV64.Pages.protect maps
+    simp [NoCompiler.Deployment.Linux.RV64.pages, NoCompiler.Deployment.Linux.RV64.pageExec, good.1]
+  have protectedCode := NoCompiler.Deployment.Binding.RV64.Pages.protect maps
     ⟨fun _ h => fits.pageReadable h, fun _ h => fits.pageWritable h⟩
   have meets : Meets linkedCode frameDom frame.entry T frame.sig :=
     Fn.check_sound_leaf frame linkedCode T checked rfl
@@ -81,12 +82,12 @@ set_option maxRecDepth 32000 in
 set_option maxHeartbeats 2000000 in
 example (T : TokEnv) :
     ∃ entry, HwRun [(0x1000e8, 4)]
-      (LinuxRV64.initial rvBss sample ⟨lowerStack rvBss, fun _ => 0⟩) entry ∧
+      (NoCompiler.Deployment.Linux.RV64.initial rvBss sample ⟨lowerStack rvBss, fun _ => 0⟩) entry ∧
       (∀ t, HwRun frameDom entry t → Final frameDom t →
         (frame.sig.spec T).Done (fun _ => 0, fun _ => ∅) entry t) ∧
       (∀ l r, NoCompiler.ISA.RV64.Rel.Run linkedCode frameDom entry l → NoCompiler.ISA.RV64.Rel.Run linkedCode frameDom entry r →
         frameCert.obs.Eq entry l r) := by
-  let w : LinuxRV64.Choice := ⟨lowerStack rvBss, fun _ => 0⟩
+  let w : NoCompiler.Deployment.Linux.RV64.Choice := ⟨lowerStack rvBss, fun _ => 0⟩
   refine checkedFrameFromStart T sample w ⟨rfl, ?_⟩
   constructor
   all_goals first
@@ -208,20 +209,20 @@ private theorem leafRightProfile (p : Word) (i : Instr) (_ : leafRightDom.mem p)
 /-- The projection keeps precisely the registers read by these ELF-bound
 sequences. In particular neither concrete stack pointer is changed. -/
 theorem checkedIndependentLeaves
-    (leftInput rightInput : Linux.Input) (left right : LinuxRV64.Choice)
-    (_leftLegal : (LinuxRV64.target testPolicy leafLeftElf).legal leftInput left)
-    (_rightLegal : (LinuxRV64.target testPolicy leafRightElf).legal rightInput right)
+    (leftInput rightInput : NoCompiler.Deployment.Linux.RV64.Input) (left right : NoCompiler.Deployment.Linux.RV64.Choice)
+    (_leftLegal : (NoCompiler.Deployment.Linux.RV64.target testPolicy leafLeftElf).legal leftInput left)
+    (_rightLegal : (NoCompiler.Deployment.Linux.RV64.target testPolicy leafRightElf).legal rightInput right)
     {l r : State} :
-    let l₀ := LinuxRV64.initial leafLeftElf leftInput left
-    let r₀ := LinuxRV64.initial leafRightElf rightInput right
+    let l₀ := NoCompiler.Deployment.Linux.RV64.initial leafLeftElf leftInput left
+    let r₀ := NoCompiler.Deployment.Linux.RV64.initial leafRightElf rightInput right
     leafLeftCode.Loaded l₀.mem ∧ leafRightCode.Loaded r₀.mem ∧
     (l₀.reg Reg.a0 = r₀.reg Reg.a0 → l₀.reg Reg.ra = r₀.reg Reg.ra →
     NoCompiler.ISA.RV64.Rel.RelEntry leafLeftDom leafRightDom l₀ →
     NoCompiler.ISA.RV64.Rel.Run leafLeftCode leafLeftDom l₀ l → NoCompiler.ISA.RV64.Rel.Run leafRightCode leafRightDom r₀ r →
     l.pc = r.pc ∧ l.exit = r.exit ∧ l.trace = r.trace ∧ l.reg Reg.a0 = r.reg Reg.a0) := by
   intro l₀ r₀
-  refine ⟨codeCheck_loaded leafLeftBound (Linux.initialBacking leftInput left.toLayout),
-    codeCheck_loaded leafRightBound (Linux.initialBacking rightInput right.toLayout), ?_⟩
+  refine ⟨codeCheck_loaded leafLeftBound (NoCompiler.Deployment.Linux.RV64.initialBacking leftInput left.toLayout),
+    codeCheck_loaded leafRightBound (NoCompiler.Deployment.Linux.RV64.initialBacking rightInput right.toLayout), ?_⟩
   intro arg ret entry runL runR
   have leftPC : l₀.pc = leafLeftCode.base := rfl
   have rightPC : r₀.pc = leafRightCode.base := rfl
@@ -243,8 +244,8 @@ theorem checkedIndependentLeaves
     simpa [projectArg] using obs.2.2.2.1 Reg.a0 (by decide)⟩
 
 private theorem leafLayouts :
-    Linux.Legal testPolicy leafLeftElf sample (lowerStack leafLeftElf) ∧
-    Linux.Legal testPolicy leafRightElf sample (upperStack leafRightElf) := by
+    NoCompiler.Deployment.Linux.RV64.Legal testPolicy leafLeftElf sample (lowerStack leafLeftElf) ∧
+    NoCompiler.Deployment.Linux.RV64.Legal testPolicy leafRightElf sample (upperStack leafRightElf) := by
   refine ⟨?_,?_⟩
   all_goals constructor
   all_goals first
@@ -260,8 +261,8 @@ private theorem leafLayouts :
       exact List.mem_append_right _ member
 
 example :
-    ∃ left right, (LinuxRV64.target testPolicy leafLeftElf).legal sample left ∧
-      (LinuxRV64.target testPolicy leafRightElf).legal {sample with randomBytes := 99} right ∧
+    ∃ left right, (NoCompiler.Deployment.Linux.RV64.target testPolicy leafLeftElf).legal sample left ∧
+      (NoCompiler.Deployment.Linux.RV64.target testPolicy leafRightElf).legal {sample with randomBytes := 99} right ∧
       left.sp ≠ right.sp := by
   refine ⟨⟨lowerStack leafLeftElf, fun _ => 0⟩, ⟨upperStack leafRightElf, fun _ => 0⟩,
     ⟨rfl,leafLayouts.1⟩, ⟨rfl,leafLayouts.2.withRandomBytes 99⟩, ?_⟩
@@ -272,9 +273,9 @@ private def leafCallRegs (arg : Word) (r : Reg) : Word :=
 
 set_option maxRecDepth 32000 in
 example (arg : Word) :
-    let left := LinuxRV64.initial leafLeftElf sample
+    let left := NoCompiler.Deployment.Linux.RV64.initial leafLeftElf sample
       ⟨lowerStack leafLeftElf, leafCallRegs arg⟩
-    let right := LinuxRV64.initial leafRightElf {sample with randomBytes := 99}
+    let right := NoCompiler.Deployment.Linux.RV64.initial leafRightElf {sample with randomBytes := 99}
       ⟨upperStack leafRightElf, leafCallRegs arg⟩
     ∃ l r, NoCompiler.ISA.RV64.Rel.Run leafLeftCode leafLeftDom left l ∧
       NoCompiler.ISA.RV64.Rel.Run leafRightCode leafRightDom right r ∧ l.reg Reg.a0 = r.reg Reg.a0 := by
@@ -285,17 +286,17 @@ example (arg : Word) :
   have runL : NoCompiler.ISA.RV64.Rel.Run leafLeftCode leafLeftDom left (leftAdd.setPc 0) := by
     refine .step (s₁ := leftAdd) (by change leafLeftDom.mem (leafLeftCode.base + 0); decide)
       (.exec (i := .iop .addi Reg.a0 Reg.a0 2) rfl (by change leafLeftCode.instr leafLeftCode.base = _; decide) trivial ?_) ?_
-    · simp [exec, evalI, leftAdd, left, LinuxRV64.initial, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd,
+    · simp [exec, evalI, leftAdd, left, NoCompiler.Deployment.Linux.RV64.initial, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd,
         leafCallRegs, Reg.a0, Reg.sp] <;> rfl
     · refine .step (by change leafLeftDom.mem (leafLeftCode.base + 4); decide) (.exec (i := .jalr 0 Reg.ra 0) rfl
         (by change leafLeftCode.instr (leafLeftCode.base + 4) = _; decide) trivial ?_)
         (.done (.inl (by change ¬ leafLeftDom.mem 0; decide)))
-      simp [exec, jumpTo, leftAdd, left, LinuxRV64.initial, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd,
+      simp [exec, jumpTo, leftAdd, left, NoCompiler.Deployment.Linux.RV64.initial, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd,
         NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, leafCallRegs, Reg.a0, Reg.ra, Reg.sp, aligned]
   have runR : NoCompiler.ISA.RV64.Rel.Run leafRightCode leafRightDom right (rightAdd₂.setPc 0) := by
     refine .step (s₁ := rightAdd) (by change leafRightDom.mem (leafRightCode.base + 0); decide)
       (.exec (i := .iop .addi Reg.a0 Reg.a0 1) rfl (by change leafRightCode.instr leafRightCode.base = _; decide) trivial ?_) ?_
-    · simp [exec, evalI, rightAdd, right, LinuxRV64.initial, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd,
+    · simp [exec, evalI, rightAdd, right, NoCompiler.Deployment.Linux.RV64.initial, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd,
         leafCallRegs, Reg.a0, Reg.sp] <;> rfl
     · refine .step (s₁ := rightAdd₂) (by change leafRightDom.mem (leafRightCode.base + 4); decide)
         (.exec (i := .iop .addi Reg.a0 Reg.a0 1) rfl (by change leafRightCode.instr (leafRightCode.base + 4) = _; decide) trivial ?_) ?_
@@ -304,7 +305,7 @@ example (arg : Word) :
       · refine .step (by change leafRightDom.mem (leafRightCode.base + 8); decide) (.exec (i := .jalr 0 Reg.ra 0) rfl
           (by change leafRightCode.instr (leafRightCode.base + 8) = _; decide) trivial ?_)
           (.done (.inl (by change ¬ leafRightDom.mem 0; decide)))
-        simp [exec, jumpTo, rightAdd₂, rightAdd, right, LinuxRV64.initial,
+        simp [exec, jumpTo, rightAdd₂, rightAdd, right, NoCompiler.Deployment.Linux.RV64.initial,
           NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, leafCallRegs, Reg.a0, Reg.ra, Reg.sp, aligned]
   have obs := (checkedIndependentLeaves sample {sample with randomBytes := 99}
     ⟨lowerStack leafLeftElf, leafCallRegs arg⟩ ⟨upperStack leafRightElf, leafCallRegs arg⟩

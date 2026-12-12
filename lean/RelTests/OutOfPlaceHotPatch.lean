@@ -1,8 +1,8 @@
-import NoCompiler.Deployment.RV64.OutOfPlace.Basic
+import NoCompiler.Deployment.Replacement.OutOfPlace.Basic
 open NoCompiler.ISA.RV64
 
 /-!
-Unit tests for `NoCompiler.Deployment.RV64.OutOfPlace` (`Seg.ofOutOfPlace`, `Seg.ofHotPatch`,
+Unit tests for `NoCompiler.Deployment.Replacement.OutOfPlace.RV64` (`Seg.ofOutOfPlace`, `Seg.ofHotPatch`,
 `hotPatch_match`, and `run_congr_suffix`) verifying:
 1. Non-contiguous domain membership (`dom_mem_pair`, `dom_mem_append`).
 2. `hotPatch_match` with an arbitrary `Prop` guard (`Guard : State → Prop`), fast path on `Guard`,
@@ -13,7 +13,7 @@ Unit tests for `NoCompiler.Deployment.RV64.OutOfPlace` (`Seg.ofOutOfPlace`, `Seg
 namespace RelTests.OutOfPlaceHotPatch
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Rel.Replacement.MultiRegion
-open NoCompiler.Deployment.RV64.OutOfPlace
+open NoCompiler.Deployment.Replacement.OutOfPlace.RV64
 
 local instance {w : Nat} {L : IsaLowering w} : DecidableEq L.R := L.decR
 
@@ -52,11 +52,11 @@ theorem hotPatch_zone_post_test {w : Nat} (M : MixedMach w)
     a 0-step done run trivially. -/
 theorem suffix_done_rv64 (E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv)
     (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image) (D : Machine.Dom 64) (Z : Word → Prop)
-    (l r : NoCompiler.ISA.RV64.Mixed.State) (hout : ¬ inP NoCompiler.Deployment.RV64.rv64Mach D l)
-    (ag : AgM NoCompiler.Deployment.RV64.rv64Mach.L Z l r) :
-    ∃ r', Core.Run (NoCompiler.Deployment.RV64.rv64Mach.step E imgR) (inP NoCompiler.Deployment.RV64.rv64Mach D) r r' ∧
-      AgM NoCompiler.Deployment.RV64.rv64Mach.L Z l r' :=
-  run_congr_suffix NoCompiler.Deployment.RV64.rv64Mach (imgL := imgL) (.done hout)
+    (l r : NoCompiler.ISA.RV64.Mixed.State) (hout : ¬ inP NoCompiler.Deployment.Replacement.InPlace.RV64.rv64Mach D l)
+    (ag : AgM NoCompiler.Deployment.Replacement.InPlace.RV64.rv64Mach.L Z l r) :
+    ∃ r', Core.Run (NoCompiler.Deployment.Replacement.InPlace.RV64.rv64Mach.step E imgR) (inP NoCompiler.Deployment.Replacement.InPlace.RV64.rv64Mach D) r r' ∧
+      AgM NoCompiler.Deployment.Replacement.InPlace.RV64.rv64Mach.L Z l r' :=
+  run_congr_suffix NoCompiler.Deployment.Replacement.InPlace.RV64.rv64Mach (imgL := imgL) (.done hout)
     (fun _ st hu => by cases st with | refl => exact absurd hu hout | step hin _ _ => exact absurd hin hout)
     (fun _ st hu => by cases st with | refl => exact absurd hu hout | step hin _ _ => exact absurd hin hout)
     (fun _ st hu => by cases st with | refl => exact absurd hu hout | step hin _ _ => exact absurd hin hout)

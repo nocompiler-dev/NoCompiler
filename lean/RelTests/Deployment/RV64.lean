@@ -1,5 +1,6 @@
 import RelTests.Deployment.Fixtures
 import NoCompiler.ISA.RV64.Model.Lemmas
+open NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF
 open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Fixtures
@@ -9,8 +10,8 @@ private def binary (extra : Bool) : Elf := if extra then rvRight else rvLeft
 private def code (extra : Bool) : Code := if extra then rvRightCode else rvLeftCode
 private def domain (extra : Bool) : Dom := [((code extra).base,4*(code extra).words.size)]
 private def sysLoadPc (extra : Bool) : Word := (code extra).base + if extra then 8 else 4
-private def grant (_ : Linux.Input) (s : State) : Perm := ⟨[⟨s.reg Reg.sp,8⟩],[]⟩
-private def outcome (a : Linux.Input) (s t : State) : Prop :=
+private def grant (_ : NoCompiler.Deployment.Linux.RV64.Input) (s : State) : Perm := ⟨[⟨s.reg Reg.sp,8⟩],[]⟩
+private def outcome (a : NoCompiler.Deployment.Linux.RV64.Input) (s t : State) : Prop :=
   t.exit = some (BitVec.ofNat 64 a.argv.length) ∧
   t.trace = [.exit (BitVec.ofNat 64 a.argv.length)] ∧ t.mem = s.mem
 
@@ -21,10 +22,10 @@ private theorem imageOK (extra : Bool) : codeCheck (binary extra) (code extra) =
 
 set_option maxRecDepth 32000 in
 private theorem ready (extra : Bool) :
-    Ready (LinuxRV64.target testPolicy (binary extra)) (code extra)
-      (fun _ => LinuxRV64.pages (binary extra)) grant :=
-  (LinuxRV64.ready (by cases extra <;> rfl) (imageOK extra)
-    (fun _ _ legal => Linux.argcGrantFits legal)).2
+    Ready (NoCompiler.Deployment.Linux.RV64.target testPolicy (binary extra)) (code extra)
+      (fun _ => NoCompiler.Deployment.Linux.RV64.pages (binary extra)) grant :=
+  (NoCompiler.Deployment.Linux.RV64.ready (by cases extra <;> rfl) (imageOK extra)
+    (fun _ _ legal => NoCompiler.Deployment.Linux.RV64.argcGrantFits legal)).2
 
 private theorem advance {c : Code} {P : Perm} {D : Dom} {s t : State} {i : Instr}
     (inD : D.mem s.pc) (live : s.exit = none) (fetch : c.instr s.pc = some i)
@@ -51,10 +52,10 @@ private theorem exitFinish {c : Code} {P : Perm} {D : Dom} {s : State} {v : Word
   | exit _ => exact .done ⟨.inr (by simp [NoCompiler.ISA.RV64.State.emit,NoCompiler.ISA.RV64.State.halt]), by simp [NoCompiler.ISA.RV64.State.emit,NoCompiler.ISA.RV64.State.halt,result,trace]⟩
 
 private theorem body (extra : Bool) :
-    (LinuxRV64.target testPolicy (binary extra)).Covers
+    (NoCompiler.Deployment.Linux.RV64.target testPolicy (binary extra)).Covers
       (fun a s => Exec (code extra) (grant a s) (domain extra) (outcome a s) s) := by
   intro a w legal
-  let s := LinuxRV64.initial (binary extra) a w
+  let s := NoCompiler.Deployment.Linux.RV64.initial (binary extra) a w
   let n := BitVec.ofNat 64 a.argv.length
   let t := (s.setReg Reg.a0 n).setPc (s.pc+4)
   let u := (if extra then t.setReg Reg.a0 n else t).setPc (sysLoadPc extra)
@@ -63,7 +64,7 @@ private theorem body (extra : Bool) :
     change (binary extra).entry = (code extra).base
     cases extra <;> decide +kernel
   have live : s.exit = none := rfl
-  have read : read64 s.mem (s.reg Reg.sp) = n := Linux.argc legal.2
+  have read : read64 s.mem (s.reg Reg.sp) = n := NoCompiler.Deployment.Linux.RV64.argc legal.2
   have sp : aligned (s.reg Reg.sp) 8 := by
     have h := legal.2.spAligned
     change w.sp.toNat % 8 = 0
@@ -116,7 +117,7 @@ private theorem body (extra : Bool) :
   have vlive : v.exit = none := ulive
   have result : v.reg Reg.a0 = n := by
     cases h : extra <;> simp [v,u,h,t,Reg.a0,Reg.a7]
-  have trace : v.trace = [] := by cases h : extra <;> simp [v,u,t,h,NoCompiler.ISA.RV64.State.setPc,NoCompiler.ISA.RV64.State.setReg,Reg.a0,Reg.a7,s,LinuxRV64.initial]
+  have trace : v.trace = [] := by cases h : extra <;> simp [v,u,t,h,NoCompiler.ISA.RV64.State.setPc,NoCompiler.ISA.RV64.State.setReg,Reg.a0,Reg.a7,s,NoCompiler.Deployment.Linux.RV64.initial]
   have r3 := exitFinish (P := grant a s) (s := v) (v := n) d3 vlive f3 rfl result trace
   have mem : v.mem = s.mem := by cases h : extra <;> simp [v,u,t,h,NoCompiler.ISA.RV64.State.setPc,NoCompiler.ISA.RV64.State.setReg,Reg.a0,Reg.a7]
   have finalRun : Exec (code extra) (grant a s) (domain extra) (outcome a s) v :=
@@ -124,9 +125,9 @@ private theorem body (extra : Bool) :
   exact r0.trans fun _ e => e.symm ▸ r1.trans fun _ e => e.symm ▸ r2.trans fun _ e => e.symm ▸ finalRun
 
 /-- Apply the existing machine theorem directly to the ELF-derived state. -/
-theorem rvWhole (extra : Bool) (a : Linux.Input) (w : LinuxRV64.Choice)
-    (legal : (LinuxRV64.target testPolicy (binary extra)).legal a w) :
-    let s := LinuxRV64.initial (binary extra) a w
+theorem rvWhole (extra : Bool) (a : NoCompiler.Deployment.Linux.RV64.Input) (w : NoCompiler.Deployment.Linux.RV64.Choice)
+    (legal : (NoCompiler.Deployment.Linux.RV64.target testPolicy (binary extra)).legal a w) :
+    let s := NoCompiler.Deployment.Linux.RV64.initial (binary extra) a w
     ∀ t, HwRun (domain extra) s t → Final (domain extra) t → outcome a s t := by
   intro s t run final
   have bound := ready extra
@@ -144,9 +145,9 @@ private theorem finishedRun {c : Code} {P : Perm} {D : Dom} {Q : State → Prop}
     obtain ⟨t, run, final⟩ := ih u step (step.loaded protectedCode loaded)
     exact ⟨t, .step inside (step.toHw loaded alignedCode) run, final⟩
 
-theorem rvFinishes (extra : Bool) (input : Linux.Input) (choice : LinuxRV64.Choice)
-    (legal : (LinuxRV64.target testPolicy (binary extra)).legal input choice) :
-    ∃ t, HwRun (domain extra) (LinuxRV64.initial (binary extra) input choice) t ∧
+theorem rvFinishes (extra : Bool) (input : NoCompiler.Deployment.Linux.RV64.Input) (choice : NoCompiler.Deployment.Linux.RV64.Choice)
+    (legal : (NoCompiler.Deployment.Linux.RV64.target testPolicy (binary extra)).legal input choice) :
+    ∃ t, HwRun (domain extra) (NoCompiler.Deployment.Linux.RV64.initial (binary extra) input choice) t ∧
       Final (domain extra) t :=
   let bound := ready extra
   finishedRun (body extra input choice legal) (bound.loaded input choice legal)
@@ -155,14 +156,14 @@ theorem rvFinishes (extra : Bool) (input : Linux.Input) (choice : LinuxRV64.Choi
 
 /-- Compare the process exit observations of the two independently loaded ELFs.
     Each execution uses the permissions and loaded bytes of its own ELF. -/
-theorem rvIndependentExit (leftInput rightInput : Linux.Input)
+theorem rvIndependentExit (leftInput rightInput : NoCompiler.Deployment.Linux.RV64.Input)
     (same : leftInput.SameInvocation rightInput)
-    (left : LinuxRV64.Choice) (right : LinuxRV64.Choice)
-    (leftLegal : (LinuxRV64.target testPolicy rvLeft).legal leftInput left)
-    (rightLegal : (LinuxRV64.target testPolicy rvRight).legal rightInput right)
+    (left : NoCompiler.Deployment.Linux.RV64.Choice) (right : NoCompiler.Deployment.Linux.RV64.Choice)
+    (leftLegal : (NoCompiler.Deployment.Linux.RV64.target testPolicy rvLeft).legal leftInput left)
+    (rightLegal : (NoCompiler.Deployment.Linux.RV64.target testPolicy rvRight).legal rightInput right)
     {l r : State}
-    (runL : HwRun (domain false) (LinuxRV64.initial rvLeft leftInput left) l)
-    (runR : HwRun (domain true) (LinuxRV64.initial rvRight rightInput right) r)
+    (runL : HwRun (domain false) (NoCompiler.Deployment.Linux.RV64.initial rvLeft leftInput left) l)
+    (runR : HwRun (domain true) (NoCompiler.Deployment.Linux.RV64.initial rvRight rightInput right) r)
     (endL : Final (domain false) l) (endR : Final (domain true) r) :
     l.exit = r.exit ∧ l.trace = r.trace := by
   obtain ⟨exitL, traceL, _⟩ := rvWhole false leftInput left leftLegal l runL endL
@@ -171,18 +172,18 @@ theorem rvIndependentExit (leftInput rightInput : Linux.Input)
 
 set_option maxRecDepth 32000 in
 example :
-    let left : LinuxRV64.Choice := ⟨lowerStack rvLeft, fun _ => 0⟩
-    let right : LinuxRV64.Choice := ⟨upperStack rvRight, fun _ => 0⟩
+    let left : NoCompiler.Deployment.Linux.RV64.Choice := ⟨lowerStack rvLeft, fun _ => 0⟩
+    let right : NoCompiler.Deployment.Linux.RV64.Choice := ⟨upperStack rvRight, fun _ => 0⟩
     let inputR := { sample with randomBytes := 99 }
     ∃ l r,
-      HwRun (domain false) (LinuxRV64.initial rvLeft sample left) l ∧
-      HwRun (domain true) (LinuxRV64.initial rvRight inputR right) r ∧
+      HwRun (domain false) (NoCompiler.Deployment.Linux.RV64.initial rvLeft sample left) l ∧
+      HwRun (domain true) (NoCompiler.Deployment.Linux.RV64.initial rvRight inputR right) r ∧
       (Final (domain false) l) ∧ (Final (domain true) r) ∧
       l.exit = r.exit ∧ l.trace = r.trace := by
   intro left right inputR
-  have legalL : (LinuxRV64.target testPolicy rvLeft).legal sample left :=
+  have legalL : (NoCompiler.Deployment.Linux.RV64.target testPolicy rvLeft).legal sample left :=
     ⟨rfl, lowerLegal⟩
-  have legalR : (LinuxRV64.target testPolicy rvRight).legal inputR right :=
+  have legalR : (NoCompiler.Deployment.Linux.RV64.target testPolicy rvRight).legal inputR right :=
     ⟨rfl, rvRightLegal.withRandomBytes 99⟩
   obtain ⟨l, runL, endL⟩ := rvFinishes false sample left legalL
   obtain ⟨r, runR, endR⟩ := rvFinishes true inputR right legalR

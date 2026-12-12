@@ -542,7 +542,7 @@ for c in range(0, nseg, CHUNK):
 
 
 binds = []
-ELFOPEN = "open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.RV64.Elf NoCompiler.Unzip.Elf\n\n"
+ELFOPEN = "open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.ELF.RV64 NoCompiler.Unzip.Elf\n\n"
 for c in range(0, nseg, CHUNK):
     body = ""
     for k in range(c, min(c + CHUNK, nseg)):

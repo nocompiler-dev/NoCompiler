@@ -1,5 +1,6 @@
 import Person.Requant.Full
 import Person.Generated.Scan.Checks
+open NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64
 
 /-!
 # The stronger option: person's image scans by the kernel
@@ -12,8 +13,8 @@ dead map's scan follows ~1,100 pcs) checks them in the kernel for person's `dead
 -/
 
 namespace Person.Requant.FullKernel
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
-open NoCompiler.Deployment.RV64.Elf
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.ELF.RV64
 open Person.Program.Original (imgL)
 open Person.Requant.Image (imgR)
 open Person.Requant.Defs (fnL)

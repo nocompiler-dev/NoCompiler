@@ -2,7 +2,7 @@
 -- namespaces renamed, file paths made relative, the axiom-report `run_cmd` dropped. The checked-in
 -- instance of the level-2 theorems with the in-place claim for the statement audit
 -- (docs/audit/statements.md). Regenerate it when crates/nocompiler-rel/src/deployment/image.rs changes.
-import NoCompiler.Deployment.L2
+import NoCompiler.Deployment.Replacement.InPlace.L2
 import Lean
 import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
 open NoCompiler.ISA.RV64.Rel
@@ -33,47 +33,47 @@ def eR : Word := 0x100080
 -- Level 2: the code images are what the ELF files deliver.
 -- L: ../../examples/deployment/rv64-inplace_l.elf (sha256 d5d1dfb0aa843b52744b46b26119c4362dbb48a6568edcf451861e0b876d76b2)
 def bytesL : ByteArray := elf_file "../../examples/deployment/rv64-inplace_l.elf"
-def imgL : NoCompiler.Deployment.Image.Image := (NoCompiler.Deployment.Image.parse bytesL).getD (NoCompiler.Deployment.Image.decode ByteArray.empty)
-theorem parsedL : NoCompiler.Deployment.Image.parse bytesL = some imgL := NoCompiler.Deployment.Image.parse_getD (by decide +kernel)
-theorem boundL : NoCompiler.Deployment.Image.rvBind imgL 0x100080 codeL = true := by decide +kernel
+def imgL : NoCompiler.Deployment.ELF.Image.Image := (NoCompiler.Deployment.ELF.Image.parse bytesL).getD (NoCompiler.Deployment.ELF.Image.decode ByteArray.empty)
+theorem parsedL : NoCompiler.Deployment.ELF.Image.parse bytesL = some imgL := NoCompiler.Deployment.Replacement.InPlace.parse_getD (by decide +kernel)
+theorem boundL : NoCompiler.Deployment.Binding.rvBind imgL 0x100080 codeL = true := by decide +kernel
 -- R: ../../examples/deployment/rv64-inplace_r.elf (sha256 85601eb8e2d06e006cea7de54e5ba88854425d60212250642b275585d0d5452e)
 def bytesR : ByteArray := elf_file "../../examples/deployment/rv64-inplace_r.elf"
-def imgR : NoCompiler.Deployment.Image.Image := (NoCompiler.Deployment.Image.parse bytesR).getD (NoCompiler.Deployment.Image.decode ByteArray.empty)
-theorem parsedR : NoCompiler.Deployment.Image.parse bytesR = some imgR := NoCompiler.Deployment.Image.parse_getD (by decide +kernel)
-theorem boundR : NoCompiler.Deployment.Image.rvBind imgR 0x100080 codeR = true := by decide +kernel
+def imgR : NoCompiler.Deployment.ELF.Image.Image := (NoCompiler.Deployment.ELF.Image.parse bytesR).getD (NoCompiler.Deployment.ELF.Image.decode ByteArray.empty)
+theorem parsedR : NoCompiler.Deployment.ELF.Image.parse bytesR = some imgR := NoCompiler.Deployment.Replacement.InPlace.parse_getD (by decide +kernel)
+theorem boundR : NoCompiler.Deployment.Binding.rvBind imgR 0x100080 codeR = true := by decide +kernel
 
 /-- The equivalence of the code the two ELF files deliver: each file parses, its code image is
     in any memory that holds the file's executable bytes at their link-time addresses, and the
     two code images are equivalent. -/
 theorem deployed_equiv (mL mR : Word → Machine.Byte)
-    (hL : NoCompiler.Deployment.Image.Holds imgL 0 mL)
-    (hR : NoCompiler.Deployment.Image.Holds imgR 0 mR) :
-    NoCompiler.Deployment.Image.parse bytesL = some imgL ∧ NoCompiler.Deployment.Image.parse bytesR = some imgR ∧
+    (hL : NoCompiler.Deployment.Binding.Holds imgL 0 mL)
+    (hR : NoCompiler.Deployment.Binding.Holds imgR 0 mR) :
+    NoCompiler.Deployment.ELF.Image.parse bytesL = some imgL ∧ NoCompiler.Deployment.ELF.Image.parse bytesR = some imgR ∧
     codeL.Loaded mL ∧ codeR.Loaded mR ∧
     (PartialEquiv codeL DL eL codeR DR eR cert.Pre cert.obs) :=
-  ⟨parsedL, parsedR, (NoCompiler.Deployment.Image.rvBind_loaded boundL hL (by decide)).1, (NoCompiler.Deployment.Image.rvBind_loaded boundR hR (by decide)).1, partial_equiv⟩
-def elfL : NoCompiler.Deployment.Elf := (NoCompiler.Deployment.parseElf 243 bytesL).getD ⟨ByteArray.empty, NoCompiler.Deployment.linux4K, 0, 0, 0, 0, []⟩
-theorem linuxParsedL : NoCompiler.Deployment.parseElf 243 bytesL = some elfL :=
-  NoCompiler.Deployment.Image.eq_some_getD (by decide +kernel)
+  ⟨parsedL, parsedR, (NoCompiler.Deployment.Binding.rvBind_loaded boundL hL (by decide)).1, (NoCompiler.Deployment.Binding.rvBind_loaded boundR hR (by decide)).1, partial_equiv⟩
+def elfL : NoCompiler.Deployment.ELF.Elf := (NoCompiler.Deployment.ELF.parseElf 243 bytesL).getD ⟨ByteArray.empty, NoCompiler.Deployment.ELF.linux4K, 0, 0, 0, 0, []⟩
+theorem linuxParsedL : NoCompiler.Deployment.ELF.parseElf 243 bytesL = some elfL :=
+  NoCompiler.Deployment.Replacement.InPlace.eq_some_getD (by decide +kernel)
 /-- `ET_EXEC` under the Linux loader model: no loader hypothesis. -/
-theorem linux_loadedL (input : NoCompiler.Deployment.Linux.Input) (layout : NoCompiler.Deployment.Linux.Layout) :
-    codeL.Loaded (NoCompiler.Deployment.Linux.memory elfL input layout) :=
-  NoCompiler.Deployment.Image.rvLinux_loaded (by decide +kernel) input layout
-def elfR : NoCompiler.Deployment.Elf := (NoCompiler.Deployment.parseElf 243 bytesR).getD ⟨ByteArray.empty, NoCompiler.Deployment.linux4K, 0, 0, 0, 0, []⟩
-theorem linuxParsedR : NoCompiler.Deployment.parseElf 243 bytesR = some elfR :=
-  NoCompiler.Deployment.Image.eq_some_getD (by decide +kernel)
+theorem linux_loadedL (input : NoCompiler.Deployment.Linux.RV64.Input) (layout : NoCompiler.Deployment.Linux.RV64.Layout) :
+    codeL.Loaded (NoCompiler.Deployment.Linux.RV64.memory elfL input layout) :=
+  NoCompiler.Deployment.Binding.rvLinux_loaded (by decide +kernel) input layout
+def elfR : NoCompiler.Deployment.ELF.Elf := (NoCompiler.Deployment.ELF.parseElf 243 bytesR).getD ⟨ByteArray.empty, NoCompiler.Deployment.ELF.linux4K, 0, 0, 0, 0, []⟩
+theorem linuxParsedR : NoCompiler.Deployment.ELF.parseElf 243 bytesR = some elfR :=
+  NoCompiler.Deployment.Replacement.InPlace.eq_some_getD (by decide +kernel)
 /-- `ET_EXEC` under the Linux loader model: no loader hypothesis. -/
-theorem linux_loadedR (input : NoCompiler.Deployment.Linux.Input) (layout : NoCompiler.Deployment.Linux.Layout) :
-    codeR.Loaded (NoCompiler.Deployment.Linux.memory elfR input layout) :=
-  NoCompiler.Deployment.Image.rvLinux_loaded (by decide +kernel) input layout
+theorem linux_loadedR (input : NoCompiler.Deployment.Linux.RV64.Input) (layout : NoCompiler.Deployment.Linux.RV64.Layout) :
+    codeR.Loaded (NoCompiler.Deployment.Linux.RV64.memory elfR input layout) :=
+  NoCompiler.Deployment.Binding.rvLinux_loaded (by decide +kernel) input layout
 
 /-- In place: outside [0x100080, 0x100090) the two files deliver the same bytes and page
     permissions, and they have the same entry and program header table. -/
 theorem in_place : elfL.entry = elfR.entry ∧ elfL.phdr = elfR.phdr ∧ elfL.phnum = elfR.phnum ∧
-    ∀ x : BitVec 64, NoCompiler.Deployment.inRegion 0x100080 0x100090 x.toNat = false →
+    ∀ x : BitVec 64, NoCompiler.Deployment.Replacement.InPlace.inRegion 0x100080 0x100090 x.toNat = false →
       elfL.byte x = elfR.byte x ∧ elfL.readable x = elfR.readable x ∧
         elfL.writable x = elfR.writable x ∧ elfL.executable x = elfR.executable x :=
-  NoCompiler.Deployment.Elf.sameOutside_sound (by decide +kernel)
+  NoCompiler.Deployment.ELF.Elf.sameOutside_sound (by decide +kernel)
 #print axioms in_place
 
 #print axioms deployed_equiv

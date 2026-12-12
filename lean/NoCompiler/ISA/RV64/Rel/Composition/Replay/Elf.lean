@@ -1,11 +1,12 @@
 import NoCompiler.ISA.RV64.Rel.Composition.Segment.Replay
 import NoCompiler.Deployment.Link.RegionSlice
-import NoCompiler.Deployment.RV64.Elf.Basic
+import NoCompiler.Deployment.ELF.RV64.Basic
+open NoCompiler.Deployment.ELF
 open NoCompiler.ISA.RV64
 
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
-open Deployment NoCompiler.Deployment.RV64.Elf
+open Deployment NoCompiler.Deployment.ELF.RV64
 
 /-- Fetch from the effective executable, file-backed LOAD. All four bytes
     must belong to that mapping before an ordinary instruction can bind. -/
@@ -59,7 +60,7 @@ theorem replayElfBound_bindB {size get code img headers}
     (parsed : parseElfHeaders linux4K 243 size (readBytesLEFrom get) = some headers)
     (image : ∀ pc w, replayElfFetch headers get pc = some (.ordinary, w) →
       NoCompiler.ISA.RV64.Mixed.Image.fetch img pc = some (.ordinary, w)) :
-    NoCompiler.Deployment.RV64.bindB img code = true := by
+    NoCompiler.Deployment.Replacement.InPlace.RV64.bindB img code = true := by
   rw [bindB_eq]
   unfold replayElfBound at bound
   rw [parsed] at bound
@@ -91,7 +92,7 @@ theorem consume_bound_mixed_replay {img : NoCompiler.ISA.RV64.Mixed.Image}
     {pc : Word} {seed : Path} {tree : Gen.Replay}
     {dec : Path → Tm → Option Bool} {loads : Path → LdOp → Tm → Tm → Tm}
     {outs : List (Side × Path)} {s sf : State} {n : Nat} {Post : State → Prop}
-    (bound : NoCompiler.Deployment.RV64.bindB img c = true) (initial : NoCompiler.ISA.RV64.Mixed.State)
+    (bound : NoCompiler.Deployment.Replacement.InPlace.RV64.bindB img c = true) (initial : NoCompiler.ISA.RV64.Mixed.State)
     (decSound : DecSound dec) (loadSound : LdSound loads)
     (regs : List Reg) (checked : replaySegmentWith c D cuts dec loads fuel pc seed tree = some outs)
     (atPC : s.pc = pc) (live : s.exit = none) (alignedRA : aligned (s.reg 1) 4)
@@ -107,7 +108,7 @@ theorem consume_bound_mixed_replay {img : NoCompiler.ISA.RV64.Mixed.Image}
   clear atPC live alignedRA seedSound run vc post tail progress
   induction path with
   | refl => exact .refl _
-  | step inside st _ ih => exact .step inside (NoCompiler.Deployment.RV64.step_lift bound st initial) ih
+  | step inside st _ ih => exact .step inside (NoCompiler.Deployment.Replacement.InPlace.RV64.step_lift bound st initial) ih
 
 /-- Use a small checked replay on the actual run of an enclosing integer
     code image. A missing slice word cannot justify a local step. -/

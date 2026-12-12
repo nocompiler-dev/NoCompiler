@@ -21,12 +21,12 @@ use super::{ElfFile, Seg, find_symbol, hex, parse_elf, parse_hex, rd, sha256_hex
 pub(crate) const IMPORTS: [&str; 4] = [
     "NoCompiler.ISA.RV64.Rel.Certificate.InferTyped",
     "NoCompiler.ISA.RV64.Typed.Checker.Soundness",
-    "NoCompiler.Deployment.RV64.Elf.Basic",
-    "NoCompiler.Deployment.RV64.Liveness.Dead",
+    "NoCompiler.Deployment.ELF.RV64.Basic",
+    "NoCompiler.Deployment.Analysis.Liveness.RV64.Dead",
 ];
 
 /// The opens inside the export's namespace.
-const OPENS: &str = "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf";
+const OPENS: &str = "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding.Check NoCompiler.Deployment.ELF.RV64";
 
 /// The candidate's part of an export.
 pub(crate) struct TypedPart {

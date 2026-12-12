@@ -45,27 +45,27 @@ theorem codeIn_of {c : Code} {m : Arm64.Memory} (hl : c.LoadedA m) {p : Word} {i
     exact ⟨fetch_aligned hl.1 hf, hx, by rw [hr]; exact h⟩
 
 /-- Memory holding the original file holds the original's `.text`. -/
-theorem cWL_codeIn (hbd : HBind) {m : Arm64.Memory} (h : Image.Holds Orig.image 0 (NoCompiler.ISA.AArch64.Rel.view m))
-    (hx : Image.HoldsExec Orig.image 0 m) : CodeIn cWL m := by
+theorem cWL_codeIn (hbd : HBind) {m : Arm64.Memory} (h : NoCompiler.Deployment.Binding.Holds Orig.image 0 (NoCompiler.ISA.AArch64.Rel.view m))
+    (hx : NoCompiler.Deployment.Binding.HoldsExec Orig.image 0 m) : CodeIn cWL m := by
   intro p i hc
   unfold cWL at hc
   split at hc
   · rename_i s k hf
     have ⟨⟨⟨ws, hcode, hb⟩, _⟩, _⟩ := NoCompiler.Rel.Replacement.STree.find_some hbd hf
-    have hl := Image.a64Bind_loaded hb h hx (by simp)
+    have hl := NoCompiler.Deployment.Binding.a64Bind_loaded hb h hx (by simp)
     rw [hcode] at hc
     exact codeIn_of hl hc
   · cases hc
 
 /-- Memory holding the patched file holds the patched `.text`. -/
-theorem cWR_codeIn (hbd : HBind) {m : Arm64.Memory} (h : Image.Holds Patched.image 0 (NoCompiler.ISA.AArch64.Rel.view m))
-    (hx : Image.HoldsExec Patched.image 0 m) : CodeIn cWR m := by
+theorem cWR_codeIn (hbd : HBind) {m : Arm64.Memory} (h : NoCompiler.Deployment.Binding.Holds Patched.image 0 (NoCompiler.ISA.AArch64.Rel.view m))
+    (hx : NoCompiler.Deployment.Binding.HoldsExec Patched.image 0 m) : CodeIn cWR m := by
   intro p i hc
   unfold cWR at hc
   split at hc
   · rename_i s k hf
     have ⟨⟨_, ⟨ws, hcode, hb⟩⟩, _⟩ := NoCompiler.Rel.Replacement.STree.find_some hbd hf
-    have hl := Image.a64Bind_loaded hb h hx (by simp)
+    have hl := NoCompiler.Deployment.Binding.a64Bind_loaded hb h hx (by simp)
     rw [hcode] at hc
     exact codeIn_of hl hc
   · cases hc
@@ -371,11 +371,11 @@ open NoCompiler NoCompiler.Core NoCompiler.Deployment NoCompiler.Unzip.Elf
     bytes; two processes whose memories hold the two files' images (the loader's job) and are
     otherwise the same, started outside `.text`, are related as `unzip_proc` says. -/
 theorem unzip_proc_elf (hbd : HBind) :
-    Image.parse Orig.bytes = some Orig.image ∧ Image.parse Patched.bytes = some Patched.image ∧
+    NoCompiler.Deployment.ELF.Image.parse Orig.bytes = some Orig.image ∧ NoCompiler.Deployment.ELF.Image.parse Patched.bytes = some Patched.image ∧
     (∀ i, (i < 0xcb0c ∨ 0xcc30 ≤ i) → Orig.bytes.data[i]? = Patched.bytes.data[i]?) ∧
     ∀ (svc : Arm64.State → Arm64.State) (l0 : Arm64.State) (m : Arm64.Memory),
-      Image.Holds Orig.image 0 (NoCompiler.ISA.AArch64.Rel.view l0.mem) → Image.HoldsExec Orig.image 0 l0.mem →
-      Image.Holds Patched.image 0 (NoCompiler.ISA.AArch64.Rel.view m) → Image.HoldsExec Patched.image 0 m →
+      NoCompiler.Deployment.Binding.Holds Orig.image 0 (NoCompiler.ISA.AArch64.Rel.view l0.mem) → NoCompiler.Deployment.Binding.HoldsExec Orig.image 0 l0.mem →
+      NoCompiler.Deployment.Binding.Holds Patched.image 0 (NoCompiler.ISA.AArch64.Rel.view m) → NoCompiler.Deployment.Binding.HoldsExec Patched.image 0 m →
       MemZ Zc l0.mem m → inText l0.pc = false → PHyps svc l0 →
       ∀ l', Core.Run (NoCompiler.ISA.AArch64.HwStep svc) running l0 l' →
         ∃ r', Core.Run (NoCompiler.ISA.AArch64.HwStep svc) running { l0 with mem := m } r' ∧ PRel svc l0 l' r' :=

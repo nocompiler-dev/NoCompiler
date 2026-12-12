@@ -146,7 +146,7 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
             &[f.as_str()],
         );
     }
-    let e = nocompiler_rv::elf::Elf::parse(&bytes).map_err(|e| e.to_string())?;
+    let e = nocompiler_format::elf64::Elf::parse(&bytes).map_err(|e| e.to_string())?;
     let text_sec = e
         .sections
         .iter()

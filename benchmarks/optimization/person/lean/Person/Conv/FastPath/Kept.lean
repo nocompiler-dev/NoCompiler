@@ -4,6 +4,7 @@ import Person.Conv.FastPath.Summary
 import Person.Program.Replacement.HotExit
 import Person.Conv.FastPath.Block
 import Person.Conv.FastPath.Epilogue
+open NoCompiler.Deployment.Analysis.Liveness.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -18,7 +19,7 @@ as the region's observation (`obs_of_final`).
 set_option maxRecDepth 100000
 
 namespace Person.Conv.FastPath.Kept
-open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf SysEnv)
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 open NoCompiler.Rel.Reorder

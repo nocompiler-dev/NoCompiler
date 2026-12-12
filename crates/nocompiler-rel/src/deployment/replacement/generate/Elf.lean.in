@@ -145,11 +145,11 @@ theorem zero_out : ¬ (regionDL fnL []).mem 0 := by rw [region_eq]; decide
 theorem entry_out : ¬ (regionDL fnL []).mem elfL.entry := by
   rw [region_eq, show elfL.entry = @ENTRY@ from rfl]; decide
 
-theorem atEntry0 {inL : Linux.Input} {chL : @CHOICETYPE@}@FPIMP@ :
+theorem atEntry0 {inL : NoCompiler.Deployment.Linux.RV64.Input} {chL : @CHOICETYPE@}@FPIMP@ :
     AtEntry (regionDL fnL []) fnL.entry (@INITL@) :=
   atEntry_of_out entry_out
 
-theorem init_out {inL : Linux.Input} {chL : @CHOICETYPE@}@FPIMP@ :
+theorem init_out {inL : NoCompiler.Deployment.Linux.RV64.Input} {chL : @CHOICETYPE@}@FPIMP@ :
     EntInv (regionDL fnL []) fnL.entry (@INITL@) :=
   entInv_of_out entry_out
 

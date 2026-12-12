@@ -127,7 +127,7 @@ theorem preR_entry_of_check {decEntry : Path → Tm → Option Bool} (entrySound
   unfold savedFact at pred
   rw [shape] at pred
   change (eqT (.ld .ld preRS.preC.memL (.rop .add (.var 2) (.lit (2384#64 - c)))) arg.2).B ρ = true at pred
-  rw [NoCompiler.Rel.Reorder.eqT_B, beq_iff_eq, Tm.W_ld, Tm.W_rop, Tm.W_var, Tm.W_lit, evalR] at pred
+  rw [NoCompiler.Rel.eqT_B, beq_iff_eq, Tm.W_ld, Tm.W_rop, Tm.W_var, Tm.W_lit, evalR] at pred
   have memory : u.mem = preRS.preC.memL.M ρ := original.2.2.2.2.2.2.2.2.1
   have sp : ρ.w 2 = (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s).w 2 - 2384#64 := by
     rw [regs 2 (by decide)]

@@ -46,7 +46,7 @@ Each ISA has the same theorems over its own step relation. The ISA-independent p
 | `NoCompiler.Machine.*` | memory regions and permissions, access safety, micro-operations, `IsaLowering` |
 | `NoCompiler.Typed.Language`, `NoCompiler.Typed.Semantics` | the type language (`Cap`, `Borrow`, `Sig`, …) and its meaning (`CapW`, `SigW`, ⟦σ⟧) |
 | `NoCompiler.Typed.Interface` | the pre- and post-condition of a signature, once for all ISAs |
-| `NoCompiler.Typed.Point.*`, `NoCompiler.Typed.PointFacts` | point types, the generic transfer and its soundness, point facts (`PointFacts.Sound`) for the relational checker |
+| `NoCompiler.Typed.Point.*`, `NoCompiler.Typed.Point.Facts` | point types, the generic transfer and its soundness, point facts (`PointFacts.Sound`) for the relational checker |
 | `NoCompiler.ISA.{RV64,AArch64,Armv7EM}.Typed` | per ISA: the checker (`Fn`, `Prog`, `Fn.check`), its `Meets` and the soundness theorems |
 
 `Logic`, `Machine` and `Typed` import no ISA; an ISA's checker implements `Typed.Interface` and `PointFacts`.

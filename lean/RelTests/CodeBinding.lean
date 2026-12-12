@@ -1,6 +1,7 @@
-import NoCompiler.Deployment.BindLinux
-import NoCompiler.Deployment.Slice
+import NoCompiler.Deployment.Binding.Linux
+import NoCompiler.Deployment.Link.Slice
 import RelTests.ElfImage
+open NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF.Image
 open NoCompiler.Deployment.Link NoCompiler.ISA.RV64
 
 /-! Code-image binding through each ISA's code image (`Deployment.Bind*`) on linked fixtures,
@@ -8,7 +9,7 @@ checked by the kernel: RV64 and AArch64 words, the dynamically linked AArch64 PI
 bases, Thumb-2 halfwords, RV64C bytes; and rejections: a changed word, the code one unit higher,
 the other fixture's code, an odd Thumb base, a misaligned RV64 base. -/
 namespace RelTests.CodeBinding
-open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.Image NoCompiler.Deployment.Fixtures
+open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.Fixtures
 open RelTests.ElfImage
 
 def rvImg : Image := (parse rvLeftBytes).getD (decode ByteArray.empty)
@@ -98,11 +99,11 @@ example : rvcBind rvImg 0x10007a ⟨0x10007a, rvcImage.bytes⟩ = false := by de
 
 example : linuxCheck rvLeft (rvBytes 0x100078 rvLeftCode) = true := by decide +kernel
 example : linuxCheck armLeft (rvBytes 0x100078 armLeftCode) = true := by decide +kernel
-example (input : Linux.Input) (layout : Linux.Layout) :
-    rvLeftCode.Loaded (Linux.memory rvLeft input layout) :=
+example (input : NoCompiler.Deployment.Linux.RV64.Input) (layout : NoCompiler.Deployment.Linux.RV64.Layout) :
+    rvLeftCode.Loaded (NoCompiler.Deployment.Linux.RV64.memory rvLeft input layout) :=
   rvLinux_loaded (by decide +kernel) input layout
-example (input : Linux.Input) (layout : Linux.Layout) :
-    armLeftCode.LoadedA (LinuxA64.memory armLeft input layout) :=
+example (input : NoCompiler.Deployment.Linux.RV64.Input) (layout : NoCompiler.Deployment.Linux.RV64.Layout) :
+    armLeftCode.LoadedA (NoCompiler.Deployment.Linux.AArch64.memory armLeft input layout) :=
   a64Linux_loaded (by decide +kernel) (by decide) input layout
 -- The other binary's code, and the code one word higher, are rejected as `codeCheck` rejects them.
 example : linuxCheck rvLeft (rvBytes 0x100078 ⟨rvLeftCode.base, rvRightCode.words⟩) = false := by
@@ -123,11 +124,11 @@ example : ¬ rvLeftCode.Binds (⟨0x10007c, #[0x00000013]⟩ : Code).entries := 
 
 #print axioms NoCompiler.ISA.RV64.Rel.PartialEquiv.ofBinds
 #print axioms NoCompiler.ISA.AArch64.Rel.PartialEquiv.ofBinds
-#print axioms NoCompiler.Deployment.Image.rvBind_loaded
-#print axioms NoCompiler.Deployment.Image.a64Bind_loaded
-#print axioms NoCompiler.Deployment.Image.thumbBind_loaded
-#print axioms NoCompiler.Deployment.Image.rvcBind_loaded
-#print axioms NoCompiler.Deployment.Image.rvLinux_loaded
-#print axioms NoCompiler.Deployment.Image.a64Linux_loaded
+#print axioms NoCompiler.Deployment.Binding.rvBind_loaded
+#print axioms NoCompiler.Deployment.Binding.a64Bind_loaded
+#print axioms NoCompiler.Deployment.Binding.thumbBind_loaded
+#print axioms NoCompiler.Deployment.Binding.rvcBind_loaded
+#print axioms NoCompiler.Deployment.Binding.rvLinux_loaded
+#print axioms NoCompiler.Deployment.Binding.a64Linux_loaded
 
 end RelTests.CodeBinding

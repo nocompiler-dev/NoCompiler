@@ -38,4 +38,22 @@ theorem replay_summary_replay_on {σ : Type} {step : σ → σ → Prop}
     · exact ⟨u, m, early t u cut stopped, first.trans mid, by omega, rest'⟩
   · exact ⟨t, k, alternate t stopped, first, progress, rest⟩
 
+/-- A checked summary must cover the actual run's next step. It may
+    stop immediately, for example at an early exit. -/
+theorem Reach.consumeRun {σ : Type} {step : σ → σ → Prop} {inside Q : σ → Prop}
+    {s : σ} (summary : Reach step inside Q s) :
+    ∀ {n f}, Run.N step inside n s f →
+      ∃ t m, Q t ∧ Steps step inside s t ∧ m ≤ n ∧ Run.N step inside m t f := by
+  induction summary with
+  | done post =>
+    intro n f run
+    exact ⟨_, n, post, .refl _, Nat.le_refl _, run⟩
+  | step inside _ _ ih =>
+    intro n f run
+    cases run with
+    | done stop => exact (stop inside).elim
+    | step _ next rest =>
+      obtain ⟨t, m, post, took, count, tail⟩ := ih _ next rest
+      exact ⟨t, m, post, .step inside next took, by omega, tail⟩
+
 end NoCompiler.Core

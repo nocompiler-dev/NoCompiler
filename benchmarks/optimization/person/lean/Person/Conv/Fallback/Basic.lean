@@ -1,5 +1,6 @@
 import Person.Conv.FunctionMain
 import Person.Conv.Fallback.Lockstep
+open NoCompiler.Deployment.Analysis.Liveness.RV64
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -22,7 +23,7 @@ set_option maxRecDepth 100000
 
 namespace Person.Conv.Fallback.Basic
 open Person.Conv.Contract Person.Conv.FunctionMain
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Machine NoCompiler.Rel.Replacement
 open Person.Program.Replacement.Hot (Drc ec)
 open Person.Conv.FinalImage (cLc)

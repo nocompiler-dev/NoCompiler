@@ -169,7 +169,7 @@ pub fn link(text: &str, obj: &Path, elf: &Path, tmp: &Path, stem: &str) -> Resul
     let undef: Vec<String> = if is_thumb_obj {
         elf32_undef_symbols(&ob)?
     } else {
-        let o = nocompiler_rv::elf::Elf::parse(&ob).map_err(|e| e.to_string())?;
+        let o = nocompiler_format::elf64::Elf::parse(&ob).map_err(|e| e.to_string())?;
         let mut u: Vec<String> = o
             .symbols
             .iter()

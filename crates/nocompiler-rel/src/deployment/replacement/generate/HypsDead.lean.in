@@ -8,13 +8,13 @@ theorem exits_ok : ∀ pc, (regionDL fnL []).mem pc → (pc - fnL.entry).toNat %
 
 theorem ret_ok : retOk deadK obsV callSites = true := by decide +kernel
 
-theorem ra_init {inL : Linux.Input} {chL : LinuxRV64.Choice} {fp : NoCompiler.Reg → Word} :
+theorem ra_init {inL : NoCompiler.Deployment.Linux.RV64.Input} {chL : NoCompiler.Deployment.Linux.RV64.Choice} {fp : NoCompiler.Reg → Word} :
     RaInv (regionDL fnL []) callSites (initM elfL inL chL fp) :=
   raInv_of_out entry_out
 
 /-- **H-exit**, from the checks (the region's exits land where the dead map allows only the
     observed registers to agree), H-dyn and the input contracts H-call and H-callsp. -/
-theorem exit (E : SysEnv) {inL : Linux.Input} {chL : LinuxRV64.Choice}
+theorem exit (E : SysEnv) {inL : NoCompiler.Deployment.Linux.RV64.Input} {chL : NoCompiler.Deployment.Linux.RV64.Choice}
     (fp : NoCompiler.Reg → Word)
     (hdyn : DynHyp E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) fnL.entry)
     (hcall : CallHyp E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) fnL.entry callSites)
@@ -25,7 +25,7 @@ theorem exit (E : SysEnv) {inL : Linux.Input} {chL : LinuxRV64.Choice}
 
 /-- **H-sys with dead registers**, from register locality (environment assumption) and the input
     contracts H-sysmiss and H-sysdead. -/
-theorem sysV (E : SysEnv) {inL : Linux.Input} {chL : LinuxRV64.Choice}
+theorem sysV (E : SysEnv) {inL : NoCompiler.Deployment.Linux.RV64.Input} {chL : NoCompiler.Deployment.Linux.RV64.Choice}
     (fp : NoCompiler.Reg → Word) (hloc : EnvRegs E linuxFoot linuxRegs)
     (hmiss : SysMissHyp E imgL fullDom (initM elfL inL chL fp) linuxFoot Z)
     (hsd : SysDeadHyp E imgL fullDom (initM elfL inL chL fp) linuxRegs deadK) :

@@ -21,6 +21,7 @@ job_check() {
   cargo fmt --all --check
   cargo clippy --release --workspace --all-targets -- -D warnings
   cargo build --release -p nocompiler-rel && scripts/ci/regen-check.sh
+  python3 scripts/ci/lean-reach.py
 }
 
 job_core() {

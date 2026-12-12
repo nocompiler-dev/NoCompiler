@@ -79,7 +79,7 @@ definitions named here are trusted; the lemmas in the same files are checked by 
 | `lean/NoCompiler/ISA/<ISA>/Spec.lean` | `Spec`, `VerifiedImg` |
 | `lean/NoCompiler/ISA/<ISA>/Typed/Sem.lean`, `lean/NoCompiler/Typed/Semantics/CapabilityW.lean` | `Meets` (⟦σ⟧), the meaning of capabilities, `TokDef` |
 | `lean/NoCompiler/ISA/RV64/Rel/Equiv.lean`, `ISA/{AArch64,Armv7EM}/Rel/Spec.lean` | RV64 `Run`, `Obs.Eq`, `PartialEquiv`; the AArch64 and Thumb-2 forms |
-| `lean/NoCompiler/Deployment/Linux/Process.lean` | the Linux process step, for deployment theorems only |
+| `lean/NoCompiler/Deployment/Linux/RV64/Process.lean` (+ `Linux/Common/Effects.lean`) | the Linux process step, for deployment theorems only |
 
 Not in the list, so not trusted: `Rel/` (checkers, symbolic execution, certificates, reordering, summaries), `Typed/` checkers,
 `ISA/<ISA>/{Lowering,Typed,Rel}` apart from the files above, and `Deployment/` apart from the process model: each is

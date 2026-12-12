@@ -9,7 +9,7 @@ use crate::language::sig::{CapKind, Sig, SigCap};
 use crate::language::syntax::Mode;
 use crate::rv64::asm::{Func, Program};
 use crate::rv64::check::{Cap, Checker, FnExport, Report, State};
-use crate::rv64::isa::{Instr, Reg, Target};
+use crate::rv64::isa::{Instr, Reg, Rv64Reg, Target};
 use nocompiler_logic::integer::checked::formula::Formula;
 use nocompiler_logic::integer::checked::lin::Lin;
 use serde_json::{Value, json};

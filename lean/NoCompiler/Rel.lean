@@ -24,9 +24,74 @@ import NoCompiler.Rel.Replacement.Context
 import NoCompiler.Rel.Replacement.Context.Seg
 import NoCompiler.Rel.Spec
 import NoCompiler.Rel.Replacement
+import NoCompiler.Rel.Checker.Gen.Invariant
+import NoCompiler.Rel.Checker.Gen.MicroOp
+import NoCompiler.Rel.Checker.Gen.ReorderBlock
+import NoCompiler.Rel.Checker.Gen.Replay
+import NoCompiler.Rel.Checker.Gen.Retarget
+import NoCompiler.Rel.Diagnostics.Reorder
+import NoCompiler.Rel.Reorder.AExp
+import NoCompiler.Rel.Reorder.Block
+import NoCompiler.Rel.Reorder.BlockExit
+import NoCompiler.Rel.Reorder.BlockSound
+import NoCompiler.Rel.Reorder.Certificate
+import NoCompiler.Rel.Reorder.Checker
+import NoCompiler.Rel.Reorder.CheckerSound
+import NoCompiler.Rel.Reorder.Compare
+import NoCompiler.Rel.Reorder.Core
+import NoCompiler.Rel.Reorder.Cover
+import NoCompiler.Rel.Reorder.Declarations
+import NoCompiler.Rel.Reorder.Level
+import NoCompiler.Rel.Reorder.Nest
+import NoCompiler.Rel.Reorder.Pair
+import NoCompiler.Rel.Reorder.Prelude
+import NoCompiler.Rel.Reorder.Rule
+import NoCompiler.Rel.Reorder.Summary
+import NoCompiler.Rel.Reorder.Unit
+import NoCompiler.Rel.Reorder.Value
+import NoCompiler.Rel.Reorder.Visit
+import NoCompiler.Rel.Reorder.VisitP
+import NoCompiler.Rel.Replacement.Checker.RelatedEntries
+import NoCompiler.Rel.Replacement.Composition.OffsetMemory
+import NoCompiler.Rel.Summary.Buffer
+import NoCompiler.Rel.Summary.JumpDispatch
+import NoCompiler.Rel.Summary.JumpValues
+import NoCompiler.Rel.Summary.Map
+import NoCompiler.Rel.Summary.MapJump
+import NoCompiler.Rel.Summary.Sum
+import NoCompiler.Rel.Summary.SumJump
+import NoCompiler.Rel.Symbolic.Agree
+import NoCompiler.Rel.Symbolic.AndLeaves
+import NoCompiler.Rel.Symbolic.Arithmetic.Bits
+import NoCompiler.Rel.Symbolic.Arithmetic.BvTerm
+import NoCompiler.Rel.Symbolic.Arithmetic.WExact
+import NoCompiler.Rel.Symbolic.Arithmetic.WExactP
+import NoCompiler.Rel.Symbolic.Copy
+import NoCompiler.Rel.Symbolic.Dag.Lin
+import NoCompiler.Rel.Symbolic.Dag.LinSound
+import NoCompiler.Rel.Symbolic.DecRel
+import NoCompiler.Rel.Symbolic.Decision.Table.Basic
+import NoCompiler.Rel.Symbolic.Decision.Table.Certificate
+import NoCompiler.Rel.Symbolic.Decision.Table.Index
+import NoCompiler.Rel.Symbolic.Decision.Table.Linear
+import NoCompiler.Rel.Symbolic.Decision.Table.Normalized
+import NoCompiler.Rel.Symbolic.Memory.Gap
+import NoCompiler.Rel.Symbolic.Memory.StoreMemory
+import NoCompiler.Rel.Symbolic.MicroOp.Expr
+import NoCompiler.Rel.Symbolic.MicroOp.Memory
+import NoCompiler.Rel.Symbolic.MicroOp.Run
+import NoCompiler.Rel.Symbolic.Obl
+import NoCompiler.Rel.Symbolic.OblTac
+import NoCompiler.Rel.Symbolic.Pure
+import NoCompiler.Rel.Symbolic.RwFacts
+import NoCompiler.Rel.Symbolic.SkipGoals
+import NoCompiler.Rel.Symbolic.TermTable
+import NoCompiler.Rel.Symbolic.Unpack
 
 /-!
-`NoCompiler.Rel`: the relational (equivalence) checker — specification, symbolic terms,
-certificates, checker soundness, composition — and region replacement (`NoCompiler/Replacement`).
-Entry module: imports every `NoCompiler/Rel/` and `NoCompiler/Replacement/` module.
+`NoCompiler.Rel`: the ISA-independent relational (equivalence) checker: specification,
+symbolic terms and their decisions, certificates, the generic checker and its soundness, reorder
+units and loop summaries, diagnostics, and region replacement (`Rel/Replacement`). The per-ISA
+instances are `NoCompiler.ISA.<ISA>.Rel`. Entry module: imports every `NoCompiler/Rel/`
+module.
 -/

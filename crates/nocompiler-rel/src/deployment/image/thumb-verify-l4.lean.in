@@ -1,4 +1,4 @@
-import NoCompiler.Deployment.L2
+import NoCompiler.Deployment.Replacement.InPlace.L2
 import RelTests.ThumbTypedReplacement
 open NoCompiler.ISA.Armv7EM.Typed
 

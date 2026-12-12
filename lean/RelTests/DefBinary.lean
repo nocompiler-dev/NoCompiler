@@ -1,10 +1,10 @@
-import NoCompiler.Deployment.RV64.Elf.DefBinary
+import NoCompiler.Deployment.ELF.RV64.DefBinary
 
 /-! Tests of `def_binary` (NoCompiler/Rel/Replacement/Mixed/DefBinary.lean): a function by its
 symbol and by an address range, bound to the ELF file in the kernel; the untrusted SHA-256
 against known values; and the refusals. -/
 namespace RelTests.DefBinary
-open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64.Elf.DefBinary
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.ELF.RV64.DefBinary
 
 -- FIPS 180-2 test vectors.
 #guard sha256 "abc".toUTF8 ==
@@ -17,7 +17,7 @@ def_binary add3 from "../../examples/deployment/rv64-add3_l.elf"
 
 example : add3.entry = 0x100078#64 := rfl
 example : add3.dom = [(0x100078#64, 8)] := rfl
-example : NoCompiler.Deployment.RV64.bindB add3.img add3.code = true := add3.binding
+example : NoCompiler.Deployment.Replacement.InPlace.RV64.bindB add3.img add3.code = true := add3.binding
 example : add3.elfSha256 =
     "cd2fa86d9a9c313f468e197bd84d42d46f19810eec7ad7955b1239ff353d3d93" := rfl
 
@@ -25,24 +25,24 @@ example : add3.elfSha256 =
 def_binary add3At from "../../examples/deployment/rv64-add3_l.elf" at 0x100078 size 8
 
 example : add3At.code = add3.code := rfl
-example : NoCompiler.Deployment.RV64.bindB add3At.img add3At.code = true := add3At.binding
+example : NoCompiler.Deployment.Replacement.InPlace.RV64.bindB add3At.img add3At.code = true := add3At.binding
 
--- AArch64 (examples/deployment/a64-inplace_l.elf): the deployment binding (`Image.parse` + `rvBind`).
+-- AArch64 (examples/deployment/a64-inplace_l.elf): the deployment binding (`NoCompiler.Deployment.ELF.Image.parse` + `rvBind`).
 def_binary a64add3 from "../../examples/deployment/a64-inplace_l.elf" at 0x100080 size 16
 
 example : a64add3.entry = 0x100080#64 := rfl
 example : a64add3.code.words.size = 4 := rfl
-example : Deployment.Image.parse a64add3.elfBytes = some a64add3.image := a64add3.parsed
-example : Deployment.Image.rvBind a64add3.image 0x100080 a64add3.code = true := a64add3.binding
+example : NoCompiler.Deployment.ELF.Image.parse a64add3.elfBytes = some a64add3.image := a64add3.parsed
+example : NoCompiler.Deployment.Binding.rvBind a64add3.image 0x100080 a64add3.code = true := a64add3.binding
 
 -- ARMv7E-M / Thumb-2 (ELF32, RelTests/deployment-fixtures/thumb-replacement.elf): halfwords, the
--- deployment binding (`Image.parse` + `thumbBind`).
+-- deployment binding (`NoCompiler.Deployment.ELF.Image.parse` + `thumbBind`).
 def_binary thumbRepl from "deployment-fixtures/thumb-replacement.elf" at 0x8000000 size 40
 
 example : thumbRepl.entry = 0x8000000#32 := rfl
 example : thumbRepl.code.halfwords.size = 20 := rfl
-example : Deployment.Image.parse thumbRepl.elfBytes = some thumbRepl.image := thumbRepl.parsed
-example : Deployment.Image.thumbBind thumbRepl.image 0x8000000 thumbRepl.code = true :=
+example : NoCompiler.Deployment.ELF.Image.parse thumbRepl.elfBytes = some thumbRepl.image := thumbRepl.parsed
+example : NoCompiler.Deployment.Binding.thumbBind thumbRepl.image 0x8000000 thumbRepl.code = true :=
   thumbRepl.binding
 
 -- By symbol (deployment-fixtures/thumb-sym.elf keeps its symbol table): `add2`'s symbol value
@@ -51,7 +51,7 @@ def_binary add2 from "deployment-fixtures/thumb-sym.elf"
 
 example : add2.entry = 0x8000004#32 := rfl
 example : add2.dom = [(0x8000004#32, 12)] := rfl
-example : Deployment.Image.thumbBind add2.image 0x8000004 add2.code = true := add2.binding
+example : NoCompiler.Deployment.Binding.thumbBind add2.image 0x8000004 add2.code = true := add2.binding
 
 -- The refusals.
 /-- error: def_binary: no symbol nope in ../../examples/deployment/rv64-add3_l.elf (give `at ADDR size BYTES`) -/
