@@ -9,7 +9,7 @@ use crate::{
     target::Target,
 };
 use nocompiler_logic::integer::checked::lin::{Lin, Names, Var};
-use nocompiler_typed::rv64::isa::Reg;
+use nocompiler_typed::language::Reg;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 

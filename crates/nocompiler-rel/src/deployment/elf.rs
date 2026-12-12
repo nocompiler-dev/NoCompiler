@@ -1,6 +1,6 @@
 //! Static ELF executables: the checks the scans need (static, no relocation sections, program
 //! headers in one LOAD segment), the bytes at a virtual address, and the loadable text the
-//! analyses walk. The program header table itself is read by `nocompiler_rv::elf`.
+//! analyses walk. The program header table itself is read by `nocompiler_format::elf64`.
 
 #[derive(PartialEq, Eq)]
 pub(crate) struct Seg {
@@ -51,7 +51,7 @@ pub(crate) fn parse_elf(bytes: Vec<u8>) -> Result<ElfFile, String> {
         return Err("unexpected program header size".into());
     }
     let headers =
-        nocompiler_rv::elf::program_headers(b).map_err(|_| "truncated ELF".to_string())?;
+        nocompiler_format::elf64::program_headers(b).map_err(|_| "truncated ELF".to_string())?;
     let mut segs = Vec::new();
     for p in &headers {
         match p.kind {

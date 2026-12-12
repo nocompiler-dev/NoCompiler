@@ -1691,7 +1691,7 @@ fn simd_ins(mn: &str, ops: &[String]) -> Option<Ins> {
 
 /// The numbering signatures use for an operand register, for messages.
 pub fn reg_num_name(n: u8) -> &'static str {
-    Target::Aarch64.reg_name(crate::rv64::isa::Reg(n))
+    Target::Aarch64.reg_name(crate::language::Reg(n))
 }
 
 #[cfg(test)]

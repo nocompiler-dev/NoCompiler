@@ -89,8 +89,8 @@ pub(crate) fn replay_image(spec: &str) -> Result<(std::path::PathBuf, Code, usiz
     let LinkedSide { file, entry, end } = linked_side(spec)?;
     let path = std::fs::canonicalize(&file).map_err(|e| format!("{file}: {e}"))?;
     let bytes = std::fs::read(&path).map_err(|e| format!("{file}: {e}"))?;
-    let elf = nocompiler_rv::elf::Elf::parse(&bytes).map_err(|e| format!("{file}: {e}"))?;
-    if elf.machine != nocompiler_rv::elf::EM_RISCV || bytes.get(16..18) != Some(&[2, 0]) {
+    let elf = nocompiler_format::elf64::Elf::parse(&bytes).map_err(|e| format!("{file}: {e}"))?;
+    if elf.machine != nocompiler_format::elf64::EM_RISCV || bytes.get(16..18) != Some(&[2, 0]) {
         return Err(format!("{file}: expected an RV64 static executable"));
     }
     let size = usize::try_from(end - entry).map_err(|_| "ELF range is too large")?;

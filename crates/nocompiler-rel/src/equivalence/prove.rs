@@ -120,8 +120,8 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
         res.insert("dir".into(), json!(tmp));
         for side in [&l, &r] {
             let bytes = replacement_image(side)?;
-            let elf = nocompiler_rv::elf::Elf::parse(&bytes).map_err(|e| e.to_string())?;
-            if elf.machine != nocompiler_rv::elf::EM_RISCV {
+            let elf = nocompiler_format::elf64::Elf::parse(&bytes).map_err(|e| e.to_string())?;
+            if elf.machine != nocompiler_format::elf64::EM_RISCV {
                 res.insert("status".into(), json!("unsupported"));
                 res.insert(
                     "error".into(),

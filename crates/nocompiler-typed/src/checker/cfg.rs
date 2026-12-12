@@ -1,28 +1,7 @@
-//! Static control flow shared by the checker and annotation inference.
-use crate::{
-    rv64::asm::Func,
-    rv64::isa::{Instr, Target, ZERO},
-};
+//! Static control flow shared by the checkers and annotation inference, over instruction
+//! indices: each ISA gives the successors (`rv64::cfg` for RV64 `asm::Func`; AArch64 and Thumb
+//! pass theirs as closures).
 use std::collections::{BTreeMap, BTreeSet};
-
-/// Static successors, in instruction indices. An empty list leaves the function.
-pub fn static_successors(i: &Instr, ix: usize) -> Vec<usize> {
-    let next = ix + 1;
-    match i {
-        Instr::Branch {
-            target: Target::Local(t),
-            ..
-        } => vec![*t, next],
-        Instr::Jal {
-            rd,
-            target: Target::Local(t),
-        } if *rd == ZERO => vec![*t],
-        Instr::Jal { rd, .. } | Instr::CallPair { rd, .. } if *rd == ZERO => vec![],
-        Instr::Jalr { .. } | Instr::Unimp => vec![],
-        Instr::Ecall => vec![next],
-        _ => vec![next],
-    }
-}
 
 /// Reachable control flow and dominator back edges, in reverse postorder.
 pub struct ControlFlow {
@@ -33,20 +12,6 @@ pub struct ControlFlow {
 }
 
 impl ControlFlow {
-    pub fn new(function: &Func) -> Self {
-        let n = function.instrs.len();
-        Self::from_successors(
-            (0..n)
-                .map(|i| {
-                    static_successors(&function.instrs[i].instr, i)
-                        .into_iter()
-                        .filter(|t| *t < n)
-                        .collect()
-                })
-                .collect(),
-        )
-    }
-
     /// Analyse an already range-checked instruction-index graph.
     pub(crate) fn from_successors(succ: Vec<Vec<usize>>) -> Self {
         let n = succ.len();

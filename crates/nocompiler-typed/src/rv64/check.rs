@@ -889,7 +889,7 @@ impl<'a> FnCheck<'a> {
         let _ = write!(s, "regs:");
         for r in Reg::all().skip(1) {
             let e = &st.regs[r.0 as usize];
-            let _ = write!(s, " {r}={}", e.display(n));
+            let _ = write!(s, " {}={}", r.name(), e.display(n));
         }
         let _ = write!(s, "\n  facts:");
         for (_, f) in &st.facts {
@@ -1096,7 +1096,7 @@ impl<'a> FnCheck<'a> {
             .iter()
             .enumerate()
             .map(|(i, p)| {
-                crate::checker::cfg::static_successors(&p.instr, i)
+                crate::rv64::cfg::static_successors(&p.instr, i)
                     .into_iter()
                     .filter(|&t| t < n && !self.dead.contains(&(i, t)))
                     .collect()
@@ -1242,7 +1242,10 @@ impl<'a> FnCheck<'a> {
                 self.line = me.line;
                 return self.err(
                     Rule::Sig,
-                    format!("'in' may not type {r} (it is fixed by the calling convention)"),
+                    format!(
+                        "'in' may not type {} (it is fixed by the calling convention)",
+                        r.name()
+                    ),
                 );
             }
             regs[r.0 as usize] = e.clone();
@@ -1553,7 +1556,10 @@ impl<'a> FnCheck<'a> {
         let mut where_facts = Vec::new();
         for rt in &inv.regs {
             if rt.reg == ZERO || rt.reg == SP {
-                return self.err(Rule::Syntax, format!("{} cannot be annotated", rt.reg));
+                return self.err(
+                    Rule::Syntax,
+                    format!("{} cannot be annotated", rt.reg.name()),
+                );
             }
             let e = match &rt.expr {
                 Some(e) => sig::lin(e, &scope).map_err(|m| CheckError {
@@ -1854,7 +1860,12 @@ impl<'a> FnCheck<'a> {
             (r, Some(&e.regs[i]), &t.regs[i])
         });
         match crate::checker::point::check_values(bindings, th, |r, have, want| {
-            self.prove_eq64(e, have, want, &format!("{r} at the annotated point"))
+            self.prove_eq64(
+                e,
+                have,
+                want,
+                &format!("{} at the annotated point", r.name()),
+            )
         }) {
             Ok(()) => {}
             Err(BindingMismatch::Overflow) => return Err(ovf(self.line).into()),
@@ -1866,7 +1877,8 @@ impl<'a> FnCheck<'a> {
                 return self.err(
                     rule,
                     format!(
-                        "{key} is {} here but the annotation at line {} needs {}{}",
+                        "{} is {} here but the annotation at line {} needs {}{}",
+                        key.name(),
                         self.show(actual.expect("RV64 register bindings are dense")),
                         h.line,
                         self.show(&expected),
@@ -4100,7 +4112,7 @@ impl<'a> FnCheck<'a> {
             let have = value.expect("RV64 register bindings are dense");
             return self.err(
                 Rule::RetPreserved,
-                format!("{r} is {}, not its entry value", self.show(have)),
+                format!("{} is {}, not its entry value", r.name(), self.show(have)),
             );
         }
         // existential results
@@ -4195,7 +4207,8 @@ impl<'a> FnCheck<'a> {
                 }) => {
                     let have = actual.expect("RV64 register bindings are dense");
                     format!(
-                        "{key} is {} but 'out' needs {}{}",
+                        "{} is {} but 'out' needs {}{}",
+                        key.name(),
                         self.show(have),
                         self.show(&expected),
                         self.fail_detail(st)

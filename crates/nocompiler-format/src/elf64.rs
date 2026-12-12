@@ -1,12 +1,15 @@
-//! A minimal ELF64 little-endian reader: section headers, section names and
-//! the symbol table. That is all the profile tooling needs, and reading only
-//! that keeps the reader short enough to review against the gABI.
+//! A minimal ELF64 little-endian reader: section headers, section names, the symbol table
+//! and the program headers. That is all the verification side needs (`nocompiler-rv`,
+//! `-typed`, `-rel`, `-cli`); it has no dependencies and builds none of the [`crate::elf`]
+//! loader's analysis model. Reading only that keeps it short enough to review against the
+//! gABI.
 //!
 //! Every offset and size is bounds-checked; a malformed file is an error, not
 //! a panic.
 
 use std::fmt;
 
+/// A malformed or unsupported file, with the reason.
 #[derive(Debug)]
 pub struct Error(pub String);
 
@@ -22,46 +25,75 @@ fn err<T>(m: impl Into<String>) -> Result<T, Error> {
     Err(Error(m.into()))
 }
 
+/// `e_machine` of RISC-V.
 pub const EM_RISCV: u16 = 243;
+/// `sh_type`: bytes in the file.
 pub const SHT_PROGBITS: u32 = 1;
+/// `sh_type`: the symbol table.
 pub const SHT_SYMTAB: u32 = 2;
+/// `sh_type`: zero-filled, no bytes in the file (`.bss`).
 pub const SHT_NOBITS: u32 = 8;
+/// `sh_flags`: writable.
 pub const SHF_WRITE: u64 = 1;
+/// `sh_flags`: occupies memory at run time.
 pub const SHF_ALLOC: u64 = 2;
+/// `sh_flags`: executable.
 pub const SHF_EXECINSTR: u64 = 4;
+/// `st_info` type: a function.
 pub const STT_FUNC: u8 = 2;
 
+/// A section header (`Elf64_Shdr`) with its name resolved.
 #[derive(Debug, Clone)]
 pub struct Section {
+    /// The name from `.shstrtab`.
     pub name: String,
+    /// sh_type.
     pub kind: u32,
+    /// sh_flags.
     pub flags: u64,
+    /// sh_addr.
     pub addr: u64,
+    /// sh_offset.
     pub offset: u64,
+    /// sh_size.
     pub size: u64,
+    /// sh_link.
     pub link: u32,
+    /// sh_entsize.
     pub entsize: u64,
     /// sh_addralign.
     pub align: u64,
 }
 
+/// A symbol table entry (`Elf64_Sym`) with its name resolved.
 #[derive(Debug, Clone)]
 pub struct Symbol {
+    /// The name from the linked string table.
     pub name: String,
+    /// st_value.
     pub value: u64,
+    /// st_size.
     pub size: u64,
+    /// The type bits of st_info (`STT_*`).
     pub kind: u8,
+    /// st_shndx.
     pub shndx: u16,
 }
 
+/// A parsed ELF64 little-endian file, borrowing its bytes.
 #[derive(Debug)]
 pub struct Elf<'a> {
+    /// The whole file.
     pub data: &'a [u8],
+    /// e_machine.
     pub machine: u16,
+    /// e_entry.
     pub entry: u64,
     /// ELF header `e_flags`; for RISC-V, bit 0 is RVC (compressed code).
     pub flags: u32,
+    /// The section headers, in file order.
     pub sections: Vec<Section>,
+    /// `.symtab`, in file order (empty if there is none).
     pub symbols: Vec<Symbol>,
 }
 
@@ -95,6 +127,7 @@ fn cstr(d: &[u8], o: usize) -> Result<String, Error> {
 }
 
 /// `PT_LOAD`.
+/// `p_type`: a loadable segment.
 pub const PT_LOAD: u32 = 1;
 
 /// A program header (`Elf64_Phdr`), the fields the tools read.
@@ -102,10 +135,15 @@ pub const PT_LOAD: u32 = 1;
 pub struct ProgramHeader {
     /// p_type.
     pub kind: u32,
+    /// p_flags.
     pub flags: u32,
+    /// p_offset.
     pub offset: u64,
+    /// p_vaddr.
     pub vaddr: u64,
+    /// p_filesz.
     pub filesz: u64,
+    /// p_memsz.
     pub memsz: u64,
 }
 
@@ -207,6 +245,7 @@ impl<'a> Elf<'a> {
         found
     }
 
+    /// Parse the header, section headers, section names and symbol table.
     pub fn parse(data: &'a [u8]) -> Result<Self, Error> {
         if data.len() < 64 || &data[..4] != b"\x7fELF" {
             return err("not an ELF file");
@@ -305,10 +344,12 @@ impl<'a> Elf<'a> {
         })
     }
 
+    /// The first section called `name`.
     pub fn section(&self, name: &str) -> Option<&Section> {
         self.sections.iter().find(|s| s.name == name)
     }
 
+    /// The bytes of a section in the file (none for `SHT_NOBITS`).
     pub fn bytes(&self, s: &Section) -> &'a [u8] {
         if s.kind == SHT_NOBITS {
             return &[];

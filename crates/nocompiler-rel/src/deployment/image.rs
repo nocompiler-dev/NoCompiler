@@ -330,7 +330,7 @@ fn read_side(spec: &str, path: &str) -> Result<Side, String> {
     if bytes.get(4) == Some(&1) && bytes.get(18..20) == Some(&[40, 0]) {
         return read_thumb_side(spec, path, path, &bytes, &rest);
     }
-    let e = nocompiler_rv::elf::Elf::parse(&bytes).map_err(|e| format!("{path}: {e}"))?;
+    let e = nocompiler_format::elf64::Elf::parse(&bytes).map_err(|e| format!("{path}: {e}"))?;
     let kind = u16::from_le_bytes([bytes[16], bytes[17]]);
     if kind != 2 && kind != 3 {
         // ET_REL (an object: addresses not final), ET_CORE, …: no image to bind

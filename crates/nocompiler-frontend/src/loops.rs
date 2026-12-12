@@ -4,7 +4,7 @@ use crate::{
     target::Target,
 };
 use nocompiler_logic::integer::checked::lin::{Lin, Names, Var};
-use nocompiler_typed::rv64::isa::Reg;
+use nocompiler_typed::language::Reg;
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
