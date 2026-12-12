@@ -1,4 +1,4 @@
-import L4Gen.Caller2R1.Elf
+import Tests.Generated.Caller2R1.Elf
 import NoCompiler.Deployment.Replacement.InPlace.RV64.RegionHand
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
@@ -10,14 +10,14 @@ against `tests/fixtures/l4gen/inc3_fast.s` (`addi a0,a0,3; nop; ret`), proved wi
 both straight-line runs (`NoCompiler.Deployment.Replacement.InPlace.RV64.RegionHand.straight`) end in the same state. The multi-region generator
 uses this theorem in place of the checker's `regionEq_typed` for the region.
 -/
-namespace L4Gen.Caller2Hand.Inc3
+namespace Tests.Rel.Caller2Hand.Inc3
 open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Replacement.InPlace.RV64.MultiRegion NoCompiler.Deployment.Replacement.InPlace.RV64.RegionHand
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (regionDL)
-open L4Gen.Caller2R1.R
+open Tests.Generated.Caller2R1.R
 
 theorem eq (T : Typed.TokEnv) :
     RegionEq codeL codeR (regionDL fnL []) fnL.entry (sigPre fnL T) := by
-  rw [L4Gen.Caller2R1.Elf.region_eq]
+  rw [Tests.Generated.Caller2R1.Elf.region_eq]
   refine regionEq_straight 3 3 fun Z l he _ => ?_
   obtain ⟨hpc, hlive, hret, hral, _⟩ := he
   have hpc' : l.pc = 0x10009c := hpc.trans (by decide)
@@ -66,4 +66,4 @@ theorem eq (T : Typed.TokEnv) :
     have h3 : evalI IOp.addi (l.reg 10) (BitVec.signExtend 64 (3 : BitVec 12)) = l.reg 10 + 3 := rfl
     rw [hra1, ite_eq_left_of_eq_true _ _ (eq_true hal1), Option.bind_some, h3, straight_stop hout]
 
-end L4Gen.Caller2Hand.Inc3
+end Tests.Rel.Caller2Hand.Inc3

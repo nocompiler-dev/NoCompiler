@@ -23,8 +23,8 @@ const RV64_LEAN: IsaLean = IsaLean {
     isa_label: "RV64",
     page_rules: "linux4K",
     image_type: "NoCompiler.ISA.RV64.Mixed.Image",
-    choice_type: "LinuxRV64.Choice",
-    coupled_pred: "Linux.Coupled",
+    choice_type: "NoCompiler.Deployment.Linux.RV64.Choice",
+    coupled_pred: "NoCompiler.Deployment.Linux.RV64.Coupled",
     fp_binder: "(fp : NoCompiler.Reg → Word) ",
     fp_imp_binder: " {fp : NoCompiler.Reg → Word}",
     fp_arg: " fp",
@@ -34,20 +34,20 @@ const RV64_LEAN: IsaLean = IsaLean {
     region_ok_imports: "import NoCompiler.ISA.RV64.Rel.Replacement.Context",
     region_ok_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context",
     elf_imports: "import NoCompiler.Deployment.Replacement.InPlace.RV64.L4\nimport NoCompiler.Deployment.Replacement.InPlace.RV64.Instance\nimport NoCompiler.Deployment.Analysis.Liveness.RV64.Dead",
-    elf_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding.Check NoCompiler.Deployment.ELF.RV64",
+    elf_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF.RV64",
     cfi_imports: "\nimport NoCompiler.Deployment.Replacement.InPlace.RV64.Instance",
-    cfi_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding.Check NoCompiler.Deployment.ELF.RV64",
+    cfi_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF.RV64",
     hyps_imports: "\nimport NoCompiler.Deployment.Linux.RV64.Sys\nimport NoCompiler.Deployment.Analysis.Liveness.RV64.Dead",
-    hyps_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding.Check NoCompiler.Deployment.ELF.RV64",
+    hyps_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF.RV64",
     addr_imports: "\nimport NoCompiler.Deployment.Analysis.Address.RV64.Basic",
-    addr_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding.Check NoCompiler.Deployment.ELF.RV64",
+    addr_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF.RV64",
     main_imports: "\nimport NoCompiler.Deployment.Linux.RV64.Sys\nimport NoCompiler.Deployment.Analysis.Address.RV64.Miss",
-    main_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding.Check NoCompiler.Deployment.ELF.RV64",
+    main_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF.RV64",
     multi_elf_imports: "import NoCompiler.Deployment.ELF.RV64.Multi
 import NoCompiler.Deployment.Replacement.InPlace.RV64.Instance
 import NoCompiler.Deployment.Linux.RV64.Sys
 import NoCompiler.Deployment.Analysis.Address.RV64.Miss",
-    multi_elf_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding.Check NoCompiler.Deployment.ELF.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64.MultiRegion",
+    multi_elf_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Deployment.ELF NoCompiler.Deployment.Replacement.InPlace NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding NoCompiler.Deployment.ELF.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64.MultiRegion",
     no_sys_name: "noEcall",
     agm_pred: "AgM Z l r",
     seg_of_eq_name: "Seg.ofEq",
@@ -750,11 +750,11 @@ theorem zero_out : ¬ (regionDL fnL []).mem 0 := by rw [region_eq]; decide\n\n\
 /-- The process starts outside the region. -/\n\
 theorem entry_out : ¬ (regionDL fnL []).mem elfL.entry := by\n  \
 rw [region_eq, show elfL.entry = {entry_h} from rfl]; decide\n\n\
-theorem init_out {{inL : Linux.Input}} {{chL : LinuxRV64.Choice}} {{fp : NoCompiler.Reg → Word}} :\n    \
+theorem init_out {{inL : NoCompiler.Deployment.Linux.RV64.Input}} {{chL : NoCompiler.Deployment.Linux.RV64.Choice}} {{fp : NoCompiler.Reg → Word}} :\n    \
 EntInv (regionDL fnL []) fnL.entry (initM elfL inL chL fp) :=\n  \
 entInv_of_out entry_out\n\n\
 /-- **H-entry**, from the checks, the strict scan, H-dyn and the input contracts H-call and\n    H-callsp. -/\n\
-theorem entry (E : SysEnv) {{inL : Linux.Input}} {{chL : LinuxRV64.Choice}}\n    \
+theorem entry (E : SysEnv) {{inL : NoCompiler.Deployment.Linux.RV64.Input}} {{chL : NoCompiler.Deployment.Linux.RV64.Choice}}\n    \
 (fp : NoCompiler.Reg → Word) (T : Typed.TokEnv)\n    \
 (hdyn : DynHyp E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) fnL.entry)\n    \
 (hcall : CallHyp E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) fnL.entry callSites)\n    \
@@ -768,7 +768,7 @@ theorem noEcall_ok : ∀ pc, (regionDL fnL []).mem pc → noEcall imgL.fetch pc 
 rw [region_eq, fetchL]\n  \
 exact scan2_region noEcall_scan (by decide) (by decide) fun _ => noEcall_fetchG_odd\n\n\
 /-- **H-sys**, from environment locality (environment assumption) and the input contract\n    H-sysmiss. -/\n\
-theorem sys (E : SysEnv) {{inL : Linux.Input}} {{chL : LinuxRV64.Choice}}\n    \
+theorem sys (E : SysEnv) {{inL : NoCompiler.Deployment.Linux.RV64.Input}} {{chL : NoCompiler.Deployment.Linux.RV64.Choice}}\n    \
 (fp : NoCompiler.Reg → Word) (hloc : EnvLocal E linuxFoot)\n    \
 (hmiss : SysMissHyp E imgL fullDom (initM elfL inL chL fp) linuxFoot Z) :\n    \
 SysHypM E imgL imgR fullDom (initM elfL inL chL fp) Z :=\n  \
@@ -1090,7 +1090,7 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
     }
 
     fn oop_ns(&self) -> &'static str {
-        "NoCompiler.Deployment.Replacement.OutOfPlace.Zone"
+        "NoCompiler.Deployment.Replacement.OutOfPlace.RV64.Zone"
     }
 
     fn oop_cfi_scan_ty(&self, dom: &str, _fn_l: &str, _sites: &str) -> String {

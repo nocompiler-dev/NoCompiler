@@ -480,9 +480,9 @@ fn section(l: &Image, r: &Image, equiv: &str, linux: bool, region: Option<(u64, 
         s += &format!(
             "-- {x}: {} (sha256 {})\n\
              def bytes{x} : ByteArray := elf_file \"{}\"\n\
-             def img{x} : {d}.Image.Image := ({d}.Image.parse bytes{x}).getD ({d}.Image.decode ByteArray.empty)\n\
-             theorem parsed{x} : {d}.Image.parse bytes{x} = some img{x} := {d}.Image.parse_getD (by {dk})\n\
-             theorem bound{x} : {d}.Image.{bind_fn} img{x} {:#x} code{x} = true := by {dk}\n",
+             def img{x} : {d}.ELF.Image.Image := ({d}.ELF.Image.parse bytes{x}).getD ({d}.ELF.Image.decode ByteArray.empty)\n\
+             theorem parsed{x} : {d}.ELF.Image.parse bytes{x} = some img{x} := {d}.Replacement.InPlace.parse_getD (by {dk})\n\
+             theorem bound{x} : {d}.Binding.{bind_fn} img{x} {:#x} code{x} = true := by {dk}\n",
             img.path, img.sha256, img.path, img.base
         );
     }
@@ -497,19 +497,19 @@ fn section(l: &Image, r: &Image, equiv: &str, linux: bool, region: Option<(u64, 
     let mut proofs = Vec::new();
     for x in ["L", "R"] {
         let v = view.replace("{x}", x);
-        hyps += &format!("\n    (h{x} : {d}.Image.Holds img{x} 0 {v})");
+        hyps += &format!("\n    (h{x} : {d}.Binding.Holds img{x} 0 {v})");
         if a64 {
-            hyps += &format!(" (x{x} : {d}.Image.HoldsExec img{x} 0 m{x})");
+            hyps += &format!(" (x{x} : {d}.Binding.HoldsExec img{x} 0 m{x})");
             proofs.push(format!(
-                "{d}.Image.a64Bind_loaded bound{x} h{x} x{x} (by decide)"
+                "{d}.Binding.a64Bind_loaded bound{x} h{x} x{x} (by decide)"
             ));
         } else if thumb {
             proofs.push(format!(
-                "({d}.Image.thumbBind_loaded bound{x} h{x} (by decide)).1"
+                "({d}.Binding.thumbBind_loaded bound{x} h{x} (by decide)).1"
             ));
         } else {
             proofs.push(format!(
-                "({d}.Image.rvBind_loaded bound{x} h{x} (by decide)).1"
+                "({d}.Binding.rvBind_loaded bound{x} h{x} (by decide)).1"
             ));
         }
     }
@@ -518,7 +518,7 @@ fn section(l: &Image, r: &Image, equiv: &str, linux: bool, region: Option<(u64, 
          in any memory that holds the file's executable bytes at their link-time addresses, and the\n    \
          two code images are equivalent. -/\n\
          theorem deployed_equiv (mL mR : {mem}){hyps} :\n    \
-         {d}.Image.parse bytesL = some imgL ∧ {d}.Image.parse bytesR = some imgR ∧\n    \
+         {d}.ELF.Image.parse bytesL = some imgL ∧ {d}.ELF.Image.parse bytesR = some imgR ∧\n    \
          codeL.{loaded} mL ∧ codeR.{loaded} mR ∧\n    ({equiv}) :=\n  \
          ⟨parsedL, parsedR, {}, {}, partial_equiv⟩\n",
         proofs[0], proofs[1]
@@ -527,21 +527,21 @@ fn section(l: &Image, r: &Image, equiv: &str, linux: bool, region: Option<(u64, 
         for x in ["L", "R"] {
             if a64 {
                 s += &format!(
-                    "def elf{x} : {d}.Elf := ({d}.parseElfWith {d}.LinuxA64.pageRules 183 bytes{x}).getD ⟨ByteArray.empty, {d}.linux4K, 0, 0, 0, 0, []⟩\n\
-                     theorem linuxParsed{x} : {d}.parseElfWith {d}.LinuxA64.pageRules 183 bytes{x} = some elf{x} :=\n  {d}.Image.eq_some_getD (by {dk})\n\
+                    "def elf{x} : {d}.ELF.Elf := ({d}.ELF.parseElfWith {d}.Linux.AArch64.pageRules 183 bytes{x}).getD ⟨ByteArray.empty, {d}.ELF.linux4K, 0, 0, 0, 0, []⟩\n\
+                     theorem linuxParsed{x} : {d}.ELF.parseElfWith {d}.Linux.AArch64.pageRules 183 bytes{x} = some elf{x} :=\n  {d}.Replacement.InPlace.eq_some_getD (by {dk})\n\
                      /-- `ET_EXEC` under the Linux loader model: no loader hypothesis. -/\n\
-                     theorem linux_loaded{x} (input : {d}.Linux.Input) (layout : {d}.Linux.Layout) :\n    \
-                     code{x}.LoadedA ({d}.LinuxA64.memory elf{x} input layout) :=\n  \
-                     {d}.Image.a64Linux_loaded (by {dk}) (by decide) input layout\n"
+                     theorem linux_loaded{x} (input : {d}.Linux.RV64.Input) (layout : {d}.Linux.RV64.Layout) :\n    \
+                     code{x}.LoadedA ({d}.Linux.AArch64.memory elf{x} input layout) :=\n  \
+                     {d}.Binding.a64Linux_loaded (by {dk}) (by decide) input layout\n"
                 );
             } else {
                 s += &format!(
-                    "def elf{x} : {d}.Elf := ({d}.parseElf 243 bytes{x}).getD ⟨ByteArray.empty, {d}.linux4K, 0, 0, 0, 0, []⟩\n\
-                     theorem linuxParsed{x} : {d}.parseElf 243 bytes{x} = some elf{x} :=\n  {d}.Image.eq_some_getD (by {dk})\n\
+                    "def elf{x} : {d}.ELF.Elf := ({d}.ELF.parseElf 243 bytes{x}).getD ⟨ByteArray.empty, {d}.ELF.linux4K, 0, 0, 0, 0, []⟩\n\
+                     theorem linuxParsed{x} : {d}.ELF.parseElf 243 bytes{x} = some elf{x} :=\n  {d}.Replacement.InPlace.eq_some_getD (by {dk})\n\
                      /-- `ET_EXEC` under the Linux loader model: no loader hypothesis. -/\n\
-                     theorem linux_loaded{x} (input : {d}.Linux.Input) (layout : {d}.Linux.Layout) :\n    \
-                     code{x}.Loaded ({d}.Linux.memory elf{x} input layout) :=\n  \
-                     {d}.Image.rvLinux_loaded (by {dk}) input layout\n"
+                     theorem linux_loaded{x} (input : {d}.Linux.RV64.Input) (layout : {d}.Linux.RV64.Layout) :\n    \
+                     code{x}.Loaded ({d}.Linux.RV64.memory elf{x} input layout) :=\n  \
+                     {d}.Binding.rvLinux_loaded (by {dk}) input layout\n"
                 );
             }
         }
@@ -551,10 +551,10 @@ fn section(l: &Image, r: &Image, equiv: &str, linux: bool, region: Option<(u64, 
             "\n/-- In place: outside [{lo:#x}, {hi:#x}) the two files deliver the same bytes and page\n    \
              permissions, and they have the same entry and program header table. -/\n\
              theorem in_place : elfL.entry = elfR.entry ∧ elfL.phdr = elfR.phdr ∧ elfL.phnum = elfR.phnum ∧\n    \
-             ∀ x : BitVec 64, {d}.inRegion {lo:#x} {hi:#x} x.toNat = false →\n      \
+             ∀ x : BitVec 64, {d}.Replacement.InPlace.inRegion {lo:#x} {hi:#x} x.toNat = false →\n      \
              elfL.byte x = elfR.byte x ∧ elfL.readable x = elfR.readable x ∧\n        \
              elfL.writable x = elfR.writable x ∧ elfL.executable x = elfR.executable x :=\n  \
-             {d}.Elf.sameOutside_sound (by {dk})\n\
+             {d}.ELF.Elf.sameOutside_sound (by {dk})\n\
              #print axioms in_place\n"
         );
     }

@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// The statement a hand-written region proof gives (`--region-proof`), over `L4Gen.<NAME>.R`
+/// The statement a hand-written region proof gives (`--region-proof`), over `<ROOT>.<NAME>.R`
 /// (`open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.Analysis.*.RV64 …`
 /// and the instance's `R`). `Elf.region_equiv` takes it with `obsV` unfolded.
 pub(crate) fn region_obligation(obs: &str) -> String {
@@ -14,7 +14,7 @@ pub(crate) fn region_obligation(obs: &str) -> String {
 /// The opens `region_obligation` needs, for instance `p`.
 pub(crate) fn obligation_opens(p: &str) -> String {
     format!(
-        "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding.Check\nopen {p}.R"
+        "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.Analysis.Address.RV64 NoCompiler.Deployment.Analysis.ControlFlow.RV64 NoCompiler.Deployment.Analysis.Liveness.RV64 NoCompiler.Deployment.Linux.RV64 NoCompiler.Deployment.Replacement.InPlace.RV64 NoCompiler.Deployment.Binding\nopen {p}.R"
     )
 }
 

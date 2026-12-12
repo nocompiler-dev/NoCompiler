@@ -4,8 +4,8 @@
 //! `NOCOMPILER_LEAN_TESTS=1`, the Lean library built (`lake build NoCompiler`) and
 //! `tests/fixtures/l4gen/caller2.elf` present (`tests/fixtures/l4gen/build.sh`).
 //!
-//! The hand proofs are variants of `lean/L4Gen/Caller2Hand/Inc3.lean` (the good one) renamed to
-//! each case's instance `L4Gen.<NAME>R1`.
+//! The hand proofs are variants of `lean/Tests/Rel/Caller2Hand/Inc3.lean` (the good one) renamed to
+//! each case's instance `Tests.Generated.<NAME>R1`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -28,7 +28,7 @@ fn enabled() -> bool {
     }
     for f in [
         "tests/fixtures/l4gen/caller2.elf",
-        "lean/L4Gen/Caller2Hand/Inc3.lean",
+        "lean/Tests/Rel/Caller2Hand/Inc3.lean",
         "lean/.lake/build/lib/lean/NoCompiler.olean",
     ] {
         assert!(
@@ -39,19 +39,26 @@ fn enabled() -> bool {
     true
 }
 
-/// The good hand proof, for instance `name` (module `L4Gen.<name>Hand.Inc3`), with `edit`
+/// The good hand proof, for instance `name` (module `Tests.Generated.<name>Hand.Inc3`), with `edit`
 /// applied to its text.
 fn hand_module(name: &str, edit: impl Fn(String) -> String) -> (PathBuf, String) {
-    let good = std::fs::read_to_string(root().join("lean/L4Gen/Caller2Hand/Inc3.lean")).unwrap();
+    let good =
+        std::fs::read_to_string(root().join("lean/Tests/Rel/Caller2Hand/Inc3.lean")).unwrap();
     let text = good
-        .replace("L4Gen.Caller2R1", &format!("L4Gen.{name}R1"))
+        .replace(
+            "Tests.Generated.Caller2R1",
+            &format!("Tests.Generated.{name}R1"),
+        )
         .replace("Caller2R1.", &format!("{name}R1."))
-        .replace("L4Gen.Caller2Hand.Inc3", &format!("L4Gen.{name}Hand.Inc3"));
-    let dir = root().join(format!("lean/L4Gen/{name}Hand"));
+        .replace(
+            "Tests.Rel.Caller2Hand.Inc3",
+            &format!("Tests.Generated.{name}Hand.Inc3"),
+        );
+    let dir = root().join(format!("lean/Tests/Generated/{name}Hand"));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("Inc3.lean");
     std::fs::write(&path, edit(text)).unwrap();
-    (dir, format!("L4Gen.{name}Hand.Inc3.eq"))
+    (dir, format!("Tests.Generated.{name}Hand.Inc3.eq"))
 }
 
 /// Remove the case's generated and hand-written modules.
@@ -66,7 +73,7 @@ impl Drop for Cleanup {
 }
 
 fn cleanup(name: &str) -> Cleanup {
-    let l4 = root().join("lean/L4Gen");
+    let l4 = root().join("lean/Tests/Generated");
     Cleanup(
         ["", "R1", "R2", "Hand"]
             .iter()
@@ -93,6 +100,8 @@ fn verify(name: &str, theorem: &str) -> (Value, i32) {
             "--region-proof",
             &format!("inc3={theorem}"),
             "--overwrite",
+            "--module-root",
+            "Tests.Generated",
             "--lean-dir",
             "lean",
             // these cases are about the kernel-only audit (docs/trust.md "Proof modes")
@@ -160,7 +169,7 @@ fn good_hand_proof_is_verified() {
     );
     assert_eq!(
         v["audit"]["untrusted_modules"],
-        serde_json::json!([format!("L4Gen.{name}Hand.Inc3")]),
+        serde_json::json!([format!("Tests.Generated.{name}Hand.Inc3")]),
         "{v}"
     );
 }
@@ -173,8 +182,10 @@ fn sorry_is_rejected() {
     let name = "NegAuditSorry";
     let _c = cleanup(name);
     let (_, thm) = hand_module(name, |t| {
-        let at = t.find(":= by\n  rw [L4Gen.").expect("proof start");
-        let end = t.rfind("\nend L4Gen.").unwrap();
+        let at = t
+            .find(":= by\n  rw [Tests.Generated.")
+            .expect("proof start");
+        let end = t.rfind("\nend Tests.Generated.").unwrap();
         format!("{}:= by\n  sorry\n{}", &t[..at], &t[end..])
     });
     let (v, code) = verify(name, &thm);
@@ -193,7 +204,7 @@ fn custom_axiom_is_rejected() {
         let at = t.find("theorem eq (T").expect("theorem");
         let colon = t[at..].find(":= by\n").unwrap() + at;
         let stmt = &t[at + "theorem eq".len()..colon];
-        let end = t.rfind("\nend L4Gen.").unwrap();
+        let end = t.rfind("\nend Tests.Generated.").unwrap();
         format!(
             "{}axiom cheat{stmt}\ntheorem eq{stmt}:= cheat T\n{}",
             &t[..at],
@@ -214,7 +225,7 @@ fn native_axiom_is_rejected_in_kernel_mode() {
     let _c = cleanup(name);
     // the good proof, plus a fact proved by `native_decide` threaded through the term
     let (_, thm) = hand_module(name, |t| {
-        let end = t.rfind("\nend L4Gen.").unwrap();
+        let end = t.rfind("\nend Tests.Generated.").unwrap();
         let t = t.replacen("theorem eq (T", "theorem eq0 (T", 1);
         format!(
             "{}\ntheorem eq (T : Typed.TokEnv) :\n    RegionEq codeL codeR (regionDL fnL []) fnL.entry (sigPre fnL T) :=\n  (fun (_ : (2 : Nat) + 2 = 4) => eq0 T) (by native_decide)\n{}",
@@ -241,8 +252,8 @@ fn elaboration_changing_hand_module_is_rejected() {
     // a correct proof whose module also rewrites tactic syntax for every importer
     let (_, thm) = hand_module(name, |t| {
         t.replacen(
-            "\nnamespace L4Gen.",
-            "\nmacro_rules | `(tactic| trivial) => `(tactic| rfl)\n\nnamespace L4Gen.",
+            "\nnamespace Tests.Generated.",
+            "\nmacro_rules | `(tactic| trivial) => `(tactic| rfl)\n\nnamespace Tests.Generated.",
             1,
         )
     });
@@ -256,8 +267,8 @@ fn proof_about_another_instance_is_rejected() {
     if !enabled() {
         return;
     }
-    // The good proof is about `L4Gen.NegAuditOtherR1` (a first generation); verifying under
-    // another name generates `L4Gen.NegAuditOther2R1`, whose region equivalence it does not prove.
+    // The good proof is about `Tests.Generated.NegAuditOtherR1` (a first generation); verifying under
+    // another name generates `Tests.Generated.NegAuditOther2R1`, whose region equivalence it does not prove.
     let name = "NegAuditOther";
     let _c = cleanup(name);
     let _c2 = cleanup("NegAuditOther2");

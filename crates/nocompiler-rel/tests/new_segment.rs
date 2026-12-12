@@ -46,7 +46,7 @@ fn candidate_in_a_new_segment_is_verified() {
         return;
     }
     let name = "NewSegTest";
-    let _clean = Cleanup(root().join(format!("lean/L4Gen/{name}")));
+    let _clean = Cleanup(root().join(format!("lean/Tests/Generated/{name}")));
     let keep = tempfile::tempdir().unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_nocompiler-rel"))
         .current_dir(root())
@@ -59,6 +59,8 @@ fn candidate_in_a_new_segment_is_verified() {
             "--name",
             name,
             "--overwrite",
+            "--module-root",
+            "Tests.Generated",
             "--lean-dir",
             "lean",
             "--keep",

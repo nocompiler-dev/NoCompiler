@@ -25,10 +25,10 @@ const ABI_KEPT: &str = "x19,x20,x21,x22,x23,x24,x25,x26,x27,x28,x29,x30,sp";
 const A64_LEAN: IsaLean = IsaLean {
     emachine: 183,
     isa_label: "AArch64",
-    page_rules: "LinuxA64.pageRules",
+    page_rules: "NoCompiler.Deployment.Linux.AArch64.pageRules",
     image_type: "A64Image",
-    choice_type: "LinuxA64.Choice",
-    coupled_pred: "Linux.CoupledA64",
+    choice_type: "NoCompiler.Deployment.Linux.AArch64.Choice",
+    coupled_pred: "NoCompiler.Deployment.Linux.AArch64.CoupledA64",
     fp_binder: "",
     fp_imp_binder: "",
     fp_arg: "",
@@ -624,11 +624,11 @@ theorem entry_mem : (regionDL fnL []).mem fnL.entry := by rw [region_eq, fnL_ent
 /-- The process starts outside the region. -/\n\
 theorem entry_out : ¬ (regionDL fnL []).mem elfL.entry := by\n  \
   rw [region_eq, show elfL.entry = {entry_h} from rfl]; decide\n\n\
-theorem init_out {{inL : Linux.Input}} {{chL : LinuxA64.Choice}} :\n    \
+theorem init_out {{inL : NoCompiler.Deployment.Linux.RV64.Input}} {{chL : NoCompiler.Deployment.Linux.AArch64.Choice}} :\n    \
   EntInv (regionDL fnL []) fnL.entry (initM elfL inL chL) :=\n  \
   entInv_of_out entry_out\n\n\
 /-- **H-entry**, from the checks, the CFI+call scan, H-dyn and the input contracts H-call and H-callsp. -/\n\
-theorem entry (E : SysEnv) {{inL : Linux.Input}} {{chL : LinuxA64.Choice}}\n    \
+theorem entry (E : SysEnv) {{inL : NoCompiler.Deployment.Linux.RV64.Input}} {{chL : NoCompiler.Deployment.Linux.AArch64.Choice}}\n    \
   (T : Typed.TokEnv)\n    \
   (hdyn : DynHyp E imgL fullDom (initM elfL inL chL) (regionDL fnL []) fnL.entry)\n    \
   (hcall : CallHyp E imgL fullDom (initM elfL inL chL) (regionDL fnL []) fnL.entry callSites)\n    \
@@ -652,7 +652,7 @@ theorem noEcall_ok : ∀ pc, (regionDL fnL []).mem pc → noSvc imgL.fetch pc = 
       omega\n    \
     dsimp only; rw [ite_eq_left_iff.mpr (fun hc => absurd hoff hc)]; rfl\n\n\
 /-- **H-sys**, from environment locality (environment assumption) and the input contract H-sysmiss. -/\n\
-theorem sys (E : SysEnv) {{inL : Linux.Input}} {{chL : LinuxA64.Choice}}\n    \
+theorem sys (E : SysEnv) {{inL : NoCompiler.Deployment.Linux.RV64.Input}} {{chL : NoCompiler.Deployment.Linux.AArch64.Choice}}\n    \
   (hloc : EnvLocal E linuxFoot)\n    \
   (hmiss : SysMissHyp E imgL fullDom (initM elfL inL chL) linuxFoot Z) :\n    \
   SysHypM E imgL imgR fullDom (initM elfL inL chL) Z :=\n  \
