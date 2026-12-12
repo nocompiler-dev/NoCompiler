@@ -329,7 +329,8 @@ impl ExploreArgs {
         let elf = &self.elf;
         let bytes = std::fs::read(elf).map_err(|e| format!("{elf}: {e}"))?;
         let t = nocompiler_rv::Text::of_elf_words(&bytes).map_err(|e| format!("{elf}: {e}"))?;
-        let image = nocompiler_rv::elf::Elf::parse(&bytes).map_err(|e| format!("{elf}: {e}"))?;
+        let image =
+            nocompiler_format::elf64::Elf::parse(&bytes).map_err(|e| format!("{elf}: {e}"))?;
         let fetch = |pc: u64| {
             if pc % 4 != 0 {
                 return None;
