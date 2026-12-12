@@ -8,7 +8,7 @@ the object's code words with that record. Prints one line per function:
     FILE NAME expected=<#! expect> rust=<accept|reject> lean=<accept|reject|no-record>
 
 and a summary. The Lean verdict here is compiled evaluation (`#eval`), which is enough to
-compare verdicts; a theorem needs the kernel (`decide`), as lean/TypedTests/Sum.lean does.
+compare verdicts; a theorem needs the kernel (`decide`), as lean/Tests/Typed/Sum.lean does.
 
 With --link the object is linked first (ld.lld, entry `_start` when the file has one; every
 symbol the file leaves undefined, i.e. a callee declared here by its signature only, gets a

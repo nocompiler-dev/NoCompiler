@@ -1,4 +1,4 @@
-# Whole-program replacement with an added helper (RelTests/ReplaceHelperCtx): main calls f; the
+# Whole-program replacement with an added helper (Tests/Rel/ReplaceHelperCtx): main calls f; the
 # candidate f calls a new helper h (placed after f), saving ra in its frame (the stack zone).
 #: fn main []
 #:   frame  16 slots 8

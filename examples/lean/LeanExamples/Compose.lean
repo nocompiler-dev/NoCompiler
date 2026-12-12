@@ -1,5 +1,5 @@
 import NoCompiler.Tactic
-import RelTests.SumTotal
+import Tests.Rel.SumTotal
 open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
@@ -18,11 +18,11 @@ It is assembled from separately proved theorems:
 * the glue theorem `NoCompiler.ISA.RV64.Rel.equiv_of_typed`: typed safety gives termination, so partial equivalence
   becomes total.
 
-The certificates (`fnL`, `fnR`, `cert`) are those of RelTests/SumTotal.lean, as the CLI
+The certificates (`fnL`, `fnR`, `cert`) are those of Tests/Rel/SumTotal.lean, as the CLI
 exports them.
 -/
 namespace LeanExamples.Compose
-open NoCompiler NoCompiler.Rel RelTests.SumTotal
+open NoCompiler NoCompiler.Rel Tests.Rel.SumTotal
 
 theorem left_safe : fnL.check codeL = true := by nocompiler_check
 theorem right_safe : fnR.check codeR = true := by nocompiler_check

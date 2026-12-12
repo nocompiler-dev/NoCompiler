@@ -1,4 +1,4 @@
-# Whole-program replacement with a syscall in shared code (RelTests/ReplaceSysCtx): main calls f
+# Whole-program replacement with a syscall in shared code (Tests/Rel/ReplaceSysCtx): main calls f
 # and exits (status 0) when f's result is 0, else returns (ecall in main, which both programs
 # share); f is the replaced region.
 #: fn main []

@@ -1,4 +1,4 @@
-# Whole-program replacement with an unchanged typed callee (RelTests/ReplaceCalleeCtx): as
+# Whole-program replacement with an unchanged typed callee (Tests/Rel/ReplaceCalleeCtx): as
 # replace_main, plus h (two arguments, a precondition, its own frame), called after g and unchanged.
 #: fn main []
 #:   frame  16 slots 0, 8
