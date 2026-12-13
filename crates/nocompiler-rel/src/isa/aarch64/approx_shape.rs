@@ -16,6 +16,13 @@ pub struct Shape {
     pub arrays: Vec<u8>,
     /// The accumulator: its vector register and its lanes (1: scalar, 2: `.2d`/`.2s`, 4: `.4s`).
     pub acc: Option<(u8, u32)>,
+    /// Every accumulator (an unrolled loop keeps several), in order of first use.
+    pub accs: Vec<(u8, u32)>,
+    /// The loop's head (the backward branch's target) and its backward branch.
+    pub head: u64,
+    pub tail: u64,
+    /// The counter's decrement (`subs xN, xN, #k`): elements per iteration.
+    pub step: Option<u64>,
 }
 
 fn decode_all(side: &Side) -> Vec<Insn> {
@@ -79,21 +86,40 @@ fn vec_acc(w: u32) -> Option<(u8, u32)> {
     (fmla || rd == rn || rd == rm).then_some((rd, lanes))
 }
 
-/// The shape of the side's (first) loop: the body runs from a backward conditional branch's
-/// target to the branch.
+/// The shape of the side's (first) loop.
 pub fn shape(side: &Side) -> Option<Shape> {
+    shapes(side).into_iter().next()
+}
+
+/// Every loop of the side, in address order (`-O3`: an unrolled main loop, then a remainder
+/// loop): each body runs from a backward conditional branch's target to the branch.
+pub fn shapes(side: &Side) -> Vec<Shape> {
     let insns = decode_all(side);
-    let (lo, hi) = insns.iter().find_map(|i| match i.flow {
-        Flow::CondBranch(t) if t.get() < i.addr.get() && t.get() >= side.entry => {
-            Some((t.get(), i.addr.get()))
-        }
-        _ => None,
-    })?;
-    let mut s = Shape::default();
+    insns
+        .iter()
+        .filter_map(|i| match i.flow {
+            Flow::CondBranch(t) if t.get() < i.addr.get() && t.get() >= side.entry => {
+                Some((t.get(), i.addr.get()))
+            }
+            _ => None,
+        })
+        .map(|(lo, hi)| loop_shape(side, &insns, lo, hi))
+        .collect()
+}
+
+fn loop_shape(side: &Side, insns: &[Insn], lo: u64, hi: u64) -> Shape {
+    let mut s = Shape {
+        head: lo,
+        tail: hi,
+        ..Shape::default()
+    };
     let start = ((side.entry - side.base) / 4) as usize;
     for k in ((lo - side.entry) / 4)..=((hi - side.entry) / 4) {
         if let Some(acc) = side.words.get(start + k as usize).and_then(|w| vec_acc(*w)) {
             s.acc.get_or_insert(acc);
+            if !s.accs.contains(&acc) {
+                s.accs.push(acc);
+            }
         }
     }
     for i in insns
@@ -103,11 +129,15 @@ pub fn shape(side: &Side) -> Option<Shape> {
         let ops = i.operands();
         match i.mnemonic {
             "subs" if ops.len() == 3 => {
-                if let (Some(d), Some(a), Operand::Imm(_) | Operand::UImm(_)) =
-                    (gpr(&ops[0]), gpr(&ops[1]), &ops[2])
-                {
-                    if d == a {
-                        s.counter.get_or_insert(d);
+                if let (Some(d), Some(a)) = (gpr(&ops[0]), gpr(&ops[1])) {
+                    let k = match &ops[2] {
+                        Operand::Imm(k) => u64::try_from(*k).ok(),
+                        Operand::UImm(k) => Some(*k),
+                        _ => None,
+                    };
+                    if d == a && k.is_some() && s.counter.is_none() {
+                        s.counter = Some(d);
+                        s.step = k;
                     }
                 }
             }
@@ -125,7 +155,7 @@ pub fn shape(side: &Side) -> Option<Shape> {
                 }
             }
             // an accumulator: the destination is also an operand (`fmla`: always)
-            "fadd" | "fmla" | "fmadd" if s.acc.is_none() => {
+            "fadd" | "fmla" | "fmadd" => {
                 if let Some((d, lanes)) = ops.first().and_then(vreg) {
                     let is_d = |o: &Operand| vreg(o).map(|v| v.0) == Some(d);
                     let reads = match i.mnemonic {
@@ -134,14 +164,17 @@ pub fn shape(side: &Side) -> Option<Shape> {
                         _ => ops[1..].iter().any(is_d),
                     };
                     if reads {
-                        s.acc = Some((d, lanes));
+                        s.acc.get_or_insert((d, lanes));
+                        if !s.accs.contains(&(d, lanes)) {
+                            s.accs.push((d, lanes));
+                        }
                     }
                 }
             }
             _ => {}
         }
     }
-    Some(s)
+    s
 }
 
 #[cfg(test)]
