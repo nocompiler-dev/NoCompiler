@@ -26,6 +26,9 @@ clang "${F[@]}" -ffp-contract=off -O2 -fno-slp-vectorize -fno-vectorize -S fp_si
 # fp_loop.c (`--approx --fp-trip`): one reduction loop, fmul+fadd against fmadd
 clang "${F[@]}" -ffp-contract=off -O2 -S fp_loop.c -o fp_loop_off.s
 clang "${F[@]}" -ffp-contract=fast -O2 -S fp_loop.c -o fp_loop_fast.s
+# fp_o3.c (`--approx`): -O3 strict against -O3 -ffast-math (different unrolls, remainder loops)
+clang "${F[@]}" -ffp-contract=off -O3 -S fp_o3.c -o fp_o3_strict.s
+clang "${F[@]}" -ffast-math -O3 -S fp_o3.c -o fp_o3_fast.s
 # fp_vloop.c (`--approx --fp-lanes 1:2`): the reductions with a .2d accumulator, against fp_loop.c
 clang "${F[@]}" -ffp-contract=off -O2 -S fp_vloop.c -o fp_vloop.s
 # fp_ret.c (`--approx --fp-out d0`): results returned in d0/s0
