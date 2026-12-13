@@ -510,7 +510,7 @@ def SeqH.Inv (H : SeqH) (ρ : Env) : Prop := H.S.Ctx ρ ∧ ∀ c ∈ H.cuts, c.
     the path), or its return in this segment from a cut it ran from (or from where it waited). -/
 def SeqH.leftOut (H : SeqH) (dec : Path → Tm → Option Bool) (P : Path) (t : Tm) : Bool :=
   (H.cuts.any fun c => match c.out with
-    | some (o, z) => t == .var o && proves dec P (.br .beq (.var z) (.lit 1))
+    | some (o, z) => eqUnder dec 4 P t (.var o) && proves dec P (.br .beq (.var z) (.lit 1))
     | none => false) ||
   (H.srcs false).any fun src => H.S.outTo dec P src H.eL t
 
@@ -652,6 +652,24 @@ theorem SeqSide.inv_env (S : SeqS) {s : SeqSide} {ρ ρ' : Env} {kv : Nat} (hk :
   · rw [ea a ha, ek]; exact h3 a ha
   · rw [es, ek, hex]; exact h4
 
+/-- The left's output: finite and within `eL` of the exact sum of all the elements. -/
+theorem SeqH.leftOut_sound (H : SeqH) {dec : Path → Tm → Option Bool} (hdec : DecSound dec)
+    {P : Path} {ρ : Env} {t : Tm} (hI : H.Inv ρ) (hP : P.Holds ρ) (h : H.leftOut dec P t = true) :
+    ∃ v, valW H.S.dbl (t.W ρ) = some v ∧ (v - H.S.ex ρ (H.S.n.W ρ).toNat).abs ≤ H.eL := by
+  unfold SeqH.leftOut at h
+  simp only [Bool.or_eq_true, List.any_eq_true] at h
+  rcases h with ⟨c', hc', hc'o⟩ | ⟨src, hsrc, hok⟩
+  · split at hc'o
+    · rename_i o2 z2 hco2
+      simp only [Bool.and_eq_true] at hc'o
+      obtain ⟨he, hpz⟩ := hc'o
+      have hz2 := proves_sound hdec hpz hP
+      simp only [Tm.B_br, evalBr, beq_iff_eq] at hz2
+      rw [eqUnder_sound hdec 4 P _ _ he hP]
+      exact (hI.2 c' hc').2 o2 z2 hco2 hz2
+    · cases hc'o
+  · exact H.S.outTo_sound hdec hP hI.1 (H.srcs_inv hI src hsrc) hok
+
 /-- An accepted arrival at a cut keeps the run's invariant: `ρ'` is `ρ` with the cut's
     variables pinned (`θ`, only the cut's) and its memory bound to `base`. -/
 theorem SeqH.preserve (H : SeqH) {dec : Path → Tm → Option Bool} (hdec : DecSound dec)
@@ -708,18 +726,7 @@ theorem SeqH.preserve (H : SeqH) {dec : Path → Tm → Option Bool} (hdec : Dec
       split at hto
       · rename_i t htθ
         rw [hw o t htθ, en, hex]
-        unfold SeqH.leftOut at hto
-        simp only [Bool.or_eq_true, List.any_eq_true] at hto
-        rcases hto with ⟨c', hc', hc'o⟩ | ⟨src, hsrc, hok⟩
-        · split at hc'o
-          · rename_i o2 z2 hco2
-            simp only [Bool.and_eq_true, beq_iff_eq] at hc'o
-            obtain ⟨rfl, hpz⟩ := hc'o
-            have hz2 := proves_sound hdec hpz hP
-            simp only [Tm.B_br, evalBr, beq_iff_eq] at hz2
-            exact (hI.2 c' hc').2 o2 z2 hco2 hz2
-          · cases hc'o
-        · exact H.S.outTo_sound hdec hP hI.1 (H.srcs_inv hI src hsrc) hok
+        exact H.leftOut_sound hdec hI hP hto
       · cases hto
   · -- another cut: its variables and memory kept
     simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hcc

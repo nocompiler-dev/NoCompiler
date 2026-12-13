@@ -4,6 +4,7 @@ import NoCompiler.Rel.Approx.Mem
 import NoCompiler.Rel.Approx.Bound
 import NoCompiler.Rel.Approx.Seq
 import NoCompiler.Rel.Approx.Check
+import NoCompiler.Rel.Approx.SeqCheck
 import NoCompiler.Rel.Certificate
 import NoCompiler.Rel.Composition.RegionPair
 import NoCompiler.Rel.Checker.Gen.Check
