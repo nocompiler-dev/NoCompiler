@@ -514,6 +514,16 @@ def SeqH.leftOut (H : SeqH) (dec : Path → Tm → Option Bool) (P : Path) (t : 
     | none => false) ||
   (H.srcs false).any fun src => H.S.outTo dec P src H.eL t
 
+/-- A term that normalizes to a literal (a waiting side's zero lane, bound to a non-literal
+    word since a vector slot's binding is not a literal): the literal; else the term. -/
+def litNf (t : Tm) : Tm := match nf t with | .lit w => .lit w | _ => t
+
+theorem litNf_W (ρ : Env) (t : Tm) : (litNf t).W ρ = t.W ρ := by
+  unfold litNf
+  split
+  · rename_i w e; rw [← nf_W ρ t, e]
+  · rfl
+
 /-- The shared terms stay as they are at a cut binding `vs`. -/
 def SeqS.fixedAt (S : SeqS) (vs : List Nat) : Bool :=
   cutFixed vs S.n && S.arrs.all (fun a => cutFixed vs a.1) && S.rng.all (fun p => cutFixed vs p.1)
@@ -530,7 +540,7 @@ def SeqH.cutOk (H : SeqH) (dec : Path → Tm → Option Bool) (C : Cut) (θ : Na
         c.side.mem == C.mem &&
         (match c.side.k with
          | .var kv =>
-           match lanesOf H.S.dbl θ c.side.acc with
+           match lanesOf H.S.dbl (fun v => (θ v).map litNf) c.side.acc with
            | some l => (H.srcs c.right).any fun src =>
                H.S.stepTo dec P src c.side (l.map (·.2)) ((θ kv).getD (.var kv))
            | none => false
@@ -710,7 +720,14 @@ theorem SeqH.preserve (H : SeqH) {dec : Path → Tm → Option Bool} (hdec : Dec
             cases e : θ kv with
             | some t => exact hw kv t e
             | none => exact hw0 kv e
-          obtain ⟨hl1, hl2, hl3⟩ := lanesOf_spec hI.1.2.2.1 hw c.side.acc hl
+          have hw' : ∀ v t, (θ v).map litNf = some t → ρ'.w v = t.W ρ := by
+            intro v t h
+            cases e : θ v with
+            | none => rw [e] at h; cases h
+            | some t0 =>
+              rw [e] at h; cases h
+              rw [litNf_W]; exact hw v t0 e
+          obtain ⟨hl1, hl2, hl3⟩ := lanesOf_spec hI.1.2.2.1 hw' c.side.acc hl
           have ek : c.side.k.W ρ' = ((θ kv).getD (.var kv)).W ρ := by rw [hk]; exact ekv
           refine ⟨by rw [ek, en]; exact hk1, by rw [hmemeq, hmC, hb, hm0], fun a ha => ?_, ?_⟩
           · obtain ⟨t, hv, hmem⟩ := hl3 a ha
