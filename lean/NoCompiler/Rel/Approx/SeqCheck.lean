@@ -416,6 +416,366 @@ theorem SeqS.stepTo_sound (S : SeqS) {dec : Path → Tm → Option Bool} (hdec :
       · cases hp
   · cases h
 
+/-- A return: the output's term `t` from `src` after the rest of the elements (`n = k + u`),
+    within `e` of the exact sum of all `n` (`sumStep`, the rest's monomials). -/
+def SeqS.outTo (S : SeqS) (dec : Path → Tm → Option Bool) (P : Path) (src : SeqSide) (e : Rat)
+    (t : Tm) : Bool :=
+  match nf (.rop .sub S.n src.k) with
+  | .lit c =>
+    let u := c.toNat
+    src.nonneg && decide (S.N + 2 ^ 32 < 2 ^ 64) && decide (u < 2 ^ 32) &&
+      eqUnder dec 4 P S.n (.rop .add src.k (.lit c)) &&
+      (match sumStep (S.rngFrom src u) S.dbl (src.acc.map accT) (S.blk src u) [t] with
+        | some (_, es) => decide (src.D0 + (S.N : Rat) * src.d + es ≤ e)
+        | none => false)
+  | _ => false
+
+theorem SeqS.outTo_sound (S : SeqS) {dec : Path → Tm → Option Bool} (hdec : DecSound dec)
+    {P : Path} {ρ : Env} (hP : P.Holds ρ) {src : SeqSide} {e : Rat} {t : Tm}
+    (hc : S.Ctx ρ) (hI : src.Inv S ρ) (h : S.outTo dec P src e t = true) :
+    ∃ v, valW S.dbl (t.W ρ) = some v ∧ (v - S.ex ρ (S.n.W ρ).toNat).abs ≤ e := by
+  unfold SeqS.outTo at h
+  split at h
+  · rename_i c _
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨⟨⟨⟨hsn, hN⟩, hu⟩, heq⟩, hstep⟩ := h
+    obtain ⟨sD, sd, sc, sm⟩ := nonneg_parts hsn
+    have hkn := hI.1
+    have hnN := hc.1
+    have ek := eqUnder_sound hdec 4 P _ _ heq hP
+    have hn : (S.n.W ρ).toNat = (src.k.W ρ).toNat + c.toNat := by
+      rw [ek]
+      show (src.k.W ρ + c).toNat = _
+      rw [BitVec.toNat_add]
+      apply Nat.mod_eq_of_lt
+      omega
+    split at hstep
+    · rename_i B es hss
+      simp only [decide_eq_true_eq] at hstep
+      obtain ⟨h1, h2⟩ := S.sum_sound hc hI sm (by omega) hss
+      obtain ⟨v, hv, -⟩ := h1 t (List.mem_singleton_self t)
+      refine ⟨v, hv, ?_⟩
+      have hs : sumV ρ S.dbl [t] = v := by
+        simp only [sumV, List.foldr_cons, List.foldr_nil, Rat.add_zero]
+        unfold leafV; rw [hv]; rfl
+      rw [hs, ← hn] at h2
+      have hkN : (src.k.W ρ).toNat ≤ S.N := by omega
+      have := kmul_le hkN sd
+      exact Rat.le_trans h2 (by grind)
+    · cases hstep
+  · cases h
+
+/-! ## The cuts of a sequential run -/
+
+/-- The hint for one cut: where it is (`Cut.pcL`, `pcR`, `retL`), the side that runs from it,
+    that side's state (its done count a variable of the cut), and after the left's return the
+    variable holding the left's output and one set to `1` on each arrival (a fact of the cut, so
+    it guards the output's bound, which an unvisited cut need not satisfy). -/
+structure SeqCut where
+  pcL : Word
+  pcR : Word
+  retL : Bool := false
+  right : Bool
+  side : SeqSide
+  out : Option (Nat × Nat) := none
+  deriving Repr
+
+def SeqCut.at (c : SeqCut) (C : Cut) : Bool := c.pcL == C.pcL && c.pcR == C.pcR && c.retL == C.retL
+
+/-- The variables a cut's invariant reads. -/
+def SeqCut.vars (c : SeqCut) : List Nat :=
+  c.side.acc.map (·.1) ++ (match c.side.k with | .var v => [v] | _ => []) ++
+    (match c.out with | some (o, z) => [o, z] | none => [])
+
+/-- The hints of a sequential run: the shared part, each cut's, the left output's bound. -/
+structure SeqH where
+  S : SeqS
+  cuts : List SeqCut
+  eL : Rat
+
+/-- Where a side's step may start: a side that has not run (reading the entry memory or a cut's,
+    which equals it), or a cut from which that side runs. -/
+def SeqH.srcs (H : SeqH) (r : Bool) : List SeqSide :=
+  SeqSide.fresh 0 :: H.cuts.flatMap fun c => SeqSide.fresh c.side.mem :: (if c.right == r then [c.side] else [])
+
+/-- One cut's invariant: its side's, and after the left's return (once visited) the left output's. -/
+def SeqCut.Inv (S : SeqS) (eL : Rat) (c : SeqCut) (ρ : Env) : Prop :=
+  c.side.Inv S ρ ∧ ∀ o z, c.out = some (o, z) → ρ.w z = 1 →
+    ∃ v, valW S.dbl (ρ.w o) = some v ∧ (v - S.ex ρ (S.n.W ρ).toNat).abs ≤ eL
+
+/-- The run's invariant: the shared context, every cut's invariant (each on its own variables). -/
+def SeqH.Inv (H : SeqH) (ρ : Env) : Prop := H.S.Ctx ρ ∧ ∀ c ∈ H.cuts, c.Inv H.S H.eL ρ
+
+/-- The left's output at a cut after its return: kept from an earlier such cut (its flag set on
+    the path), or its return in this segment from a cut it ran from (or from where it waited). -/
+def SeqH.leftOut (H : SeqH) (dec : Path → Tm → Option Bool) (P : Path) (t : Tm) : Bool :=
+  (H.cuts.any fun c => match c.out with
+    | some (o, z) => t == .var o && proves dec P (.br .beq (.var z) (.lit 1))
+    | none => false) ||
+  (H.srcs false).any fun src => H.S.outTo dec P src H.eL t
+
+/-- The shared terms stay as they are at a cut binding `vs`. -/
+def SeqS.fixedAt (S : SeqS) (vs : List Nat) : Bool :=
+  cutFixed vs S.n && S.arrs.all (fun a => cutFixed vs a.1) && S.rng.all (fun p => cutFixed vs p.1)
+
+/-- An arrival at the cut `C` (binding `vs`, its pins `θ`, its memory `C.mem` to `base`): each
+    hinted cut there gets its invariant again (its side's step from some source, its output),
+    every other keeps its variables and memory. -/
+def SeqH.cutOk (H : SeqH) (dec : Path → Tm → Option Bool) (C : Cut) (θ : Nat → Option Tm)
+    (base : Tm) (P : Path) : Bool :=
+  C.mem != 0 && H.S.fixedAt C.vars &&
+    (base == .mvar 0 || H.cuts.any (fun c => base == .mvar c.side.mem)) &&
+    H.cuts.all fun c =>
+      if c.at C then
+        c.side.mem == C.mem &&
+        (match c.side.k with
+         | .var kv =>
+           match lanesOf H.S.dbl θ c.side.acc with
+           | some l => (H.srcs c.right).any fun src =>
+               H.S.stepTo dec P src c.side (l.map (·.2)) ((θ kv).getD (.var kv))
+           | none => false
+         | _ => false) &&
+        (match c.out with
+         | none => true
+         | some (o, z) => θ z == some (.lit 1) &&
+             match θ o with
+             | some t => H.leftOut dec P t
+             | none => false)
+      else c.vars.all (· ∉ C.vars) && c.side.mem != C.mem &&
+        (match c.side.k with | .var _ => true | _ => false)
+
+theorem SeqH.srcs_inv (H : SeqH) {ρ : Env} (hI : H.Inv ρ) {r : Bool} :
+    ∀ src ∈ H.srcs r, src.Inv H.S ρ := by
+  intro src hs
+  simp only [SeqH.srcs, List.mem_cons, List.mem_flatMap] at hs
+  rcases hs with rfl | ⟨c, hc, hs⟩
+  · exact SeqSide.fresh_inv H.S rfl
+  · rcases hs with rfl | hs
+    · exact SeqSide.fresh_inv H.S (hI.2 c hc).1.2.1
+    · split at hs
+      · rcases List.mem_singleton.1 hs with rfl; exact (hI.2 c hc).1
+      · cases hs
+
+/-! ### An arrival keeps the invariant -/
+
+omit [Lanes] in
+theorem prodL_env {ρ ρ' : Env} (dbl : Bool) :
+    ∀ l : List Tm, (∀ t ∈ l, t.W ρ' = t.W ρ) → prodL ρ' dbl l = prodL ρ dbl l
+  | [], _ => rfl
+  | t :: l, h => by
+    have ih := prodL_env dbl l (fun t' ht' => h t' (List.mem_cons_of_mem _ ht'))
+    simp only [prodL, List.foldr_cons] at ih ⊢
+    rw [ih]
+    unfold leafV; rw [h t (List.mem_cons_self ..)]
+
+omit [Lanes] in
+theorem polyV_env {ρ ρ' : Env} (dbl : Bool) :
+    ∀ p : List Mono, (∀ m ∈ p, ∀ t ∈ m.2, t.W ρ' = t.W ρ) → polyV ρ' dbl p = polyV ρ dbl p
+  | [], _ => rfl
+  | m :: p, h => by
+    have ih := polyV_env dbl p (fun m' hm' => h m' (List.mem_cons_of_mem _ hm'))
+    simp only [polyV, List.foldr_cons] at ih ⊢
+    rw [ih]
+    unfold monoV
+    rw [prodL_env dbl m.2 (h m (List.mem_cons_self ..))]
+
+omit [Lanes] in
+theorem sumV_env {ρ ρ' : Env} (dbl : Bool) :
+    ∀ l : List Tm, (∀ t ∈ l, t.W ρ' = t.W ρ) → sumV ρ' dbl l = sumV ρ dbl l
+  | [], _ => rfl
+  | t :: l, h => by
+    have ih := sumV_env dbl l (fun t' ht' => h t' (List.mem_cons_of_mem _ ht'))
+    simp only [sumV, List.foldr_cons] at ih ⊢
+    rw [ih]
+    unfold leafV; rw [h t (List.mem_cons_self ..)]
+
+omit [Lanes] in
+theorem SeqS.ex_env (S : SeqS) {ρ ρ' : Env} (h : ∀ i q, (S.el0 i q).W ρ' = (S.el0 i q).W ρ) :
+    ∀ k, S.ex ρ' k = S.ex ρ k
+  | 0 => rfl
+  | k + 1 => by
+    have ih := S.ex_env h k
+    unfold SeqS.ex at ih ⊢
+    rw [esum, esum, ih]
+    congr 1
+    apply polyV_env
+    intro m hm t ht
+    simp only [EPoly.inst, List.mem_map] at hm
+    obtain ⟨m', -, rfl⟩ := hm
+    simp only [List.mem_map] at ht
+    obtain ⟨q, -, rfl⟩ := ht
+    exact h k q
+
+omit [Lanes] in
+theorem fixed_W {ρ ρ' : Env} {vs : List Nat} (hw : ∀ i, i ∉ vs → ρ'.w i = ρ.w i)
+    (hm : ρ'.m 0 = ρ.m 0) (hu : ρ'.u = ρ.u) {t : Tm} (h : cutFixed vs t = true) : t.W ρ' = t.W ρ := by
+  show (t.eval ρ').W = (t.eval ρ).W; rw [cutFixed_eval hw hm hu t h]
+
+omit [Lanes] in
+theorem SeqS.fixed_parts (S : SeqS) {ρ ρ' : Env} {vs : List Nat} (hw : ∀ i, i ∉ vs → ρ'.w i = ρ.w i)
+    (hm : ρ'.m 0 = ρ.m 0) (hu : ρ'.u = ρ.u) (h : S.fixedAt vs = true) :
+    S.n.W ρ' = S.n.W ρ ∧ (∀ i q, (S.el0 i q).W ρ' = (S.el0 i q).W ρ) ∧
+      (RangesOk ρ S.dbl S.rng → RangesOk ρ' S.dbl S.rng) := by
+  simp only [SeqS.fixedAt, Bool.and_eq_true, List.all_eq_true] at h
+  obtain ⟨⟨hn, ha⟩, hr⟩ := h
+  refine ⟨fixed_W hw hm hu hn, fun i q => ?_, rangesOk_cut hw hm hu hr⟩
+  unfold SeqS.el0
+  rw [S.el_W, S.el_W, hm]
+  have hb : (S.arrs.getD q (.lit 0, 0)).1.W ρ' = (S.arrs.getD q (.lit 0, 0)).1.W ρ := by
+    rw [List.getD_eq_getElem?_getD]
+    cases h' : S.arrs[q]? with
+    | none => rfl
+    | some a => exact fixed_W hw hm hu (ha a (List.mem_of_getElem? h'))
+  rw [hb]; rfl
+
+theorem SeqS.ctx_env (S : SeqS) {ρ ρ' : Env} {vs : List Nat} (hw : ∀ i, i ∉ vs → ρ'.w i = ρ.w i)
+    (hm : ρ'.m 0 = ρ.m 0) (hu : ρ'.u = ρ.u) (h : S.fixedAt vs = true) (hc : S.Ctx ρ) : S.Ctx ρ' := by
+  obtain ⟨en, eel, er⟩ := S.fixed_parts hw hm hu h
+  obtain ⟨h1, h2, h3, h4⟩ := hc
+  refine ⟨by rw [en]; exact h1, er h2, by rw [hu]; exact h3, fun q hq i hi => ?_⟩
+  rw [eel]; exact h4 q hq i (by rw [← en]; exact hi)
+
+/-- A side whose variables and memory an arrival keeps keeps its invariant. -/
+theorem SeqSide.inv_env (S : SeqS) {s : SeqSide} {ρ ρ' : Env} {kv : Nat} (hk : s.k = .var kv)
+    (hv : ∀ v ∈ s.acc.map (·.1) ++ [kv], ρ'.w v = ρ.w v) (hmem : ρ'.m s.mem = ρ.m s.mem)
+    (hm0 : ρ'.m 0 = ρ.m 0) (hn : S.n.W ρ' = S.n.W ρ) (hex : ∀ k, S.ex ρ' k = S.ex ρ k)
+    (hI : s.Inv S ρ) : s.Inv S ρ' := by
+  have ek : s.k.W ρ' = s.k.W ρ := by
+    rw [hk]; exact hv kv (List.mem_append_right _ (List.mem_singleton_self _))
+  have ea : ∀ a ∈ s.acc, (accT a).W ρ' = (accT a).W ρ := fun a ha =>
+    accT_dep a (hv a.1 (List.mem_append_left _ (List.mem_map_of_mem ha)))
+  have es : sumV ρ' S.dbl (s.acc.map accT) = sumV ρ S.dbl (s.acc.map accT) :=
+    sumV_env S.dbl _ (fun t ht => by
+      obtain ⟨a, ha, rfl⟩ := List.mem_map.1 ht; exact ea a ha)
+  obtain ⟨h1, h2, h3, h4⟩ := hI
+  refine ⟨by rw [ek, hn]; exact h1, by rw [hmem, hm0]; exact h2, fun a ha => ?_, ?_⟩
+  · rw [ea a ha, ek]; exact h3 a ha
+  · rw [es, ek, hex]; exact h4
+
+/-- An accepted arrival at a cut keeps the run's invariant: `ρ'` is `ρ` with the cut's
+    variables pinned (`θ`, only the cut's) and its memory bound to `base`. -/
+theorem SeqH.preserve (H : SeqH) {dec : Path → Tm → Option Bool} (hdec : DecSound dec)
+    {C : Cut} {θ : Nat → Option Tm} {base : Tm} {P : Path} {ρ ρ' : Env}
+    (hθn : ∀ v, v ∉ C.vars → θ v = none)
+    (hw : ∀ v t, θ v = some t → ρ'.w v = t.W ρ) (hw0 : ∀ v, θ v = none → ρ'.w v = ρ.w v)
+    (hmC : ρ'.m C.mem = base.M ρ) (hm' : ∀ j, j ≠ C.mem → ρ'.m j = ρ.m j) (hu : ρ'.u = ρ.u)
+    (hI : H.Inv ρ) (hP : P.Holds ρ) (h : H.cutOk dec C θ base P = true) : H.Inv ρ' := by
+  unfold SeqH.cutOk at h
+  simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.or_eq_true, beq_iff_eq, List.any_eq_true,
+    List.all_eq_true] at h
+  obtain ⟨⟨⟨hm0ne, hfix⟩, hbase⟩, hall⟩ := h
+  have hwo : ∀ i, i ∉ C.vars → ρ'.w i = ρ.w i := fun i hi => hw0 i (hθn i hi)
+  have hm0 : ρ'.m 0 = ρ.m 0 := hm' 0 (Ne.symm hm0ne)
+  have ctx' := H.S.ctx_env hwo hm0 hu hfix hI.1
+  obtain ⟨en, eel, -⟩ := H.S.fixed_parts hwo hm0 hu hfix
+  have hex := H.S.ex_env eel
+  have hb : base.M ρ = ρ.m 0 := by
+    rcases hbase with rfl | ⟨c, hc, rfl⟩
+    · rfl
+    · exact (hI.2 c hc).1.2.1
+  refine ⟨ctx', fun c hc => ?_⟩
+  have hcc := hall c hc
+  split at hcc
+  · -- the arrival's cut: its invariant again
+    simp only [Bool.and_eq_true, beq_iff_eq] at hcc
+    obtain ⟨⟨hmemeq, hside⟩, hout⟩ := hcc
+    refine ⟨?_, ?_⟩
+    · split at hside
+      · rename_i kv hk
+        split at hside
+        · rename_i l hl
+          simp only [List.any_eq_true] at hside
+          obtain ⟨src, hsrc, hstep⟩ := hside
+          have hsI := H.srcs_inv hI src hsrc
+          obtain ⟨hk1, hk2, hk3⟩ := H.S.stepTo_sound hdec hP hI.1 hsI hstep
+          have ekv : ρ'.w kv = ((θ kv).getD (.var kv)).W ρ := by
+            cases e : θ kv with
+            | some t => exact hw kv t e
+            | none => exact hw0 kv e
+          obtain ⟨hl1, hl2, hl3⟩ := lanesOf_spec hI.1.2.2.1 hw c.side.acc hl
+          have ek : c.side.k.W ρ' = ((θ kv).getD (.var kv)).W ρ := by rw [hk]; exact ekv
+          refine ⟨by rw [ek, en]; exact hk1, by rw [hmemeq, hmC, hb, hm0], fun a ha => ?_, ?_⟩
+          · obtain ⟨t, hv, hmem⟩ := hl3 a ha
+            obtain ⟨v, hvt, hvb⟩ := hk2 t (List.mem_map_of_mem (f := (·.2)) hmem)
+            refine ⟨v, by rw [hv, hvt], by rw [ek]; exact hvb⟩
+          · rw [hl2, ek, hex]; exact hk3
+        · cases hside
+      · cases hside
+    · intro o z ho hz
+      rw [ho] at hout
+      simp only [Bool.and_eq_true, beq_iff_eq] at hout
+      obtain ⟨hθz, hto⟩ := hout
+      split at hto
+      · rename_i t htθ
+        rw [hw o t htθ, en, hex]
+        unfold SeqH.leftOut at hto
+        simp only [Bool.or_eq_true, List.any_eq_true] at hto
+        rcases hto with ⟨c', hc', hc'o⟩ | ⟨src, hsrc, hok⟩
+        · split at hc'o
+          · rename_i o2 z2 hco2
+            simp only [Bool.and_eq_true, beq_iff_eq] at hc'o
+            obtain ⟨rfl, hpz⟩ := hc'o
+            have hz2 := proves_sound hdec hpz hP
+            simp only [Tm.B_br, evalBr, beq_iff_eq] at hz2
+            exact (hI.2 c' hc').2 o2 z2 hco2 hz2
+          · cases hc'o
+        · exact H.S.outTo_sound hdec hP hI.1 (H.srcs_inv hI src hsrc) hok
+      · cases hto
+  · -- another cut: its variables and memory kept
+    simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hcc
+    obtain ⟨⟨hvars, hmne⟩, hkvar⟩ := hcc
+    have hv : ∀ v ∈ c.vars, ρ'.w v = ρ.w v := fun v hv => hwo v (hvars v hv)
+    split at hkvar
+    · rename_i kv hk
+      refine ⟨SeqSide.inv_env H.S hk (fun v hv' => hv v ?_) (hm' _ hmne) hm0 en hex (hI.2 c hc).1, ?_⟩
+      · unfold SeqCut.vars; rw [hk]
+        simp only [List.mem_append, List.mem_singleton] at hv' ⊢
+        rcases hv' with hv' | rfl
+        · exact Or.inl (Or.inl hv')
+        · exact Or.inl (Or.inr rfl)
+      · intro o z ho hz
+        have hzv : z ∈ c.vars := by unfold SeqCut.vars; rw [ho]; simp
+        have hov : o ∈ c.vars := by unfold SeqCut.vars; rw [ho]; simp
+        rw [hv z hzv] at hz
+        rw [hv o hov, en, hex]
+        exact (hI.2 c hc).2 o z ho hz
+    · cases hkvar
+
+/-- What the hints must be for the invariant to hold at the entry: each cut's done count a
+    variable, its bounds nonnegative, its variables among those the entry sets to 0. -/
+def SeqH.static (H : SeqH) : Bool :=
+  H.cuts.all fun c => c.side.nonneg && (match c.side.k with | .var _ => true | _ => false) &&
+    c.vars.all fun v => decide (32 ≤ v ∧ v < 64)
+
+/-- The invariant at the entry: the cuts' variables 0, every memory the entry one. -/
+theorem SeqH.inv_entry (H : SeqH) {ρ : Env} (hc : H.S.Ctx ρ)
+    (hz : ∀ v, 32 ≤ v → v < 64 → ρ.w v = 0) (hm : ∀ j, ρ.m j = ρ.m 0) (hs : H.static = true) :
+    H.Inv ρ := by
+  refine ⟨hc, fun c hc' => ?_⟩
+  unfold SeqH.static at hs
+  simp only [List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hs
+  obtain ⟨⟨hnn, hkv⟩, hvs⟩ := hs c hc'
+  obtain ⟨sD, sd, sc, sm⟩ := nonneg_parts hnn
+  have z : ∀ v ∈ c.vars, ρ.w v = 0 := fun v hv => hz v (hvs v hv).1 (hvs v hv).2
+  split at hkv
+  · rename_i kv hk
+    have hk0 : c.side.k.W ρ = 0 := by
+      rw [hk]; exact z kv (by unfold SeqCut.vars; rw [hk]; simp)
+    have ha0 : ∀ a ∈ c.side.acc, ρ.w a.1 = 0 := fun a ha =>
+      z a.1 (by unfold SeqCut.vars; simp only [List.mem_append, List.mem_map]; exact Or.inl (Or.inl ⟨a, ha, rfl⟩))
+    refine ⟨⟨by rw [hk0]; simp, hm _, fun a ha => ⟨0, by rw [accT_zero a (ha0 a ha)]; exact valW_zero _, ?_⟩, ?_⟩, ?_⟩
+    · rw [hk0]
+      show (0 : Rat).abs ≤ c.side.c0 + ((0 : Nat) : Rat) * c.side.m
+      rw [show ((0 : Nat) : Rat) * c.side.m = 0 by simp, Rat.add_zero]; exact sc
+    · rw [sumV_zero _ _ _ ha0, hk0]
+      show ((0 : Rat) - esum ρ H.S.dbl H.S.P H.S.el0 0).abs ≤ c.side.D0 + ((0 : Nat) : Rat) * c.side.d
+      rw [show ((0 : Nat) : Rat) * c.side.d = 0 by simp, Rat.add_zero]
+      simp only [esum, Rat.sub_self]; exact sD
+    · intro o z' ho hz'
+      have : ρ.w z' = 0 := z z' (by unfold SeqCut.vars; rw [ho]; simp)
+      rw [this] at hz'; cases hz'
+  · cases hkv
+
 end
 
 end NoCompiler.Rel.Approx
