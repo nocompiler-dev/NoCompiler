@@ -12,7 +12,6 @@ use serde_json::{Map, Value, json};
 use std::path::Path;
 
 use crate::equivalence::{Opts, Side};
-use nocompiler_proof::axioms::Evidence;
 
 /// The options of an approximate check.
 #[derive(Clone, Debug, Default)]
@@ -34,6 +33,11 @@ pub struct ApproxArgs {
     pub aout: Option<String>,
     /// The bound of every array's elements, the arrays read from the loop (`fill`).
     pub elem: Option<String>,
+    /// `--fp-trip-multiple K`: the trip count is assumed a multiple of `K` (part of the
+    /// specification, reported in `assumptions`; default 1).
+    pub trip_mul: Option<u64>,
+    /// `--approx-bound`: also search the least bound the check accepts (a report, `minEps`).
+    pub bound: bool,
 }
 
 /// What the options leave out, from the loop's instructions (`approx_shape`, not trusted): the
@@ -247,6 +251,16 @@ fn xreg(text: &str) -> Result<u32, String> {
         .ok_or(format!("{text}: x0..x30 expected"))
 }
 
+/// The multiple the trip count is assumed to be (`--fp-trip-multiple`, a power of two; 1 if not
+/// given). Never taken from the hints: lanes that need it make the check reject.
+fn trip_mul(a: &ApproxArgs) -> Result<u64, String> {
+    match a.trip_mul {
+        None => Ok(1),
+        Some(k) if k.is_power_of_two() => Ok(k),
+        Some(k) => Err(format!("--fp-trip-multiple {k}: a power of two expected")),
+    }
+}
+
 /// The loop's specification (`ALoopSpec`), if a loop is declared: the trip count's register and
 /// bound, the arrays, and the multiple the trip count is assumed to be (the elements per
 /// iteration of the side with more lanes).
@@ -274,12 +288,12 @@ pub fn loop_spec(a: &ApproxArgs) -> Result<Option<String>, String> {
             Ok(format!("(Tm.var {}, {})", xreg(b)?, rat(bound)?))
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let (ll, lr) = lanes(a)?;
+    lanes(a)?;
     Ok(Some(format!(
         "{{ N := {n}, n := Tm.var {}, arrs := [{}], mul := {} }}",
         xreg(r)?,
         arrs.join(", "),
-        ll.max(lr)
+        trip_mul(a)?
     )))
 }
 
@@ -373,6 +387,23 @@ pub fn run(
         }
     }
     let a = &filled;
+    // what the theorem assumes beyond the code (the specification; hints assume nothing)
+    let mut assumptions: Vec<String> = a.ins.iter().map(|x| format!("input {x}")).collect();
+    if let Some(t) = &a.trip {
+        if let Some((reg, n)) = t.rsplit_once(':') {
+            assumptions.push(format!("trip count {reg} <= {n}"));
+            if let Ok(k) = trip_mul(a) {
+                if k > 1 {
+                    assumptions.push(format!("trip count {reg} a multiple of {k}"));
+                }
+            }
+        }
+        assumptions.extend(a.arrays.iter().map(|x| format!("array {x}")));
+        if let Some(o) = &a.aout {
+            assumptions.push(format!("arrays read are {o} or disjoint from it"));
+        }
+    }
+    res.insert("assumptions".into(), json!(assumptions));
     let spec = match spec(a) {
         Ok(s) => s,
         Err(e) => {
@@ -390,18 +421,20 @@ pub fn run(
         });
     }
     // the trip count at most N (as in the loop's `ALoop.Pre`, for a signed exit test: the vector
-    // side's, a map loop's empty case) and, several elements per iteration, a multiple of the lanes
+    // side's, a map loop's empty case) and a multiple of `--fp-trip-multiple` (the specification's,
+    // never the lanes')
     let (ll, lr) = lanes(a).unwrap_or((1, 1));
-    if ll != lr || a.aout.is_some() {
+    let mul = trip_mul(a).unwrap_or(1);
+    if ll != lr || a.aout.is_some() || mul > 1 {
         if let Some(t) = &a.trip {
             if let Some((reg, n)) = t.rsplit_once(':') {
                 let r = xreg(reg).map_err(|e| format!("--fp-trip {e}"))?;
                 let n: u64 = n.trim().parse().map_err(|_| format!("--fp-trip {t}"))?;
                 pre.push(format!("(Tm.bnot (Tm.br .bltu (Tm.lit {n}) (Tm.var {r})))"));
-                if ll != lr {
+                if mul > 1 {
                     pre.push(format!(
                         "(Tm.br .beq (Tm.rop .and (Tm.var {r}) (Tm.lit {})) (Tm.lit 0))",
-                        ll.max(lr) - 1
+                        mul - 1
                     ));
                 }
             }
@@ -448,6 +481,16 @@ pub fn run(
             "if {table} then ISA.AArch64.Rel.Approx.withTableA codeL DL eL codeR DR eR {x} spec {h} else {x}"
         )
     };
+    // the least bound the check accepts, only on request (`--approx-bound`): a search of many checks
+    let bound_line = |h: &str, ind: &str| {
+        if a.bound {
+            format!(
+                "{ind}IO.println s!\"REL bound {{Rel.Approx.boundStr (Rel.Approx.minEps fun e =>\n{ind}  ISA.AArch64.Rel.Approx.checkA codeL DL eL codeR DR eR X {{ spec with eps := e }} {h})}}\"\n"
+            )
+        } else {
+            String::new()
+        }
+    };
     let body = match &req {
         // the exact inference's cut at the loop head, then the loop's hints (ApproxLoopInfer.lean)
         Some(req) => format!(
@@ -459,9 +502,7 @@ pub fn run(
   | .ok (X1, H) =>
     let X := {wt}
     IO.println s!\"REL verdict {{ISA.AArch64.Rel.Approx.checkA codeL DL eL codeR DR eR X spec (some H)}}\"
-    IO.println s!\"REL bound {{Rel.Approx.boundStr (Rel.Approx.minEps fun e =>
-      ISA.AArch64.Rel.Approx.checkA codeL DL eL codeR DR eR X {{ spec with eps := e }} (some H))}}\"
-    IO.println s!\"REL hint {{ISA.AArch64.Rel.Approx.AHint.toLean H}}\"
+{bound_h}    IO.println s!\"REL hint {{ISA.AArch64.Rel.Approx.AHint.toLean H}}\"
     IO.println s!\"REL cert {{X.toLean}}\"
   | .error e =>
     IO.println \"REL verdict false\"
@@ -471,35 +512,31 @@ pub fn run(
 ",
             pre = pre.join(", "),
             wt = with_table("X1", "(some H)"),
+            bound_h = bound_line("(some H)", "    "),
         ),
         None => format!(
             "def cert0 : Cert := {cert}
 #eval show IO Unit from do
   let X := {wt}
   IO.println s!\"REL verdict {{ISA.AArch64.Rel.Approx.checkA codeL DL eL codeR DR eR X spec none}}\"
-  IO.println s!\"REL bound {{Rel.Approx.boundStr (Rel.Approx.minEps fun e =>
-    ISA.AArch64.Rel.Approx.checkA codeL DL eL codeR DR eR X {{ spec with eps := e }} none)}}\"
-  IO.println s!\"REL cert {{X.toLean}}\"
+{bound_n}  IO.println s!\"REL cert {{X.toLean}}\"
   IO.println \"REL end\"
 ",
             wt = with_table("cert0", "none"),
+            bound_n = bound_line("none", "  "),
         ),
     };
     let stage1 =
         format!("{header}def spec : ISA.AArch64.Rel.Approx.ASpec := {spec}\n{body}end RelCheck\n");
-    let f1 = tmp.join("Approx1.lean");
-    std::fs::write(&f1, &stage1).map_err(|e| e.to_string())?;
-    let lr = crate::equivalence::run_lean(&f1, true, None);
-    res.insert("infer_seconds".into(), json!(lr.secs));
-    let Some(verdict) = crate::equivalence::rel_line(&lr.out, "verdict") else {
-        res.insert("verdict".into(), json!("lean-error"));
-        res.insert(
-            "error".into(),
-            json!(crate::equivalence::lean_diagnostic(&lr.out)),
-        );
+    let Some((lr, ok)) = crate::equivalence::search_module(
+        &tmp.join("Approx1.lean"),
+        &stage1,
+        "infer_seconds",
+        res,
+    )?
+    else {
         return Ok(2);
     };
-    let ok = verdict.trim() == "true";
     // the least bound the check accepts (to within 2^-12, `minEps`): a report, not a proof
     if let Some(b) = crate::equivalence::rel_line(&lr.out, "bound") {
         if let Some((n, d)) = b.trim().split_once('/') {
@@ -553,37 +590,22 @@ pub fn run(
         "{header}def spec : ISA.AArch64.Rel.Approx.ASpec := {spec}\n\
          def hint : Option ISA.AArch64.Rel.Approx.AHint := {hint}\n{thms}\nend RelCheck\n"
     );
-    let f2 = tmp.join("Stage2.lean");
-    let evidence = Evidence {
-        theorem: APPROX_EQUIV,
-        policy: crate::equivalence::relational_policy(o.kernel),
-    };
-    std::fs::write(&f2, evidence.module(&module)).map_err(|e| e.to_string())?;
-    let lr = crate::equivalence::run_lean(&f2, !o.kernel, None);
-    res.insert("kernel_seconds".into(), json!(lr.secs));
-    let errs = crate::equivalence::errors(&lr.out);
-    let axs = evidence.report(&lr).filter(|a| !a.is_empty());
-    res.insert(
-        "mode".into(),
-        json!(if o.kernel { "kernel" } else { "native" }),
-    );
-    let mut ax_list = axs.clone().unwrap_or_default();
-    ax_list.sort();
-    ax_list.dedup();
-    res.insert("axioms".into(), json!(ax_list));
-    let good = evidence.accepts(&lr, axs.as_deref()) && errs.is_empty();
+    let p = crate::equivalence::prove_module(
+        &module,
+        APPROX_EQUIV,
+        crate::equivalence::relational_policy(o.kernel),
+        o.kernel,
+        tmp,
+        res,
+    )?;
     res.insert(
         "proof".into(),
-        json!(if good { "approx-partial" } else { "failed" }),
+        json!(if p.good { "approx-partial" } else { "failed" }),
     );
-    res.insert("module".into(), json!(f2.to_string_lossy()));
-    if let Some(e) = errs.first() {
-        res.insert("error".into(), json!(e));
-    }
-    Ok(if good {
+    Ok(if p.good {
         0
     } else {
-        crate::equivalence::record_proof_failure(res, &lr, axs.as_deref())
+        crate::equivalence::record_proof_failure(res, &p.run, p.audit.as_deref())
     })
 }
 

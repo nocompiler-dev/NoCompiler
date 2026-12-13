@@ -124,15 +124,19 @@ def approxLoop (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) (X : Cert) (S : ASp
   let as := if isMap then [] else fresh C.vars (halves R.lanesL)
   let bs := if isMap then [] else fresh (C.vars ++ as) (halves R.lanesR)
   let u := max R.lanesL R.lanesR
-  if sp.mul % u != 0 then throw s!"the trip count is not specified a multiple of {u}"
+  if sp.mul % u != 0 then throw s!"{u} elements per iteration: the trip count must be specified a multiple of {u} (--fp-trip-multiple {u})"
   let slot := 64 + 17 * R.acc + 1
   let xl : List (Nat × Tm) := as.zipIdx.map fun (a, i) => (slot + i, Tm.var a)
   let xr : List (Nat × Tm) := bs.zipIdx.map fun (b, i) => (slot + i, Tm.var b)
   -- a floating-point input in a vector register (`ASpec.rng`), kept through the loop: bound to its
   -- entry value on both sides (the cut's check proves it unchanged)
-  let keep : List (Nat × Tm) := S.rng.filterMap fun p => match p.1 with
-    | .var k => if 64 ≤ k && !(xl ++ xr).any (·.1 == k) then some (k, .var k) else none
+  -- and the low 64 bits of v8–v15 (callee-saved, observed exactly at the return)
+  let cs : List Nat := (List.range' 8 8).map fun j => 64 + 17 * j + 1
+  let inputs : List Nat := S.rng.filterMap fun p => match p.1 with
+    | .var k => if 64 ≤ k then some k else none
     | _ => none
+  let keep : List (Nat × Tm) := (inputs ++ cs.filter (· ∉ inputs)).filterMap fun k =>
+    if (xl ++ xr).any (·.1 == k) then none else some (k, .var k)
   let live : Tm := .br .bne (.var c) (.lit 0)
   let par : List Tm :=
     if u = 1 then [] else [.br .beq (.rop .and (.var c) (.lit (BitVec.ofNat 64 (u - 1)))) (.lit 0)]
