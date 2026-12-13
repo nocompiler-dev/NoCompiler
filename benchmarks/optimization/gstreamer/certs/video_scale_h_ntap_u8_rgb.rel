@@ -1,0 +1,27 @@
+# video_scale_h_ntap_u8 (libgstvideo 0xc9724, 924 bytes), original vs candidates/video_scale_h_ntap_u8_rgb.s.
+# The ORC wrappers and make_s16_taps are called unchanged on both sides (`same`); each call site's frame
+# [sp, sp + 128) is kept by the callee (`frame`, a hypothesis of the theorem). The two tail calls are exits.
+outs x0 x1 x2 x3 x4 x5 x6 x7
+same 0xca2e0
+same 0xe5604
+same 0xe5950
+same 0xe50e4
+same 0xe5314
+same 0xe5cb8
+exit 0xe3434
+exit 0xe60b0
+frame 0xc9774 128
+frame 0xc98e4 128
+frame 0xc9960 128
+frame 0xc99ac 128
+frame 0xc99d0 128
+frame 0xc9a18 128
+frame 0xc9a68 128
+frame 0xc9aa0 128
+frame 0xc98dc 128
+frame 0xc9958 128
+frame 0xc99a4 128
+frame 0xc99c8 128
+frame 0xc9a10 128
+frame 0xc9a60 128
+frame 0xc9a98 128

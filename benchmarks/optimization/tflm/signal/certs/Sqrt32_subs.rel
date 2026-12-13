@@ -1,0 +1,6 @@
+# tflite::tflm_signal::Sqrt32 (libtflm.so 0x10bc38), original vs candidates/Sqrt32_subs.s.
+# MostSignificantBit32 is called through its PLT stub on both sides (`same`); the call site's frame
+# [sp, sp + 32) (saved x29, x30, x19) is kept by the callee (`frame`, a hypothesis of the theorem).
+outs x0
+same 0x12dcc0
+frame 0x10bc50 32
