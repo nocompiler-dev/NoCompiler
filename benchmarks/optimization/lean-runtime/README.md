@@ -38,3 +38,7 @@ llvm-mca (cortex-a78ae, one loop iteration as straight-line code, `mca/`): origi
 (load, `mvn`, `lsl`, `clz`, `sub`, `cmp`, `csinc`, `add`: about 11 cycles per character), while the
 original's predicted branches leave only the `add` in the loop-carried chain. It is faster only on text whose byte
 lengths the branch predictor cannot follow, so it is not proposed as an optimization.
+
+Proof attempt (function level, `equiv prove libleanshared.so:lean_utf8_n_strlen CAND.so:lean_utf8_n_strlen
+--strategy path --infer rust`): no result within 30 min (timeout 1800 s, 0.8 GB); the run had not left the
+Rust certificate search (no Stage 1 module written). Not pursued further, since the candidate is not a speedup.
