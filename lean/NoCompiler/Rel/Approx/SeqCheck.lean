@@ -317,6 +317,105 @@ theorem SeqS.pair_sound (S : SeqS) {ρ : Env} {s : SeqSide} {u : Nat} {ts : List
     rw [e]
     exact Rat.le_trans (abs_add_le _ _) (by grind)
 
+/-- Nonnegative growths and bounds. -/
+def SeqSide.nonneg (s : SeqSide) : Bool := decide (0 ≤ s.D0 ∧ 0 ≤ s.d ∧ 0 ≤ s.c0 ∧ 0 ≤ s.m)
+
+/-- A step from `src` to `tgt` (the target's lanes' new terms `ts`, its done term `k'` as a term
+    of the segment): `k' = k + u` for a literal `u`, `k' ≤ n`; the new lanes paired with the old
+    (an iteration: the bounds grow by `u` elements' worth) or not (`sumStep`: the bounds start
+    again from the target's constants, `N` elements done at most before). -/
+def SeqS.stepTo (S : SeqS) (dec : Path → Tm → Option Bool) (P : Path) (src tgt : SeqSide)
+    (ts : List Tm) (k' : Tm) : Bool :=
+  match nf (.rop .sub k' src.k) with
+  | .lit c =>
+    let u := c.toNat
+    src.nonneg && tgt.nonneg && decide (S.N + 2 ^ 32 < 2 ^ 64) && decide (u < 2 ^ 32) &&
+      eqUnder dec 4 P k' (.rop .add src.k (.lit c)) && proves dec P (.br .bgeu S.n k') &&
+      ((match sumStep (S.rngFrom src u) S.dbl (src.acc.map accT) (S.blk src u) ts with
+        | some (B, es) => decide (src.D0 + (S.N : Rat) * src.d + es ≤ tgt.D0 ∧ B ≤ tgt.c0)
+        | none => false) ||
+       (match pairStep (S.rngFrom src u) S.dbl (src.acc.map accT) (S.blk src u) ts with
+        | some (g, es) => decide (src.D0 ≤ tgt.D0 ∧ src.d ≤ tgt.d ∧ es ≤ (u : Rat) * tgt.d ∧
+            src.c0 ≤ tgt.c0 ∧ src.m ≤ tgt.m ∧ g ≤ (u : Rat) * tgt.m)
+        | none => false))
+  | _ => false
+
+theorem nonneg_parts {s : SeqSide} (h : s.nonneg = true) : 0 ≤ s.D0 ∧ 0 ≤ s.d ∧ 0 ≤ s.c0 ∧ 0 ≤ s.m := by
+  simpa [SeqSide.nonneg] using h
+
+theorem kmul_le {k N : Nat} {x : Rat} (hk : k ≤ N) (hx : 0 ≤ x) : (k : Rat) * x ≤ (N : Rat) * x :=
+  Rat.mul_le_mul_of_nonneg_right (by exact_mod_cast hk) hx
+
+/-- A step's target: its lanes' terms finite and within the target's bounds at `k'` elements, their
+    sum within the target's distance of the exact sum, `k' ≤ n`. -/
+theorem SeqS.stepTo_sound (S : SeqS) {dec : Path → Tm → Option Bool} (hdec : DecSound dec)
+    {P : Path} {ρ : Env} (hP : P.Holds ρ) {src tgt : SeqSide} {ts : List Tm} {k' : Tm}
+    (hc : S.Ctx ρ) (hI : src.Inv S ρ) (h : S.stepTo dec P src tgt ts k' = true) :
+    (k'.W ρ).toNat ≤ (S.n.W ρ).toNat ∧
+      (∀ t ∈ ts, ∃ v, valW S.dbl (t.W ρ) = some v ∧
+        v.abs ≤ tgt.c0 + ((k'.W ρ).toNat : Rat) * tgt.m) ∧
+      (sumV ρ S.dbl ts - S.ex ρ (k'.W ρ).toNat).abs ≤ tgt.D0 + ((k'.W ρ).toNat : Rat) * tgt.d := by
+  unfold SeqS.stepTo at h
+  split at h
+  · rename_i c _
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+    obtain ⟨⟨⟨⟨⟨⟨hsn, htn⟩, hN⟩, hu⟩, heq⟩, hle⟩, hstep⟩ := h
+    obtain ⟨sD, sd, sc, sm⟩ := nonneg_parts hsn
+    obtain ⟨tD, td, tc, tm⟩ := nonneg_parts htn
+    have hkn := hI.1
+    have hnN := hc.1
+    have ek := eqUnder_sound hdec 4 P _ _ heq hP
+    have hb := proves_sound hdec hle hP
+    simp only [Tm.B_br, evalBr, Bool.not_eq_true', BitVec.ult, decide_eq_false_iff_not,
+      Nat.not_lt] at hb
+    have hk' : (k'.W ρ).toNat = (src.k.W ρ).toNat + c.toNat := by
+      rw [ek]
+      show (src.k.W ρ + c).toNat = _
+      rw [BitVec.toNat_add]
+      apply Nat.mod_eq_of_lt
+      omega
+    have hku : (src.k.W ρ).toNat + c.toNat ≤ (S.n.W ρ).toNat := by omega
+    refine ⟨by omega, ?_⟩
+    rw [hk']
+    have hkN : (src.k.W ρ).toNat ≤ S.N := by omega
+    rcases hstep with hs | hp
+    · split at hs
+      · rename_i B es hss
+        simp only [decide_eq_true_eq] at hs
+        obtain ⟨hD, hB⟩ := hs
+        obtain ⟨h1, h2⟩ := S.sum_sound hc hI sm hku hss
+        refine ⟨fun t ht => ?_, Rat.le_trans h2 ?_⟩
+        · obtain ⟨v, hv, hvB⟩ := h1 t ht
+          refine ⟨v, hv, Rat.le_trans hvB (Rat.le_trans hB ?_)⟩
+          have : (0 : Rat) ≤ (((src.k.W ρ).toNat + c.toNat : Nat) : Rat) * tgt.m :=
+            Rat.mul_nonneg (by exact_mod_cast Nat.zero_le _) tm
+          grind
+        · have := kmul_le hkN sd
+          have : (0 : Rat) ≤ (((src.k.W ρ).toNat + c.toNat : Nat) : Rat) * tgt.d :=
+            Rat.mul_nonneg (by exact_mod_cast Nat.zero_le _) td
+          grind
+      · cases hs
+    · split at hp
+      · rename_i g es hps
+        simp only [decide_eq_true_eq] at hp
+        obtain ⟨hD, hd, he, hc0, hm, hg⟩ := hp
+        obtain ⟨h1, h2⟩ := S.pair_sound hc hI sm hku hps
+        have ecast : (((src.k.W ρ).toNat + c.toNat : Nat) : Rat) = ((src.k.W ρ).toNat : Rat) + (c.toNat : Rat) := by
+          push_cast; rfl
+        refine ⟨fun t ht => ?_, Rat.le_trans h2 ?_⟩
+        · obtain ⟨v, hv, hvB⟩ := h1 t ht
+          refine ⟨v, hv, Rat.le_trans hvB ?_⟩
+          rw [ecast]
+          have : ((src.k.W ρ).toNat : Rat) * src.m ≤ ((src.k.W ρ).toNat : Rat) * tgt.m :=
+            Rat.mul_le_mul_of_nonneg_left hm (by exact_mod_cast Nat.zero_le _)
+          grind
+        · rw [ecast]
+          have : ((src.k.W ρ).toNat : Rat) * src.d ≤ ((src.k.W ρ).toNat : Rat) * tgt.d :=
+            Rat.mul_le_mul_of_nonneg_left hd (by exact_mod_cast Nat.zero_le _)
+          grind
+      · cases hp
+  · cases h
+
 end
 
 end NoCompiler.Rel.Approx
