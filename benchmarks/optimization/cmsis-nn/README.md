@@ -66,13 +66,13 @@ Neither in-place proof is done yet. The certificates are identity certificates f
 - the return address saved in the prologue as a frame slot (`slot L sp - 88 8 = x30`);
 - for mat_mult, the 16 accumulators bound separately on each side, with one fact per 2×2 group that their
   32-bit lane sums are equal;
-- for dw3x3, the shift vector `v6` (loaded from `.rodata`) as a cut variable.
+- for dw3x3, the shift vector `v6` (loaded from `.rodata`) as a cut variable, fixed by two cut facts.
 
 **Frame separation (done).** Both functions save `x30` in the prologue. Between the last cut and the `ret`, they
 store output bytes through pointers from the arguments (`strb w14, [x3]`), and the reload of `x30` must pass
 those stores. A certificate line `frame F` makes the theorem `PartialEquivF F`
-(`lean/NoCompiler/ISA/AArch64/Rel/Frame.lean`). It is partial equivalence over the runs in which each `str`/`stp`
-through a base register other than sp misses `[sp, sp + F)`, sp as the store finds it. After the prologue's
+(`lean/NoCompiler/ISA/AArch64/Rel/Frame.lean`). It is partial equivalence over the runs in which each load or store
+(`ldr`/`str`/`ldp`/`stp`, general or SIMD) through a base register other than sp misses `[sp, sp + F)`, sp as the store finds it. After the prologue's
 `sub sp, sp, #F`, that range is the function's own frame, and AAPCS64 gives the assumption. The report lists it
 under `assumptions`. The checker adds the same fact to the path at each such store (`Gen.Isa.framed`, proved
 sound in `Rel/Checker/Gen/Frame.lean`, which other instruction sets reuse with their own store addresses). In both
@@ -81,19 +81,29 @@ functions every non-sp store is a `strb`/`str` through an argument pointer, and 
 **dw3x3.** The checker gained the instructions the loop uses: vector `ushl`/`sshl` by a register and
 `usra`/`ssra` (Lean lowering proved against upstream's evaluator; IR lifts checked against qemu).
 
-The Rust check of the certificate now explores the entry segment to the loop-head cut 0x185e0 (it stopped
-at `ushl`, then `ssra`, before). There, one right-side byte of the accumulator `v7` is not shown equal to the
-cut's binding, a 32-bit lane product that the solver does not settle. That check takes 892 s. The compiled Lean
-check (`REL_STAGE1_NOCHECK=1`) did not finish within 30 minutes and was stopped.
+The original widens each input byte with `ushl` by the shift table `v6` and then `sshr #24`. The candidate
+uses `sshll`, which the lowering turns into byte loads (`lb`). Two proved additions to the shared comparison
+(`eqUnder`, `Rel/Certificate.lean`, soundness in `Rel/Symbolic/Sound.lean`) make the lanes meet:
+
+- the path's constants are substituted first (`litsP`): `v6` is a cut variable with the facts
+  `c6d0 == 0x1000000018`, `c6d1 == 0` (the `.rodata` table the precondition pins), so the shifts become
+  literals;
+- a sign-extended byte of a loaded word is that byte's load (`sextB`): `srai(addw(t, 0), 24)`, where the low
+  32 bits of `t` are `lwu(m, p) << 8(3 - k)`, is `lb(m, p + k)`.
+
+**Where Stage 1's time went.** Sampling the Stage 1 Lean process with gdb showed every sample under
+`checkCut → eqUnder → simpP → decider`, reached from the explanation pass. The compiled check itself rejects
+dw3x3 in 70 s (`REL_STAGE1_NOCHECK=1`, Stage 2). The other 25 minutes and more went to the old `explain`, which
+explores every segment again and runs `eqUnder` on every register of every failing pair. A rejected pair is
+the most expensive case, because `eqUnder` tries every case split before it answers no. `Gen.checkWithR`
+(`Rel/Checker/Gen/Reason.lean`) is now the check in Stage 1. It returns the first failing obligation as data:
+the segment, the two path ends, what failed, the two terms and the path. `checkWithR_isNone` proves it returns
+`none` exactly when `checkWith` accepts. A rejection's reason now costs one check.
 
 **mat_mult.** The Rust check of the certificate (`REL_CERT_EXPLAIN=1 REL_SEARCH_ONLY=1`) does not finish within
-15 minutes (20 cuts, the 16 split accumulators).
-
-Logging the slow queries (`REL_SEARCH_SLOW=FILE`) shows where the time goes:
-
-- about a quarter are loads through spilled argument pointers checked against the spill stores, which cannot be
-  separated (the frame assumption covers stores only) and give the same term on both sides;
-- most of the rest are the `andP` simplification of vector halves rebuilt from their bytes.
+15 minutes (20 cuts, the 16 split accumulators). The compiled Lean check rejects it in 4 s.
+The frame assumption now covers loads too (`ldr`/`ldp`, general and SIMD): a load through a spilled argument
+pointer no longer has to be separated from the spill stores.
 
 The certificate also has `pre sp >=u 0x10000` (Linux maps nothing below `mmap_min_addr`).
 
