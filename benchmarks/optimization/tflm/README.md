@@ -22,3 +22,14 @@ Measured qemu instruction counts (`scripts/qprof.py`):
   - `MaxAbs16` (3.4%) wraps at −32768 (`abs` of int16), so it cannot be vectorized without a precondition
     on its input.
   - `FilterbankAccumulateChannels` (3.0%) and the window are already tight scalar code at `-O3`.
+
+## Combined libraries
+
+`libtflm.so` is unpatched (none of its hot functions above could be proved), so the combined set is the original
+`libtflm.so` with `../cmsis-nn`'s `libcmsis-nn.all.so` (both CMSIS-NN patches, sha256
+`63cc639a86cb516c27fa194eba7ede087374353354ee052092c16351b1b04e8a`). Both tests pass. Instructions under qemu:
+
+| Test | Original | Combined |
+| --- | --- | --- |
+| person_detection_test | 29.09M | 23.75M (−18.4%) |
+| micro_speech_test | 22.19M | 22.18M (neither patched kernel is on its path) |
