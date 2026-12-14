@@ -297,6 +297,13 @@ mixer and unpack candidates are tested by their own harnesses (above).
   through liborc's PLT and run the JIT code through a function pointer. The AArch64 checker runs a callee as
   part of the function, so the external and indirect calls are out of its domain. A proof would need a call
   contract: the same callee with the same arguments and memory on both sides, taken as one step.
+  With the same-callee call rule (`same`/`frame`, docs/implementation/relational-checker.md §3.5b) the calls
+  are no longer the blocker: `certs/video_scale_h_ntap_u8_rgb.rel` names the six callees, the eight call sites'
+  frames and the two tail calls (`exit`), and has hand cuts at the four gather loops. It is still rejected
+  (WIP, `candidates/video_scale_h_ntap_u8_rgb.s`). The gather loops store through `x10`, a pointer loaded
+  from the scaler (`tmpline1`, `x22 + 136`). The checker can't show those stores miss the frame slots the
+  cuts state (saved x19–x30), so the restored registers at the tail calls and the return are unknown. A `sep`
+  between `[sp - 128, sp)` and the line buffer over a bounded length would be the missing hypothesis.
 - **G7. Load addresses that differ only in where the sign extension sits.** The pointer variant of
   `video_chroma_up_h2_u8` loads at `x1 + sxtw(j) − 1` where the original loads at `x1 + sxtw(j − 1)`. These are
   equal under `width < 2^28`, but the checker compares load addresses syntactically, and RwFacts' rewriting by
