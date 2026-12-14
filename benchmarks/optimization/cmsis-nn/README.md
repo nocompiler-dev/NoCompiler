@@ -79,7 +79,9 @@ sound in `Rel/Checker/Gen/Frame.lean`, which other instruction sets reuse with t
 functions every non-sp store is a `strb`/`str` through an argument pointer, and nothing takes the address of sp.
 
 **dw3x3.** The checker gained the instructions the loop uses: vector `ushl`/`sshl` by a register and
-`usra`/`ssra` (Lean lowering proved against upstream's evaluator; IR lifts checked against qemu).
+`usra`/`ssra` (Lean lowering proved against upstream's evaluator; IR lifts checked against qemu). The `ushl`
+lane lemma (`shl_lane`) is a kernel proof (bit by bit, by the shift byte). A `bv_decide` proof would add
+`bv_decide`'s own axioms to every replacement theorem, and the axiom check rejects those.
 
 The original widens each input byte with `ushl` by the shift table `v6` and then `sshr #24`. The candidate
 uses `sshll`, which the lowering turns into byte loads (`lb`). Two proved additions to the shared comparison
@@ -104,6 +106,16 @@ the segment, the two path ends, what failed, the two terms and the path. `checkW
 15 minutes (20 cuts, the 16 split accumulators). The compiled Lean check rejects it in 4 s.
 The frame assumption now covers loads too (`ldr`/`ldp`, general and SIMD): a load through a spilled argument
 pointer no longer has to be separated from the spill stores.
+
+`checkWithR` rejected it at cut 0x26a4c: the left exploration failed, with the same open goal every run, a
+store through `x3` against the reload of `d8` from the frame (`v236 == sp - 96`). On the epilogue path the
+`strb` to the output comes before `b.eq` to the epilogue, so every reload of a saved register (`x30` too) must
+pass it. The frame fact was on the path, but the decider never used it. It is a conjunction
+`ite c a false` inside the assumption `ite c true false`, and the atom collection (`opsT`) and the encoding
+(`encF`) read neither form. The `ite` preparation then rewrote the path without it. With the store unresolved,
+`ret` had no known target. `Tests/Rel/FrameFactDecide.lean` runs the decider on that goal's terms, with the
+expected answers. The fix is in `Rel/Symbolic/Arithmetic/Decide.lean`: both forms are encoded (`encF_holds`
+extended), and the path's disjunctive literals are kept next to the prepared path (`decArithCore_sound`).
 
 The certificate also has `pre sp >=u 0x10000` (Linux maps nothing below `mmap_min_addr`).
 
