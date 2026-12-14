@@ -2,6 +2,7 @@
 frame 352
 outs x0
 zone 0
+pre sp >=u 0x10000
 pre ld(M0, 0x3180) == 0x1000000018
 pre ld(M0, 0x3188) == 0
 

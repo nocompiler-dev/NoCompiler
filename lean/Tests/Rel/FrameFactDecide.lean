@@ -36,4 +36,12 @@ def andT : Tm := .ite (ule v v1) (.ite (ule lo hiT) orT (.blit false)) (.blit fa
 #guard refutes ((q, true) :: P)
 #guard decArith P q == some false
 
+/-! dw3x3's open goal at the reload of the shift table `v6` (`.rodata` 0x3180) past the frame's
+stores: the store's address is sp's, the table's slot one of 0x3180, 0x3188. With
+`pre sp >=u 0x10000` the aliasing case is impossible. -/
+def eqK (k : Word) : Tm := .br .beq (.rop .add sp (.lit (0 - k))) (.lit 0)
+def alias : Tm := .ite (eqK 0x3180) (.blit false) (.ite (eqK 0x3188) (.blit false) (.blit true))
+
+#guard decArith [big] alias == some true
+
 end Tests.Rel.FrameFactDecide
