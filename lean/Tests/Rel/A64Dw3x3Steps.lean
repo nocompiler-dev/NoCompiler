@@ -2,8 +2,8 @@ import NoCompiler.ISA.AArch64.Rel.Main
 
 /-! The symbolic step on every instruction of `arm_depthwise_conv_3x3_s8` (TFLM's CMSIS-NN build,
 original) from cut 0x1851c, the requantization segment the check's left exploration fails on.
-Four have no symbolic step in `ISA/AArch64/Rel` yet, which is that failure: vector `neg`, `cmle #0`,
-`mvn` (`not`) and `cmhi` (`!notStuck`; each flips when its step and lane proof are added). -/
+Vector `neg`, `cmle #0`, `mvn` (`not`) and `cmhi` had no symbolic step, which was that failure; they
+have one now (`vTwoMiscCmp`, `vCmpReg`; SoundVecCmp.lean). -/
 namespace Tests.Rel.A64Dw3x3Steps
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.AArch64.Rel
 
@@ -24,8 +24,8 @@ def notStuck (i : Nat) : Bool :=
 #guard notStuck 6  -- ldr	q16, [x11, x10]
 #guard notStuck 7  -- add	x17, x17, #4
 #guard notStuck 8  -- smax	v17.4s, v16.4s, v4.4s
-#guard !notStuck 9  -- neg	v19.4s, v16.4s: no symbolic step yet
-#guard !notStuck 10  -- cmle	v16.4s, v16.4s, #0: no symbolic step yet
+#guard notStuck 9  -- neg	v19.4s, v16.4s
+#guard notStuck 10  -- cmle	v16.4s, v16.4s, #0
 #guard notStuck 11  -- and	v16.16b, v16.16b, v19.16b
 #guard notStuck 12  -- ushl	v7.4s, v7.4s, v17.4s
 #guard notStuck 13  -- ldr	q17, [x2, x10]
@@ -35,14 +35,14 @@ def notStuck (i : Nat) : Bool :=
 #guard notStuck 17  -- rshrn	v17.2s, v18.2d, #31
 #guard notStuck 18  -- rshrn2	v17.4s, v7.2d, #31
 #guard notStuck 19  -- ushl	v7.4s, v5.4s, v16.4s
-#guard !notStuck 20  -- neg	v16.4s, v16.4s: no symbolic step yet
-#guard !notStuck 21  -- mvn	v18.16b, v7.16b: no symbolic step yet
+#guard notStuck 20  -- neg	v16.4s, v16.4s
+#guard notStuck 21  -- mvn	v18.16b, v7.16b
 #guard notStuck 22  -- ushr	v19.4s, v17.4s, #31
 #guard notStuck 23  -- bic	v7.16b, v17.16b, v7.16b
 #guard notStuck 24  -- sshl	v16.4s, v17.4s, v16.4s
 #guard notStuck 25  -- usra	v19.4s, v18.4s, #1
 #guard notStuck 26  -- add	v16.4s, v16.4s, v0.4s
-#guard !notStuck 27  -- cmhi	v7.4s, v7.4s, v19.4s: no symbolic step yet
+#guard notStuck 27  -- cmhi	v7.4s, v7.4s, v19.4s
 #guard notStuck 28  -- sub	v7.4s, v16.4s, v7.4s
 #guard notStuck 29  -- smax	v7.4s, v7.4s, v1.4s
 #guard notStuck 30  -- smin	v7.4s, v7.4s, v2.4s

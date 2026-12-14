@@ -3,6 +3,7 @@ import NoCompiler.ISA.AArch64.Rel.SoundFp
 import NoCompiler.ISA.AArch64.Rel.SoundVecInterp
 import NoCompiler.ISA.AArch64.Rel.SoundVecAcross
 import NoCompiler.ISA.AArch64.Rel.SoundVecShl
+import NoCompiler.ISA.AArch64.Rel.SoundVecCmp
 
 /-!
 Saturating and narrowing vector lanes (VecExec.lean, "Saturating and narrowing lanes"): each lane
@@ -514,7 +515,11 @@ theorem cov_simdTwoRegMisc (C : Ctx ld ρ σ s p) (q u : Bool) (size : BitVec 2)
     · rename_i x hx
       cases hv
       exact cov_vTwoMisc C q u size opc rn rd hx
-    · exact cov_vPairLong C q u size opc rn rd hv
+    · split at hv
+      · rename_i x hx
+        cases hv
+        exact cov_vPairLong C q u size opc rn rd hx
+      · exact cov_vTwoMiscCmp C q u size opc rn rd hv
   · trivial
 
 theorem narrowShOp_lt (op : Bool) (opc : BitVec 5) : narrowShOp op opc < 32 := by
@@ -687,7 +692,11 @@ theorem cov_vThreeSameAll (C : Ctx ld ρ σ s p) (q u : Bool) (size : BitVec 2) 
         · rename_i x hx
           cases hv
           exact cov_vHalve C q u size rm opc rn rd hx
-        · exact cov_vShlReg C q u size rm opc rn rd hv
+        · split at hv
+          · rename_i x hx
+            cases hv
+            exact cov_vShlReg C q u size rm opc rn rd hx
+          · exact cov_vCmpReg C q u size rm opc rn rd hv
   · trivial
 
 theorem bestT_fold (C : Ctx ld ρ σ s p) {op size : Nat} (ho : op < 32) (hs : size < 4) (isMin u : Bool)
