@@ -951,7 +951,13 @@ end RelCheck
                         continue;
                     }
                     let name = format!("slow_{}", goals.len() + slow.len() + 1);
-                    let proof = auto_goal(&name, lits, o.kernel, tmp)?;
+                    let proof = if goals.len() + slow.len() >= SLOW_TRY {
+                    crate::checker::general::GoalProof::Open(vec![format!(
+                        "tactics not tried (past the first {SLOW_TRY} goals)"
+                    )])
+                } else {
+                    auto_goal(&name, lits, o.kernel, tmp)?
+                };
                     slow.push(GoalItem {
                         name,
                         lits: lits.to_string(),
@@ -999,7 +1005,13 @@ end RelCheck
                     continue;
                 }
                 let name = format!("slow_{}", goals.len() + 1);
-                let proof = auto_goal(&name, lits, o.kernel, tmp)?;
+                let proof = if goals.len() >= SLOW_TRY {
+                    crate::checker::general::GoalProof::Open(vec![format!(
+                        "tactics not tried (past the first {SLOW_TRY} goals)"
+                    )])
+                } else {
+                    auto_goal(&name, lits, o.kernel, tmp)?
+                };
                 goals.push(GoalItem {
                     name,
                     lits: lits.to_string(),
@@ -1181,6 +1193,10 @@ fn load_goals_a64(o: &Opts, goal_mode: bool, tmp: &Path) -> Result<Vec<GoalItem>
     }
     load_goals(o, tmp)
 }
+
+/// The slow goals (`--goal-secs`) the tactics are tried on; the others are left open for hand
+/// proofs (a low `--goal-secs` finds many).
+const SLOW_TRY: usize = 20;
 
 /// `REL_STAGE1_NOCHECK=1` with a given certificate in native mode: stage 1 does not check it.
 fn stage1_nocheck(o: &Opts) -> bool {
