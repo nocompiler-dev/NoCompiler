@@ -952,12 +952,12 @@ end RelCheck
                     }
                     let name = format!("slow_{}", goals.len() + slow.len() + 1);
                     let proof = if goals.len() + slow.len() >= SLOW_TRY {
-                    crate::checker::general::GoalProof::Open(vec![format!(
-                        "tactics not tried (past the first {SLOW_TRY} goals)"
-                    )])
-                } else {
-                    auto_goal(&name, lits, o.kernel, tmp)?
-                };
+                        crate::checker::general::GoalProof::Open(vec![format!(
+                            "tactics not tried (past the first {SLOW_TRY} goals)"
+                        )])
+                    } else {
+                        auto_goal(&name, lits, o.kernel, tmp)?
+                    };
                     slow.push(GoalItem {
                         name,
                         lits: lits.to_string(),
