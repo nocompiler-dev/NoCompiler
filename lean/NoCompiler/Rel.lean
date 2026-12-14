@@ -7,6 +7,7 @@ import NoCompiler.Rel.Certificate
 import NoCompiler.Rel.Composition.RegionPair
 import NoCompiler.Rel.Checker.Gen.Check
 import NoCompiler.Rel.Checker.Gen.Reason
+import NoCompiler.Rel.Checker.Gen.Observe
 import NoCompiler.Rel.Checker.Gen.InferPoints
 import NoCompiler.Rel.Checker.Gen.Sound
 import NoCompiler.Rel.Checker.Gen.Frame
