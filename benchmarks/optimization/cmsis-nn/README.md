@@ -131,7 +131,7 @@ too. Its open goal was the reload of the shift table (`.rodata` 0x3180) past the
   three-same compare `cmhi`) with lane proofs against upstream, as for `ushl`.
 - mat_mult: with the frame fact used, `checkWithR` gets past cut 0x26a4c. Stage 1 then ran out of its
   1500 s in the pair comparisons (`wordEq → eqUnder → simpP → decider`, by gdb sampling). The compiled
-  check (Stage 2 alone) also ran longer than 20 minutes there, against 4 s for the earlier rejection. Next:
+  check (Stage 2 alone) also hit its 1500 s timeout there, against 4 s for the earlier rejection. Next:
   find which pair is slow. The decider now keeps the path's disjunctive literals (the frame facts) next to
   the prepared path, which may cost extra refutations on each undecided query. Measure that before
   anything else.
