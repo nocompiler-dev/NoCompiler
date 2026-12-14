@@ -267,27 +267,64 @@ fn keeps_b(a: &P, c: u64) -> bool {
     n < 64 && ((1u64 << n) - 1) & !c == 0
 }
 
+/// `loB`: guaranteed zero low bits of a word term.
+fn lo_b(t: &P) -> u64 {
+    match &**t {
+        Tm::Rop(ROp::Mul, c, _) if matches!(**c, Tm::Lit(_)) => {
+            let Tm::Lit(c) = **c else { unreachable!() };
+            if c != 0 && c.is_power_of_two() {
+                u64::from(c.trailing_zeros())
+            } else {
+                0
+            }
+        }
+        Tm::Sh(ShOp::Slli, _, k) => *k,
+        Tm::Rop(ROp::And, a, b) => lo_b(a).max(lo_b(b)),
+        Tm::Rop(ROp::Or, a, b) => lo_b(a).min(lo_b(b)),
+        _ => 0,
+    }
+}
+
+/// `c < 2 ^ n`.
+fn below(c: u64, n: u64) -> bool {
+    n >= 64 || c < (1u64 << n)
+}
+
+/// `dropHigh`: the `or` operands above the constant `c` dropped.
+fn drop_high(c: u64, t: &P) -> P {
+    match &**t {
+        Tm::Rop(ROp::Or, x, y) => {
+            if below(c, lo_b(y)) {
+                drop_high(c, x)
+            } else if below(c, lo_b(x)) {
+                drop_high(c, y)
+            } else {
+                t.clone()
+            }
+        }
+        _ => t.clone(),
+    }
+}
+
+/// `andLit`.
+fn and_lit(dec: &Dec, p: &[(P, bool)], a: &P, c: u64, swap: bool) -> P {
+    let a = drop_high(c, a);
+    if a.is_w()
+        && (keeps_b(&a, c)
+            || dec.dec(p, &br(BrOp::Beq, &rop(ROp::And, &a, &lit(!c)), &lit(0))) == Some(true))
+    {
+        a
+    } else if swap {
+        rop(ROp::And, &lit(c), &a)
+    } else {
+        rop(ROp::And, &a, &lit(c))
+    }
+}
+
 fn and_p(dec: &Dec, p: &[(P, bool)], a: &P, b: &P) -> P {
-    let keeps = |x: &P, c: u64| {
-        x.is_w()
-            && (keeps_b(x, c)
-                || dec.dec(p, &br(BrOp::Beq, &rop(ROp::And, x, &lit(!c)), &lit(0))) == Some(true))
-    };
     match (&**a, &**b) {
-        (_, Tm::Lit(c)) => {
-            if keeps(a, *c) {
-                a.clone()
-            } else {
-                rop(ROp::And, a, b)
-            }
-        }
-        (Tm::Lit(c), _) => {
-            if keeps(b, *c) {
-                b.clone()
-            } else {
-                rop(ROp::And, a, b)
-            }
-        }
+        (_, Tm::Lit(c)) => and_lit(dec, p, a, *c, false),
+        (Tm::Lit(c), _) => and_lit(dec, p, b, *c, true),
         _ => rop(ROp::And, a, b),
     }
 }

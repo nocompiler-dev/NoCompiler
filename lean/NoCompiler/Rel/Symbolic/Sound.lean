@@ -473,33 +473,85 @@ theorem keepsB_sound (ρ : Env) {a : Tm} {c : Word} (h : keepsB a c = true) :
     simp only [ht, Bool.true_and] at hmi
     simp [hmi]
 
+theorem loB_bit (ρ : Env) (t : Tm) : ∀ i < loB t, (t.W ρ).getLsbD i = false := by
+  fun_induction loB t with
+  | case1 c a hp =>
+    intro i hi
+    have hl : c.toNat.log2 < 64 := by
+      have := c.isLt; rw [hp] at this
+      exact (Nat.pow_lt_pow_iff_right (by omega)).1 this
+    have hc : c = BitVec.twoPow 64 c.toNat.log2 := by
+      apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_twoPow, Nat.mod_eq_of_lt (by
+        rw [← hp]; exact c.isLt)]; exact hp
+    simp only [Tm.W_rop, Tm.W_lit, evalR]
+    rw [hc, BitVec.mul_comm, ← BitVec.shiftLeft_eq_mul_twoPow, BitVec.getLsbD_shiftLeft]
+    simp [hi]
+  | case2 => intro i hi; omega
+  | case3 a k =>
+    intro i hi
+    simp only [Tm.W_sh, evalSh, BitVec.getLsbD_shiftLeft]
+    simp [hi]
+  | case4 a b iha ihb =>
+    intro i hi
+    simp only [Tm.W_rop, evalR, BitVec.getLsbD_and]
+    rcases (show i < loB a ∨ i < loB b by omega) with h | h
+    · simp [iha i h]
+    · simp [ihb i h]
+  | case5 a b iha ihb =>
+    intro i hi
+    simp only [Tm.W_rop, evalR, BitVec.getLsbD_or]
+    rw [iha i (by omega), ihb i (by omega)]; rfl
+  | case6 => intro i hi; simp_all
+
+theorem or_and_high (x y c : Word) (n : Nat) (hy : ∀ i < n, y.getLsbD i = false)
+    (hc : c.toNat < 2 ^ n) : (x ||| y) &&& c = x &&& c := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [BitVec.getLsbD_and, BitVec.getLsbD_or]
+  rcases Nat.lt_or_ge i n with h | h
+  · rw [hy i h]; simp
+  · have : c.getLsbD i = false := by
+      simp only [BitVec.getLsbD]
+      exact Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hc (Nat.pow_le_pow_right (by omega) h))
+    simp [this]
+
+theorem dropHigh_and (ρ : Env) (c : Word) (t : Tm) :
+    (dropHigh c t).W ρ &&& c = t.W ρ &&& c := by
+  fun_induction dropHigh c t with
+  | case1 x y h ih =>
+    rw [ih, Tm.W_rop, evalR, or_and_high _ _ _ _ (loB_bit ρ y) h]
+  | case2 x y _ h ih =>
+    rw [ih, Tm.W_rop, evalR, BitVec.or_comm, or_and_high _ _ _ _ (loB_bit ρ x) h]
+  | case3 => rfl
+  | case4 => rfl
+
+theorem andLit_eval {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P : Path} {ρ : Env}
+    (hP : P.Holds ρ) (a : Tm) (c : Word) (swap : Bool) :
+    (andLit dec P a c swap).eval ρ = .w (a.W ρ &&& c) := by
+  unfold andLit
+  rw [← dropHigh_and ρ c a]
+  generalize dropHigh c a = a
+  dsimp only
+  split
+  · rename_i h
+    simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+    rcases h with ⟨hw, hk | hd⟩
+    · rw [Tm.eval_of_isW hw, and_keep _ _ (keepsB_sound ρ hk)]
+    · have hb := hdec ρ P _ true hd hP
+      rw [norm_B] at hb
+      simp only [Tm.B_br, evalBr, Tm.W_rop, evalR, Tm.W_lit, beq_iff_eq] at hb
+      rw [Tm.eval_of_isW hw, and_keep _ _ hb]
+  · split
+    · simp [Tm.eval, evalR, BitVec.and_comm]
+    · simp [Tm.eval, evalR]
+
 theorem andP_eval {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P : Path} {ρ : Env}
     (hP : P.Holds ρ) (a b : Tm) : (andP dec P a b).eval ρ = .w (a.W ρ &&& b.W ρ) := by
   unfold andP
   split
-  · rename_i c
-    split
-    · rename_i h
-      simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
-      rcases h with ⟨hw, hk | hd⟩
-      · rw [Tm.eval_of_isW hw, Tm.W_lit, and_keep _ _ (keepsB_sound ρ hk)]
-      · have hb := hdec ρ P _ true hd hP
-        rw [norm_B] at hb
-        simp only [Tm.B_br, evalBr, Tm.W_rop, evalR, Tm.W_lit, beq_iff_eq] at hb
-        rw [Tm.eval_of_isW hw, Tm.W_lit, and_keep _ _ hb]
-    · simp [Tm.eval, evalR]
+  · rw [andLit_eval hdec hP, Tm.W_lit]
   · split
-    · rename_i c _
-      split
-      · rename_i h
-        simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
-        rcases h with ⟨hw, hk | hd⟩
-        · rw [Tm.eval_of_isW hw, Tm.W_lit, BitVec.and_comm, and_keep _ _ (keepsB_sound ρ hk)]
-        · have hb := hdec ρ P _ true hd hP
-          rw [norm_B] at hb
-          simp only [Tm.B_br, evalBr, Tm.W_rop, evalR, Tm.W_lit, beq_iff_eq] at hb
-          rw [Tm.eval_of_isW hw, Tm.W_lit, BitVec.and_comm, and_keep _ _ hb]
-      · simp [Tm.eval, evalR]
+    · rw [andLit_eval hdec hP, Tm.W_lit, BitVec.and_comm]
     · simp [Tm.eval, evalR]
 
 theorem simpP_eval {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P : Path} {ρ : Env}

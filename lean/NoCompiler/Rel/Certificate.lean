@@ -352,20 +352,38 @@ def hiB : Tm → Nat
 def keepsB (a : Tm) (c : Word) : Bool :=
   decide (hiB a < 64) && (BitVec.ofNat 64 (2 ^ hiB a - 1) &&& ~~~c) == 0
 
+/-- Guaranteed zero low bits of a word term (`loB_bit`). -/
+def loB : Tm → Nat
+  | .rop .mul (.lit c) _ => if c.toNat = 2 ^ c.toNat.log2 then c.toNat.log2 else 0
+  | .sh .slli _ k => k
+  | .rop .and a b => max (loB a) (loB b)
+  | .rop .or a b => min (loB a) (loB b)
+  | _ => 0
+
+/-- `t &&& c` with the `or` operands that lie above the constant `c` dropped. -/
+def dropHigh (c : Word) : Tm → Tm
+  | .rop .or x y =>
+    if c.toNat < 2 ^ loB y then dropHigh c x
+    else if c.toNat < 2 ^ loB x then dropHigh c y
+    else .rop .or x y
+  | t => t
+
+/-- `a & c` for a constant `c`: `or` operands above `c` dropped (`dropHigh`), then the mask
+    dropped when `a` has no bit outside `c` (`keepsB`, or the path shows it). -/
+def andLit (dec : Path → Tm → Option Bool) (P : Path) (a : Tm) (c : Word) (swap : Bool) : Tm :=
+  let a := dropHigh c a
+  if a.isW && (keepsB a c || dec P (norm (.br .beq (.rop .and a (.lit (~~~c))) (.lit 0))) == some true)
+  then a
+  else if swap then .rop .and (.lit c) a else .rop .and a (.lit c)
+
 /-- `a & b`, dropped to `a` when the path shows `a` has no bit outside the constant `b` (a mask
     that keeps what is there, e.g. rounding an aligned pointer down). -/
 def andP (dec : Path → Tm → Option Bool) (P : Path) (a b : Tm) : Tm :=
   match b with
-  | .lit c =>
-    if a.isW && (keepsB a c || dec P (norm (.br .beq (.rop .and a (.lit (~~~c))) (.lit 0))) == some true)
-    then a
-    else .rop .and a b
+  | .lit c => andLit dec P a c false
   | _ =>
     match a with
-    | .lit c =>
-      if b.isW && (keepsB b c || dec P (norm (.br .beq (.rop .and b (.lit (~~~c))) (.lit 0))) == some true)
-      then b
-      else .rop .and a b
+    | .lit c => andLit dec P b c true
     | _ => .rop .and a b
 
 /-- Resolve the conditionals whose condition the path decides, and loads through stores the path
