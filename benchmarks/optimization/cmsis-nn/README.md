@@ -117,7 +117,9 @@ pass it. The frame fact was on the path, but the decider never used it. It is a 
 expected answers. The fix is in `Rel/Symbolic/Arithmetic/Decide.lean`: both forms are encoded (`encF_holds`
 extended), and the path's disjunctive literals are kept next to the prepared path (`decArithCore_sound`).
 
-The certificate also has `pre sp >=u 0x10000` (Linux maps nothing below `mmap_min_addr`).
+The certificate also has `pre sp >=u 0x10000` (Linux maps nothing below `mmap_min_addr`). dw3x3's has it
+too. Its open goal was the reload of the shift table (`.rodata` 0x3180) past the frame's stores, with
+`sp ∈ {0x3180, 0x3188}` left open, and the bound decides it (`Tests/Rel/FrameFactDecide.lean`).
 
 **Not covered by the theorem.** `Obs.Eq` compares the pc, the results, x19–x29, sp and memory outside the stack
 zone, but not the vector registers. AAPCS64 makes the low halves of v8–v15 callee-saved. The mat_mult candidate
