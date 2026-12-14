@@ -222,9 +222,56 @@ pub(crate) fn resolve_p(dec: &Dec, p: &[(P, bool)], op: LdOp, m: &P, a: &P) -> P
 }
 
 /// `andP`.
+/// `hiB`: an upper bound on a word term's bits (`t < 2 ^ hiB t`).
+fn hi_b(t: &P) -> u64 {
+    use crate::symbolic::term::LdOp;
+    match &**t {
+        Tm::Lit(c) => {
+            if *c == 0 {
+                1
+            } else {
+                64 - u64::from(c.leading_zeros())
+            }
+        }
+        Tm::Rop(ROp::And, a, b) => hi_b(a).min(hi_b(b)),
+        Tm::Rop(ROp::Or, a, b) => hi_b(a).max(hi_b(b)),
+        Tm::Rop(ROp::Add, a, b) => hi_b(a).max(hi_b(b)).saturating_add(1),
+        // a power of two: exactly its bits below (Lean `hiB`'s `.rop .mul (.lit c) a`)
+        Tm::Rop(ROp::Mul, c, a) if matches!(**c, Tm::Lit(_)) => {
+            let Tm::Lit(c) = **c else { unreachable!() };
+            let l = if c == 0 {
+                0
+            } else {
+                63 - u64::from(c.leading_zeros())
+            };
+            let bits = if c != 0 && c.is_power_of_two() {
+                l
+            } else {
+                l + 1
+            };
+            bits.saturating_add(hi_b(a))
+        }
+        Tm::Rop(ROp::Mul, a, b) => hi_b(a).saturating_add(hi_b(b)),
+        Tm::Sh(ShOp::Srli, a, k) => hi_b(a).saturating_sub(*k),
+        Tm::Sh(ShOp::Slli, a, k) => hi_b(a).saturating_add(*k),
+        Tm::Ld(LdOp::Lbu, ..) => 8,
+        Tm::Ld(LdOp::Lhu, ..) => 16,
+        Tm::Ld(LdOp::Lwu, ..) => 32,
+        _ => 64,
+    }
+}
+
+/// `keepsB`: `a`'s bits all lie in the constant `c`.
+fn keeps_b(a: &P, c: u64) -> bool {
+    let n = hi_b(a);
+    n < 64 && ((1u64 << n) - 1) & !c == 0
+}
+
 fn and_p(dec: &Dec, p: &[(P, bool)], a: &P, b: &P) -> P {
     let keeps = |x: &P, c: u64| {
-        x.is_w() && dec.dec(p, &br(BrOp::Beq, &rop(ROp::And, x, &lit(!c)), &lit(0))) == Some(true)
+        x.is_w()
+            && (keeps_b(x, c)
+                || dec.dec(p, &br(BrOp::Beq, &rop(ROp::And, x, &lit(!c)), &lit(0))) == Some(true))
     };
     match (&**a, &**b) {
         (_, Tm::Lit(c)) => {
@@ -466,7 +513,11 @@ pub(crate) fn explore(
             Res::Cases(bs) => {
                 let mut out = Vec::new();
                 for (c, side) in bs {
-                    let p2 = match dec.dec(&p, &c) {
+                    // `decCase`: an assumption `ite(c, true, false)` goes on the path undecided
+                    let assumed = matches!(&*c, Tm::Ite(_, t, f)
+                        if matches!(**t, Tm::Blit(true)) && matches!(**f, Tm::Blit(false)));
+                    let d = if assumed { None } else { dec.dec(&p, &c) };
+                    let p2 = match d {
                         Some(false) => continue,
                         Some(true) => p.clone(),
                         None => {

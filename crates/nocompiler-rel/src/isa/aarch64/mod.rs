@@ -719,7 +719,7 @@ pub fn general(
             format!(
                 "NoCompiler.Rel.Gen.checkWith ({isa}) (NoCompiler.ISA.RV64.Rel.logDec log (decH hand (refutesT X0.table X0.search))) ISA.AArch64.Rel.keep codeL DL eL codeR DR eR X0",
                 isa = frame.map_or("ISA.AArch64.Rel.isa".to_string(), |f| format!(
-                    "ISA.AArch64.Rel.isa.framed ISA.AArch64.Rel.frameWrT {f}"
+                    "ISA.AArch64.Rel.isa.framed ISA.AArch64.Rel.frameWrT ISA.AArch64.Rel.frameStT {f}"
                 ))
             )
         } else if let Some(f) = frame {
@@ -851,7 +851,9 @@ pub fn general(
         }
     };
     let isa_t = frame.map_or("ISA.AArch64.Rel.isa".to_string(), |f| {
-        format!("(ISA.AArch64.Rel.isa.framed ISA.AArch64.Rel.frameWrT {f})")
+        format!(
+            "(ISA.AArch64.Rel.isa.framed ISA.AArch64.Rel.frameWrT ISA.AArch64.Rel.frameStT {f})"
+        )
     });
     let logged = o.cert.is_some() && !stage1_nocheck(o) && blocks.is_empty();
     let goal_check = if goal_mode {

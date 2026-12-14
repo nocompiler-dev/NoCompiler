@@ -50,9 +50,16 @@ def frameWrT (c : Code) (p : Word) (σ : Side) : Option (Tm × Nat) :=
     | none => none
   | none => none
 
+/-- The instruction at `p` stores (general or SIMD `str`, `stp`). -/
+def frameStT (c : Code) (p : Word) : Bool :=
+  match instrAt c p with
+  | some (.str ..) | some (.stp ..) | some (.strSimd ..) | some (.stpSimd ..) => true
+  | _ => false
+
 def frameSpec : Gen.FrameSpec mach isa where
   wr := frameWr
   wrT := frameWrT
+  st := frameStT
   wrT_sound := by
     intro c p σ s ρ a w h hr hp
     have hpc : s.pc = p := Rep.pcEq hr hp
@@ -91,7 +98,7 @@ theorem stepF_eq (F : Nat) (c : Code) :
 
 theorem checkWithF_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {F : Nat}
     {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert}
-    (h : Gen.checkWith (isa.framed frameWrT F) dec preservedRegs cL DL eL cR DR eR X = true) :
+    (h : Gen.checkWith (isa.framed frameWrT frameStT F) dec preservedRegs cL DL eL cR DR eR X = true) :
     PartialEquivF F cL DL eL cR DR eR (Pre X) (obsOf X) := by
   intro s sL sR ⟨hpc, hent, hpre⟩ hrL hrR
   apply final_eq
@@ -104,7 +111,7 @@ theorem checkWithF_sound {dec : Path → Tm → Option Bool} (hdec : DecSound de
 
 def checkF (F : Nat) (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word)
     (X : Cert) : Bool :=
-  Gen.checkWith (isa.framed frameWrT F) (decArithWith (refutesT X.table X.search)) preservedRegs
+  Gen.checkWith (isa.framed frameWrT frameStT F) (decArithWith (refutesT X.table X.search)) preservedRegs
     cL DL eL cR DR eR X
 
 theorem checkF_sound {F : Nat} {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert}
@@ -114,7 +121,7 @@ theorem checkF_sound {F : Nat} {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : 
 
 def checkHF (F : Nat) (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word)
     (X : Cert) (hs : HandRefs) : Bool :=
-  Gen.checkWith (isa.framed frameWrT F) (decH hs (refutesT X.table X.search)) preservedRegs
+  Gen.checkWith (isa.framed frameWrT frameStT F) (decH hs (refutesT X.table X.search)) preservedRegs
     cL DL eL cR DR eR X
 
 theorem checkHF_sound {F : Nat} {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert}

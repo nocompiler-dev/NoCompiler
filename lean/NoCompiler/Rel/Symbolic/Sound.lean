@@ -396,6 +396,83 @@ theorem and_keep (x c : Word) (h : x &&& ~~~c = 0) : x &&& c = x := by
   simp only [BitVec.getLsbD_and, BitVec.getLsbD_not, BitVec.getLsbD_zero] at this ⊢
   cases hx : x.getLsbD i <;> cases hc : c.getLsbD i <;> simp_all
 
+theorem hiB_pow_mono {a b : Nat} (h : a ≤ b) : 2 ^ a ≤ 2 ^ b := Nat.pow_le_pow_right (by omega) h
+
+theorem hiB_lt (ρ : Env) (t : Tm) : (t.W ρ).toNat < 2 ^ hiB t := by
+  fun_induction hiB t with
+  | case1 c => simpa using Nat.lt_log2_self
+  | case2 a b iha ihb =>
+    simp only [Tm.W_rop, evalR, BitVec.toNat_and]
+    rcases Nat.le_total (hiB a) (hiB b) with h | h
+    · rw [Nat.min_eq_left h]; exact Nat.lt_of_le_of_lt Nat.and_le_left iha
+    · rw [Nat.min_eq_right h]; exact Nat.lt_of_le_of_lt Nat.and_le_right ihb
+  | case3 a b iha ihb =>
+    simp only [Tm.W_rop, evalR, BitVec.toNat_or]
+    exact Nat.or_lt_two_pow (Nat.lt_of_lt_of_le iha (hiB_pow_mono (Nat.le_max_left ..)))
+      (Nat.lt_of_lt_of_le ihb (hiB_pow_mono (Nat.le_max_right ..)))
+  | case4 a b iha ihb =>
+    simp only [Tm.W_rop, evalR, BitVec.toNat_add]
+    have h1 := Nat.lt_of_lt_of_le iha (hiB_pow_mono (Nat.le_max_left (hiB a) (hiB b)))
+    have h2 := Nat.lt_of_lt_of_le ihb (hiB_pow_mono (Nat.le_max_right (hiB a) (hiB b)))
+    rw [Nat.pow_succ]
+    exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (by omega)
+  | case5 c a iha =>
+    simp only [Tm.W_rop, Tm.W_lit, evalR, BitVec.toNat_mul]
+    refine Nat.lt_of_le_of_lt (Nat.mod_le _ _) ?_
+    rw [Nat.pow_add]
+    split
+    · rename_i hp
+      have e : (BitVec.toNat c) * (Tm.W ρ a).toNat = 2 ^ (BitVec.toNat c).log2 * (Tm.W ρ a).toNat :=
+        congrArg (· * (Tm.W ρ a).toNat) hp
+      rw [e]
+      exact Nat.mul_lt_mul_of_pos_left iha (Nat.two_pow_pos _)
+    · exact Nat.mul_lt_mul'' Nat.lt_log2_self iha
+  | case6 a b _ iha ihb =>
+    simp only [Tm.W_rop, evalR, BitVec.toNat_mul]
+    rw [Nat.pow_add]
+    exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (Nat.mul_lt_mul'' iha ihb)
+  | case7 a k iha =>
+    simp only [Tm.W_sh, evalSh, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+    rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add]
+    exact Nat.lt_of_lt_of_le iha (hiB_pow_mono (by omega))
+  | case8 a k iha =>
+    simp only [Tm.W_sh, evalSh, BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
+    rw [Nat.pow_add]
+    exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (Nat.mul_lt_mul_of_pos_right iha (Nat.two_pow_pos _))
+  | case9 m a =>
+    simp only [Tm.W_ld, loadVal, read8, BitVec.toNat_ofNat]
+    exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (by simpa using Machine.readLE_lt (m.M ρ) (a.W ρ) 1)
+  | case10 m a =>
+    simp only [Tm.W_ld, loadVal, read16, BitVec.toNat_ofNat]
+    exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (by simpa using Machine.readLE_lt (m.M ρ) (a.W ρ) 2)
+  | case11 m a =>
+    simp only [Tm.W_ld, loadVal, read32, BitVec.toNat_ofNat]
+    exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (by simpa using Machine.readLE_lt (m.M ρ) (a.W ρ) 4)
+  | case12 t => exact Nat.lt_of_lt_of_le (BitVec.isLt _) (hiB_pow_mono (by simp_all))
+
+theorem keepsB_sound (ρ : Env) {a : Tm} {c : Word} (h : keepsB a c = true) :
+    a.W ρ &&& ~~~c = 0 := by
+  simp only [keepsB, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
+  obtain ⟨hn, hm⟩ := h
+  have hlt := hiB_lt ρ a
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have hmi := congrArg (fun v => v.getLsbD i) hm
+  simp only [BitVec.getLsbD_and, BitVec.getLsbD_not, BitVec.getLsbD_ofNat,
+    hi, decide_true, Bool.true_and] at hmi ⊢
+  cases hx : (a.W ρ).getLsbD i
+  · simp
+  · have : i < hiB a := by
+      rcases Nat.lt_or_ge i (hiB a) with hc | hc
+      · exact hc
+      · have h2 : (a.W ρ).toNat.testBit i = false :=
+          Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hlt (hiB_pow_mono hc))
+        simp [BitVec.getLsbD, h2] at hx
+    have ht : (2 ^ hiB a - 1).testBit i = true := by
+      rw [Nat.testBit_two_pow_sub_one]; simp [this]
+    simp only [ht, Bool.true_and] at hmi
+    simp [hmi]
+
 theorem andP_eval {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P : Path} {ρ : Env}
     (hP : P.Holds ρ) (a b : Tm) : (andP dec P a b).eval ρ = .w (a.W ρ &&& b.W ρ) := by
   unfold andP
@@ -403,21 +480,25 @@ theorem andP_eval {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P :
   · rename_i c
     split
     · rename_i h
-      simp only [Bool.and_eq_true, beq_iff_eq] at h
-      have hb := hdec ρ P _ true h.2 hP
-      rw [norm_B] at hb
-      simp only [Tm.B_br, evalBr, Tm.W_rop, evalR, Tm.W_lit, beq_iff_eq] at hb
-      rw [Tm.eval_of_isW h.1, Tm.W_lit, and_keep _ _ hb]
+      simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+      rcases h with ⟨hw, hk | hd⟩
+      · rw [Tm.eval_of_isW hw, Tm.W_lit, and_keep _ _ (keepsB_sound ρ hk)]
+      · have hb := hdec ρ P _ true hd hP
+        rw [norm_B] at hb
+        simp only [Tm.B_br, evalBr, Tm.W_rop, evalR, Tm.W_lit, beq_iff_eq] at hb
+        rw [Tm.eval_of_isW hw, Tm.W_lit, and_keep _ _ hb]
     · simp [Tm.eval, evalR]
   · split
     · rename_i c _
       split
       · rename_i h
-        simp only [Bool.and_eq_true, beq_iff_eq] at h
-        have hb := hdec ρ P _ true h.2 hP
-        rw [norm_B] at hb
-        simp only [Tm.B_br, evalBr, Tm.W_rop, evalR, Tm.W_lit, beq_iff_eq] at hb
-        rw [Tm.eval_of_isW h.1, Tm.W_lit, BitVec.and_comm, and_keep _ _ hb]
+        simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+        rcases h with ⟨hw, hk | hd⟩
+        · rw [Tm.eval_of_isW hw, Tm.W_lit, BitVec.and_comm, and_keep _ _ (keepsB_sound ρ hk)]
+        · have hb := hdec ρ P _ true hd hP
+          rw [norm_B] at hb
+          simp only [Tm.B_br, evalBr, Tm.W_rop, evalR, Tm.W_lit, beq_iff_eq] at hb
+          rw [Tm.eval_of_isW hw, Tm.W_lit, BitVec.and_comm, and_keep _ _ hb]
       · simp [Tm.eval, evalR]
     · simp [Tm.eval, evalR]
 

@@ -56,9 +56,10 @@ theorem disjT_B (ρ : Env) (a : Tm) (w : Nat) (b : Tm) (l : Nat) :
     cases e4 : (uleT (Tm.rop .add b (.lit (BitVec.ofNat 64 l))) a).B ρ <;>
     simp_all
 
-/-- A condition joined to every case of a step's result. -/
+/-- A condition joined to every case of a step's result; on a single successor as an assumption
+    (`.ite c true false`), which the checker puts on the path without deciding it (`decCase`). -/
 def addFact (c : Tm) : Res → Res
-  | .next σ => .cases [(c, σ)]
+  | .next σ => .cases [(.ite c (.blit true) (.blit false), σ)]
   | .fork d t f => .cases [(.ite c d (.blit false), t), (.ite c (.bnot d) (.blit false), f)]
   | .cases bs => .cases (bs.map fun b => (.ite c b.1 (.blit false), b.2))
   | r => r
@@ -175,6 +176,8 @@ structure FrameSpec (M : Mach Img DomT) (I : Isa Img DomT) where
   wrT : Img → Word → Side → Option (Tm × Nat)
   wrT_sound : ∀ (c : Img) (p : Word) (σ : Side) (s : M.S) (ρ : Env) (a : Tm) (w : Nat),
     wrT c p σ = some (a, w) → Rep M I.ra ρ σ s → σ.pc = some p → wr c s = some (a.W ρ, w)
+  /-- Whether the instruction at `p` stores (its fact goes on the path); any choice is sound. -/
+  st : Img → Word → Bool := fun _ _ => true
 
 /-- The machine whose steps keep the frame: a write through a base other than sp misses
     `[sp, sp + F)`. -/
@@ -182,19 +185,24 @@ def Mach.framed (M : Mach Img DomT) (sp : Nat) (wr : Img → M.S → Option (Wor
     Mach Img DomT :=
   { M with step := fun c s s' => M.step c s s' ∧ ∀ a w, wr c s = some (a, w) → Disj a w (M.reg s sp) F }
 
-/-- The symbolic step with the frame's fact at those writes. -/
-def Isa.framed (I : Isa Img DomT) (wrT : Img → Word → Side → Option (Tm × Nat)) (F : Nat) :
-    Isa Img DomT :=
+/-- The symbolic step with the frame: an access's loads skip the frame's stores (`ldFrame`), and
+    a store's fact goes on the path (`st`: the instruction at `p` stores; a load's fact would only
+    slow every later decision of the segment, and a later reload from the frame needs only the
+    stores'). -/
+def Isa.framed (I : Isa Img DomT) (wrT : Img → Word → Side → Option (Tm × Nat))
+    (st : Img → Word → Bool) (F : Nat) : Isa Img DomT :=
   { I with sym := fun c ld p σ =>
       match wrT c p σ with
       | some (a, w) =>
-        addFact (disjT a w (get σ I.sp) F) (I.sym c (ldFrame ld (get σ I.sp) a w F) p σ)
+        let r := I.sym c (ldFrame ld (get σ I.sp) a w F) p σ
+        if st c p then addFact (disjT a w (get σ I.sp) F) r else r
       | none => I.sym c ld p σ }
 
 theorem covers_addFact {M : Mach Img DomT} {ra : Nat} {ρ : Env} {s' : M.S} {c : Tm} {r : Res}
     (hc : c.B ρ = true) (h : Covers M ra ρ s' r) : Covers M ra ρ s' (addFact c r) := by
   cases r with
-  | next σ => exact ⟨(c, σ), List.mem_singleton_self _, hc, h⟩
+  | next σ =>
+    exact ⟨_, List.mem_singleton_self _, by rw [B_ite, hc]; rfl, h⟩
   | fork d t f =>
     rcases h with ⟨hd, ht⟩ | ⟨hd, hf⟩
     · exact ⟨_, List.mem_cons_self .., by rw [B_ite, hc, hd]; rfl, ht⟩
@@ -208,7 +216,7 @@ theorem covers_addFact {M : Mach Img DomT} {ra : Nat} {ρ : Env} {s' : M.S} {c :
 
 /-- **The framed step is sound for the framed machine.** -/
 theorem Sym.framed {M : Mach Img DomT} {I : Isa Img DomT} (hI : Sym M I) (S : FrameSpec M I) (F : Nat) :
-    Sym (M.framed I.sp S.wr F) (I.framed S.wrT F) where
+    Sym (M.framed I.sp S.wr F) (I.framed S.wrT S.st F) where
   ra_lt := hI.ra_lt
   sp_lt := hI.sp_lt
   inDom_iff := hI.inDom_iff
@@ -217,7 +225,8 @@ theorem Sym.framed {M : Mach Img DomT} {I : Isa Img DomT} (hI : Sym M I) (S : Fr
     intro c ld ρ σ s s' p hld hr hp hret hu hstep
     show Covers M I.ra ρ s' (match S.wrT c p σ with
       | some (a, w) =>
-        addFact (disjT a w (get σ I.sp) F) (I.sym c (ldFrame ld (get σ I.sp) a w F) p σ)
+        let r := I.sym c (ldFrame ld (get σ I.sp) a w F) p σ
+        if S.st c p then addFact (disjT a w (get σ I.sp) F) r else r
       | none => I.sym c ld p σ)
     cases hw : S.wrT c p σ with
     | none => exact hI.sound c ld ρ σ s s' p hld hr hp hret hu hstep.1
@@ -226,10 +235,11 @@ theorem Sym.framed {M : Mach Img DomT} {I : Isa Img DomT} (hI : Sym M I) (S : Fr
       have hd := hstep.2 _ _ (S.wrT_sound c p σ s ρ a w hw hr hp)
       have hsp : (get σ I.sp).W ρ = M.reg s I.sp := Rep.get hr hI.sp_lt
       rw [← hsp] at hd
-      apply covers_addFact _
-        (hI.sound c _ ρ σ s s' p (ldFrame_ok hld hd) hr hp hret hu hstep.1)
-      rw [disjT_B]
-      exact hd
+      have hcov := hI.sound c _ ρ σ s s' p (ldFrame_ok hld hd) hr hp hret hu hstep.1
+      simp only
+      split
+      · exact covers_addFact ((disjT_B ..).2 hd) hcov
+      · exact hcov
   calls_ok := hI.calls_ok
   xget_sound := hI.xget_sound
   atCut_sound := hI.atCut_sound

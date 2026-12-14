@@ -145,7 +145,8 @@ fn disj_t(a: &P, w: u64, b: &P, l: u64) -> P {
 fn add_fact(c: &P, r: Res) -> Res {
     let and = |d: &P| crate::search::ite(c, d, &blit(false));
     match r {
-        Res::Next(s) => Res::Cases(vec![(c.clone(), s)]),
+        // an assumption (Lean `addFact`, `decCase`): `ite(c, true, false)`, not decided
+        Res::Next(s) => Res::Cases(vec![(crate::search::ite(c, &blit(true), &blit(false)), s)]),
         Res::Fork(d, t, f) => Res::Cases(vec![(and(&d), t), (and(&bnot(&d)), f)]),
         Res::Cases(bs) => Res::Cases(bs.into_iter().map(|(d, s)| (and(&d), s)).collect()),
         r => r,
@@ -339,9 +340,16 @@ impl Isa for A64 {
             },
             r => r,
         };
+        // the fact on the path for a store only (Lean `frameStT`)
         match acc {
-            Some((a, w)) => add_fact(&disj_t(&a, w, &sp, f), r),
-            None => r,
+            Some((a, w))
+                if i.insn
+                    .as_ref()
+                    .is_some_and(|x| x.mnemonic.starts_with("st")) =>
+            {
+                add_fact(&disj_t(&a, w, &sp, f), r)
+            }
+            _ => r,
         }
     }
     fn pcs(&self) -> Vec<u64> {

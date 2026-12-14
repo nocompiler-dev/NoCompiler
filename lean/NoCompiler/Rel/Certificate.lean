@@ -332,17 +332,39 @@ def resolveP (dec : Path → Tm → Option Bool) (P : Path) (op : LdOp) : Tm →
   -- a table the path gives (`tableLd`: a jump table's entries, from the precondition)
   | m, a => (tableLd dec P op m a).getD (nf (.ld op m a))
 
+/-- An upper bound on a word term's bits, from its form: `t.W ρ < 2 ^ hiB t` (`hiB_lt`). -/
+def hiB : Tm → Nat
+  | .lit c => c.toNat.log2 + 1
+  | .rop .and a b => min (hiB a) (hiB b)
+  | .rop .or a b => max (hiB a) (hiB b)
+  | .rop .add a b => max (hiB a) (hiB b) + 1
+  | .rop .mul (.lit c) a =>
+    (if c.toNat = 2 ^ c.toNat.log2 then c.toNat.log2 else c.toNat.log2 + 1) + hiB a
+  | .rop .mul a b => hiB a + hiB b
+  | .sh .srli a k => hiB a - k
+  | .sh .slli a k => hiB a + k
+  | .ld .lbu _ _ => 8
+  | .ld .lhu _ _ => 16
+  | .ld .lwu _ _ => 32
+  | _ => 64
+
+/-- `a`'s bits all lie in the constant `c` (a mask that keeps a byte assembled from bytes). -/
+def keepsB (a : Tm) (c : Word) : Bool :=
+  decide (hiB a < 64) && (BitVec.ofNat 64 (2 ^ hiB a - 1) &&& ~~~c) == 0
+
 /-- `a & b`, dropped to `a` when the path shows `a` has no bit outside the constant `b` (a mask
     that keeps what is there, e.g. rounding an aligned pointer down). -/
 def andP (dec : Path → Tm → Option Bool) (P : Path) (a b : Tm) : Tm :=
   match b with
   | .lit c =>
-    if a.isW && dec P (norm (.br .beq (.rop .and a (.lit (~~~c))) (.lit 0))) == some true then a
+    if a.isW && (keepsB a c || dec P (norm (.br .beq (.rop .and a (.lit (~~~c))) (.lit 0))) == some true)
+    then a
     else .rop .and a b
   | _ =>
     match a with
     | .lit c =>
-      if b.isW && dec P (norm (.br .beq (.rop .and b (.lit (~~~c))) (.lit 0))) == some true then b
+      if b.isW && (keepsB b c || dec P (norm (.br .beq (.rop .and b (.lit (~~~c))) (.lit 0))) == some true)
+      then b
       else .rop .and a b
     | _ => .rop .and a b
 
