@@ -377,6 +377,97 @@ fn ite_cond(t: &P) -> Option<P> {
     }
 }
 
+/// Lean `lo32`: the low 32 bits of a word term as those of `lwu(m, p) << s`: `(s, m, p)`.
+fn lo32(t: &P) -> Option<(u64, P, P)> {
+    use crate::symbolic::term::{LdOp, RWOp};
+    match &**t {
+        Tm::Ld(LdOp::Lwu, m, p) => Some((0, m.clone(), p.clone())),
+        Tm::Rop(ROp::Mul, c, x) if matches!(**c, Tm::Lit(_)) => {
+            let Tm::Lit(c) = **c else { unreachable!() };
+            if c != 0 && c.is_power_of_two() {
+                lo32(x).map(|(s, m, p)| (s + u64::from(c.trailing_zeros()), m, p))
+            } else {
+                None
+            }
+        }
+        Tm::Rop(ROp::And, c, x) if matches!(**c, Tm::Lit(_)) => {
+            (c.as_lit() == Some(0xffff_ffff)).then(|| lo32(x)).flatten()
+        }
+        Tm::Rop(ROp::And, x, c) if matches!(**c, Tm::Lit(_)) => {
+            (c.as_lit() == Some(0xffff_ffff)).then(|| lo32(x)).flatten()
+        }
+        Tm::Rop(ROp::Or, x, y) => {
+            if 32 <= lo_b(y) {
+                lo32(x)
+            } else if 32 <= lo_b(x) {
+                lo32(y)
+            } else {
+                None
+            }
+        }
+        Tm::Rwop(RWOp::Addw, x, c) if matches!(**c, Tm::Lit(_)) => {
+            (c.as_lit() == Some(0)).then(|| lo32(x)).flatten()
+        }
+        Tm::Sh(ShOp::Srli, o, 32) => match &**o {
+            Tm::Rop(ROp::Or, x, my) => match &**my {
+                Tm::Rop(ROp::Mul, c, y) if c.as_lit() == Some(0x1_0000_0000) && hi_b(x) <= 32 => {
+                    lo32(y)
+                }
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Lean `sextB`: `srai(addw(t, 0), 24)` with the low 32 bits of `t` those of
+/// `lwu(m, p) << 8 (3 - k)` is `lb(m, p + k)`; bottom up (memoized over the shared term).
+fn sext_b(t: &P, memo: &mut HashMap<*const Tm, P>) -> P {
+    use crate::symbolic::term::{LdOp, RWOp};
+    if let Some(r) = memo.get(&Rc::as_ptr(t)) {
+        return r.clone();
+    }
+    let r = match &**t {
+        Tm::Sh(ShOp::Srai, a, n) => {
+            let a = sext_b(a, memo);
+            let rw = if *n == 24 {
+                match &*a {
+                    Tm::Rwop(RWOp::Addw, x, z) if z.as_lit() == Some(0) => match lo32(x) {
+                        Some((s, m, p)) if matches!(s, 0 | 8 | 16 | 24) => {
+                            Some(ld(LdOp::Lb, &m, &rop(ROp::Add, &p, &lit(3 - s / 8))))
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            rw.unwrap_or_else(|| sh(ShOp::Srai, &a, *n))
+        }
+        Tm::Rop(o, a, b) => rop(*o, &sext_b(a, memo), &sext_b(b, memo)),
+        Tm::Rwop(o, a, b) => rwop(*o, &sext_b(a, memo), &sext_b(b, memo)),
+        Tm::Uop(o, a) => mk(Tm::Uop(*o, sext_b(a, memo))),
+        Tm::Sh(o, a, n) => sh(*o, &sext_b(a, memo), *n),
+        Tm::Shw(o, a, n) => mk(Tm::Shw(*o, sext_b(a, memo), *n)),
+        Tm::Ite(c, a, b) => ite(c, &sext_b(a, memo), &sext_b(b, memo)),
+        _ => t.clone(),
+    };
+    memo.insert(Rc::as_ptr(t), r.clone());
+    r
+}
+
+/// Lean `normB`: the normal form with `sextB`, normalized again when it changed something.
+fn norm_b(t: &P) -> P {
+    let t2 = sext_b(t, &mut HashMap::new());
+    if Rc::ptr_eq(&t2, t) {
+        t.clone()
+    } else {
+        norm(&t2)
+    }
+}
+
 /// `eqUnder`.
 pub(crate) fn eq_under(dec: &Dec, n: usize, p: &[(P, bool)], a: &P, b: &P) -> bool {
     if n == 0 {
@@ -385,8 +476,8 @@ pub(crate) fn eq_under(dec: &Dec, n: usize, p: &[(P, bool)], a: &P, b: &P) -> bo
     if Rc::ptr_eq(&norm(a), &norm(b)) {
         return true;
     }
-    let a2 = norm(&simp_p(dec, p, a));
-    let b2 = norm(&simp_p(dec, p, b));
+    let a2 = norm_b(&norm(&simp_p(dec, p, a)));
+    let b2 = norm_b(&norm(&simp_p(dec, p, b)));
     if Rc::ptr_eq(&a2, &b2) || dec.dec(p, &br(BrOp::Beq, &a2, &b2)) == Some(true) {
         return true;
     }

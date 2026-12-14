@@ -1,4 +1,5 @@
 import NoCompiler.Rel.Certificate
+import Std.Tactic.BVDecide
 import NoCompiler.Rel.Symbolic.DecSound
 
 /-!
@@ -592,6 +593,203 @@ theorem simpP_W {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P : P
     (hP : P.Holds ρ) (t : Tm) : (simpP dec P t).W ρ = t.W ρ := by
   rw [Tm.W, simpP_eval hdec hP]; rfl
 
+section
+open NoCompiler.Machine.Bytes
+
+theorem ffff_bit {i : Nat} (hi : i < 32) : (4294967295 : Word).getLsbD i = true := by
+  have : (4294967295 : Word).toNat = 2 ^ 32 - 1 := rfl
+  simp only [BitVec.getLsbD, this, Nat.testBit_two_pow_sub_one, decide_eq_true_eq]; exact hi
+
+theorem lo32_bit (ρ : Env) (t : Tm) : ∀ (s : Nat) (m p : Tm), lo32 t = some (s, m, p) →
+    ∀ i < 32, (t.W ρ).getLsbD i =
+      (decide (s ≤ i) && (loadVal .lwu (m.M ρ) (p.W ρ)).getLsbD (i - s)) := by
+  induction t using lo32.induct with
+  | case1 m p =>
+    intro s m' p' h i hi
+    simp only [lo32] at h
+    cases h
+    show (loadVal .lwu (m.M ρ) (p.W ρ)).getLsbD i = _
+    rw [Nat.sub_zero, decide_eq_true (Nat.zero_le i), Bool.true_and]
+  | case2 c t hp ih =>
+    intro s m p h i hi
+    simp only [lo32] at h
+    rw [if_pos hp, Option.map_eq_some_iff] at h
+    obtain ⟨⟨s0, m0, p0⟩, h0, he⟩ := h
+    simp only [Prod.mk.injEq] at he
+    obtain ⟨rfl, rfl, rfl⟩ := he
+    have hl : c.toNat.log2 < 64 := by
+      have := c.isLt; rw [hp] at this
+      exact (Nat.pow_lt_pow_iff_right (by omega)).1 this
+    have hc : c = BitVec.twoPow 64 c.toNat.log2 := by
+      apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_twoPow, Nat.mod_eq_of_lt (by
+        rw [← hp]; exact c.isLt)]; exact hp
+    generalize c.toNat.log2 = k at hl hc ⊢
+    subst hc
+    simp only [Tm.W_rop, Tm.W_lit, evalR]
+    rw [BitVec.mul_comm, ← BitVec.shiftLeft_eq_mul_twoPow, BitVec.getLsbD_shiftLeft]
+    by_cases hk : i < k
+    · have : ¬ (s0 + k ≤ i) := by omega
+      simp [hk, this]
+    · rw [ih s0 m0 p0 h0 (i - k) (by omega)]
+      have e : i - k - s0 = i - (s0 + k) := by omega
+      have h64 : i < 64 := by omega
+      have hd : decide (s0 ≤ i - k) = decide (s0 + k ≤ i) := decide_eq_decide.2 (by omega)
+      simp [hk, h64, e, hd]
+  | case4 t ih =>
+    intro s m p h i hi
+    simp only [lo32, ite_true] at h
+    simp only [Tm.W_rop, Tm.W_lit, evalR, BitVec.getLsbD_and, ffff_bit hi, Bool.true_and]
+    exact ih s m p h i hi
+  | case6 t _ ih =>
+    intro s m p h i hi
+    simp only [lo32, ite_true] at h
+    simp only [Tm.W_rop, Tm.W_lit, evalR, BitVec.getLsbD_and, ffff_bit hi, Bool.and_true]
+    exact ih s m p h i hi
+  | case8 x y hy ih =>
+    intro s m p h i hi
+    simp only [lo32, hy, ite_true] at h
+    simp only [Tm.W_rop, evalR, BitVec.getLsbD_or, loB_bit ρ y i (by omega), Bool.or_false]
+    exact ih s m p h i hi
+  | case9 x y hy hx ih =>
+    intro s m p h i hi
+    simp only [lo32, hy, hx, ite_true, ite_false] at h
+    simp only [Tm.W_rop, evalR, BitVec.getLsbD_or, loB_bit ρ x i (by omega), Bool.false_or]
+    exact ih s m p h i hi
+  | case11 t ih =>
+    intro s m p h i hi
+    simp only [lo32, ite_true] at h
+    rw [← ih s m p h i hi]
+    simp only [Tm.W_rwop, Tm.W_lit, evalRW, w32, BitVec.add_zero, BitVec.getLsbD_signExtend,
+      BitVec.getLsbD_setWidth]
+    simp [hi, show i < 64 by omega]
+  | case13 x c y k hc ih =>
+    intro s m p h i hi
+    simp only [lo32, hc, ite_true] at h
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨rfl, rfl⟩, hx⟩ := hc
+    have hxb : (x.W ρ).getLsbD (32 + i) = false := by
+      simp only [BitVec.getLsbD]
+      exact Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le (hiB_lt ρ x)
+        (Nat.le_trans (Nat.pow_le_pow_right (by decide) hx) (Nat.pow_le_pow_right (by decide) (by omega))))
+    have hc : (4294967296 : Word) = BitVec.twoPow 64 32 := by decide
+    simp only [Tm.W_sh, Tm.W_rop, Tm.W_lit, evalSh, evalR, BitVec.getLsbD_ushiftRight,
+      BitVec.getLsbD_or, Nat.add_comm 32 i ▸ hxb, Bool.false_or]
+    rw [hc, BitVec.mul_comm, ← BitVec.shiftLeft_eq_mul_twoPow, BitVec.getLsbD_shiftLeft]
+    rw [← ih s m p h i hi, hxb]
+    simp [show 32 + i < 64 by omega]
+  | case3 c t hp => intro s m p h; simp only [lo32] at h; rw [if_neg hp] at h; cases h
+  | case5 c t hc => intro s m p h; simp only [lo32] at h; rw [if_neg hc] at h; cases h
+  | case7 t c ht hc =>
+    intro s m p h
+    cases t with
+    | lit c' => exact (ht c' rfl).elim
+    | _ => simp only [lo32] at h; rw [if_neg hc] at h; cases h
+  | case10 x y hy hx => intro s m p h; simp only [lo32] at h; rw [if_neg hy, if_neg hx] at h; cases h
+  | case12 t c hc => intro s m p h; simp only [lo32] at h; rw [if_neg hc] at h; cases h
+  | case14 x c y k hc => intro s m p h; simp only [lo32] at h; rw [if_neg hc] at h; cases h
+  | case15 t h1 h2 h3 h4 h5 h6 h7 =>
+    intro s m p h
+    unfold lo32 at h
+    split at h <;> first | exact (h1 _ _ rfl).elim | exact (h2 _ _ rfl).elim | exact (h3 _ _ rfl).elim | exact (h4 _ _ rfl).elim | exact (h5 _ _ rfl).elim | exact (h6 _ _ rfl).elim | exact (h7 _ _ _ _ rfl).elim | cases h
+
+/-- A word's byte `3 - s/8`, sign-extended, from the word shifted up by `s` into 32 bits. -/
+theorem sext_lane (x L : Word) (s : Nat) (hs : s = 0 ∨ s = 8 ∨ s = 16 ∨ s = 24)
+    (hx : ∀ i < 32, x.getLsbD i = (decide (s ≤ i) && L.getLsbD (i - s))) :
+    evalSh .srai (evalRW .addw x 0) 24 = (byte L (3 - s / 8)).signExtend 64 := by
+  have e : x.setWidth 32 = (L <<< s).setWidth 32 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    have h64 : i < 64 := by omega
+    rw [BitVec.getLsbD_setWidth, BitVec.getLsbD_setWidth, BitVec.getLsbD_shiftLeft, hx i hi]
+    cases h : decide (s ≤ i) <;> simp_all
+  simp only [evalSh, evalRW, w32, e, byte]
+  rcases hs with rfl | rfl | rfl | rfl <;> simp only [Nat.reduceDiv, Nat.reduceSub, Nat.reduceMul] <;>
+    bv_decide
+
+/-- `lb` reads byte `k` of the word `lwu` reads. -/
+theorem lb_byte (M : Mem) (P : Word) {k : Nat} (hk : k < 4) :
+    loadVal .lb M (P + BitVec.ofNat 64 k) = (byte (loadVal .lwu M P) k).signExtend 64 := by
+  simp only [loadVal, read32]
+  rw [byte_ofNat_readLE M P (by decide) hk]
+  congr 1
+  have := (M (P + BitVec.ofNat 64 k)).isLt
+  apply BitVec.eq_of_toNat_eq
+  simp [readLE, Nat.mod_eq_of_lt this]
+
+theorem eval_sh_congr {ρ : Env} {x y : Tm} (op : ShOp) (n : Nat) (h : x.eval ρ = y.eval ρ) :
+    (Tm.sh op x n).eval ρ = (Tm.sh op y n).eval ρ := by
+  show V.w (evalSh op (x.eval ρ).W n) = V.w (evalSh op (y.eval ρ).W n); rw [h]
+
+theorem sextB_eval (ρ : Env) (t : Tm) : (sextB t).eval ρ = t.eval ρ := by
+  induction t using sextB.induct with
+  | case1 a a1 t s m p hlo hs ha ih =>
+    have ha' : sextB a = Tm.rwop .addw t (.lit 0) := ha
+    simp only [sextB, ha', if_true, hlo, hs]
+    have hW : a.W ρ = evalRW .addw (t.W ρ) 0 := by
+      rw [Tm.W, ← ih, ha']; rfl
+    show Tm.eval ρ (.ld .lb m (.rop .add p (.lit (BitVec.ofNat 64 (3 - s / 8))))) =
+      .w (evalSh .srai (a.W ρ) 24)
+    rw [hW, sext_lane _ _ s hs (lo32_bit ρ t s m p hlo), ← lb_byte _ _ (by omega)]
+    rfl
+  | case2 a a1 t s m p hlo hs ha ih =>
+    have ha' : sextB a = Tm.rwop .addw t (.lit 0) := ha
+    simp only [sextB, ha', if_true, hlo, hs, if_false]
+    rw [← ha']; exact eval_sh_congr _ _ ih
+  | case3 a a1 t hlo ha ih =>
+    have ha' : sextB a = Tm.rwop .addw t (.lit 0) := ha
+    simp only [sextB, ha', if_true, hlo]
+    rw [← ha']; exact eval_sh_congr _ _ ih
+  | case4 a a1 t c ha hc ih =>
+    have ha' : sextB a = Tm.rwop .addw t (.lit c) := ha
+    simp only [sextB, ha', if_true, hc, if_false]
+    rw [← ha']; exact eval_sh_congr _ _ ih
+  | case5 a a1 hn ih =>
+    have hn' : ∀ t c, sextB a = Tm.rwop .addw t (.lit c) → False := hn
+    simp only [sextB, if_true]
+    first
+    | exact eval_sh_congr _ _ ih
+    | (split
+       · rename_i t c h; exact (hn' t c h).elim
+       · exact eval_sh_congr _ _ ih)
+  | case6 a n hn ih =>
+    simp only [sextB, hn, if_false]
+    exact eval_sh_congr _ _ ih
+  | case7 op a b iha ihb =>
+    simp only [sextB]
+    show V.w (evalR op ((sextB a).eval ρ).W ((sextB b).eval ρ).W) = V.w (evalR op (a.eval ρ).W (b.eval ρ).W)
+    rw [iha, ihb]
+  | case8 op a b iha ihb =>
+    simp only [sextB]
+    show V.w (evalRW op ((sextB a).eval ρ).W ((sextB b).eval ρ).W) = V.w (evalRW op (a.eval ρ).W (b.eval ρ).W)
+    rw [iha, ihb]
+  | case9 op a iha =>
+    simp only [sextB]
+    show V.w (evalU op ((sextB a).eval ρ).W) = V.w (evalU op (a.eval ρ).W)
+    rw [iha]
+  | case10 op a n hop iha =>
+    cases op <;> first | exact (hop rfl).elim | (simp only [sextB]; exact eval_sh_congr _ _ iha)
+  | case11 op a n iha =>
+    simp only [sextB]
+    show V.w (evalShW op ((sextB a).eval ρ).W n) = V.w (evalShW op (a.eval ρ).W n)
+    rw [iha]
+  | case12 c a b iha ihb =>
+    simp only [sextB]
+    show (if (c.eval ρ).B then (sextB a).eval ρ else (sextB b).eval ρ) =
+      (if (c.eval ρ).B then a.eval ρ else b.eval ρ)
+    rw [iha, ihb]
+  | case13 t h1 h2 h3 h4 h5 h6 h7 =>
+    unfold sextB
+    split <;> first | exact (h1 _ _ rfl).elim | exact (h2 _ _ _ rfl).elim | exact (h3 _ _ _ rfl).elim | exact (h4 _ _ rfl).elim | exact (h5 _ _ _ rfl).elim | exact (h6 _ _ _ rfl).elim | exact (h7 _ _ _ rfl).elim | rfl
+
+theorem normB_W (ρ : Env) (t : Tm) : (normB t).W ρ = t.W ρ := by
+  simp only [normB]
+  split
+  · rfl
+  · rw [norm_W, Tm.W, sextB_eval]; rfl
+
+end
+
+
 theorem eqUnder_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {ρ : Env} :
     ∀ n P a b, eqUnder dec n P a b = true → P.Holds ρ → a.W ρ = b.W ρ := by
   intro n
@@ -604,9 +802,9 @@ theorem eqUnder_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) 
     · have := congrArg (Tm.W ρ) h
       rwa [norm_W, norm_W] at this
     · have := congrArg (Tm.W ρ) h
-      rwa [norm_W, norm_W, simpP_W hdec hP, simpP_W hdec hP] at this
+      rwa [normB_W, normB_W, norm_W, norm_W, simpP_W hdec hP, simpP_W hdec hP] at this
     · have := hdec ρ P _ true h hP
-      rw [norm_B, Tm.B_br, evalBr, beq_iff_eq, norm_W, norm_W, simpP_W hdec hP,
+      rw [norm_B, Tm.B_br, evalBr, beq_iff_eq, normB_W, normB_W, norm_W, norm_W, simpP_W hdec hP,
         simpP_W hdec hP] at this
       exact this
     · split at h

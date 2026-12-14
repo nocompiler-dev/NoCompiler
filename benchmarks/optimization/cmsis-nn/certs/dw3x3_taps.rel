@@ -6,7 +6,7 @@ pre ld(M0, 0x3180) == 0x1000000018
 pre ld(M0, 0x3188) == 0
 
 cut L 0x183ec R 0x183ec
-  vars r1 r2 r5 r7 r8 r16 r17 r19 r20 r21 r22 r23 r24 r25 r29 r31 q0a q0b q1a q1b q2a q2b q3a q3b q4a q4b q5a q5b c6d0 c6d1
+  vars r1 r2 r5 r7 r8 r16 r17 r19 r20 r21 r22 r23 r24 r25 r29 r31 q0a q0b q1a q1b q2a q2b q3a q3b q4a q4b q5a q5b
   L x1 = r1
   R x1 = r1
   L x2 = r2
@@ -65,15 +65,15 @@ cut L 0x183ec R 0x183ec
   R v5.d1 = q5b
   L free x0 x3 x4 x6 x9 x10 x11 x12 x13 x14 x15 x18 x26 x27 x28 x30
   R free x0 x3 x4 x6 x9 x10 x11 x12 x13 x14 x15 x18 x26 x27 x28 x30
-  L v6.d0 = c6d0
-  L v6.d1 = c6d1
-  R v6.d0 = c6d0
-  R v6.d1 = c6d1
+  L v6.d0 = 0x1000000018
+  L v6.d1 = 0
+  R v6.d0 = 0x1000000018
+  R v6.d1 = 0
   slot L r31 + 256 8 = x30
   slot R r31 + 256 8 = x30
 
 cut L 0x184b4 R 0x184b4
-  vars r0 r2 r7 r8 r16 r17 r18 r21 r22 r23 r25 r26 r29 r31 q0a q0b q1a q1b q2a q2b q3a q3b q4a q4b q5a q5b c6d0 c6d1
+  vars r0 r2 r7 r8 r16 r17 r18 r21 r22 r23 r25 r26 r29 r31 q0a q0b q1a q1b q2a q2b q3a q3b q4a q4b q5a q5b
   L x0 = r0
   R x0 = r0
   L x2 = r2
@@ -128,15 +128,15 @@ cut L 0x184b4 R 0x184b4
   R v5.d1 = q5b
   L free x1 x3 x4 x5 x6 x9 x10 x11 x12 x13 x14 x15 x19 x20 x24 x27 x28 x30
   R free x1 x3 x4 x5 x6 x9 x10 x11 x12 x13 x14 x15 x19 x20 x24 x27 x28 x30
-  L v6.d0 = c6d0
-  L v6.d1 = c6d1
-  R v6.d0 = c6d0
-  R v6.d1 = c6d1
+  L v6.d0 = 0x1000000018
+  L v6.d1 = 0
+  R v6.d0 = 0x1000000018
+  R v6.d1 = 0
   slot L r31 + 256 8 = x30
   slot R r31 + 256 8 = x30
 
 cut L 0x184c4 R 0x184c4
-  vars r0 r1 r2 r5 r7 r8 r16 r17 r18 r19 r20 r21 r22 r23 r24 r25 r26 r29 r30 r31 q0a q0b q1a q1b q2a q2b q3a q3b q4a q4b q5a q5b c6d0 c6d1
+  vars r0 r1 r2 r5 r7 r8 r16 r17 r18 r19 r20 r21 r22 r23 r24 r25 r26 r29 r30 r31 q0a q0b q1a q1b q2a q2b q3a q3b q4a q4b q5a q5b
   L x0 = r0
   R x0 = r0
   L x1 = r1
@@ -203,15 +203,15 @@ cut L 0x184c4 R 0x184c4
   R v5.d1 = q5b
   L free x3 x4 x6 x9 x10 x11 x12 x13 x14 x15 x27 x28
   R free x3 x4 x6 x9 x10 x11 x12 x13 x14 x15 x27 x28
-  L v6.d0 = c6d0
-  L v6.d1 = c6d1
-  R v6.d0 = c6d0
-  R v6.d1 = c6d1
+  L v6.d0 = 0x1000000018
+  L v6.d1 = 0
+  R v6.d0 = 0x1000000018
+  R v6.d1 = 0
   slot L r31 + 256 8 = x30
   slot R r31 + 256 8 = x30
 
 cut L 0x1851c R 0x1851c
-  vars r0 r1 r2 r5 r6 r7 r8 r9 r12 r14 r16 r17 r18 r19 r20 r21 r22 r23 r24 r25 r26 r28 r29 r30 r31 q0a q0b q1a q1b q2a q2b q3a q3b q4a q4b q5a q5b q7a q7b c6d0 c6d1
+  vars r0 r1 r2 r5 r6 r7 r8 r9 r12 r14 r16 r17 r18 r19 r20 r21 r22 r23 r24 r25 r26 r28 r29 r30 r31 q0a q0b q1a q1b q2a q2b q3a q3b q4a q4b q5a q5b q7a q7b
   L x0 = r0
   R x0 = r0
   L x1 = r1
@@ -292,15 +292,15 @@ cut L 0x1851c R 0x1851c
   R v7.d1 = q7b
   L free x3 x4 x10 x11 x13 x15 x27
   R free x3 x4 x10 x11 x13 x15 x27
-  L v6.d0 = c6d0
-  L v6.d1 = c6d1
-  R v6.d0 = c6d0
-  R v6.d1 = c6d1
+  L v6.d0 = 0x1000000018
+  L v6.d1 = 0
+  R v6.d0 = 0x1000000018
+  R v6.d1 = 0
   slot L r31 + 256 8 = x30
   slot R r31 + 256 8 = x30
 
 cut L 0x185e0 R 0x185e0
-  vars r0 r1 r2 r3 r4 r5 r6 r7 r8 r9 r12 r14 r16 r17 r18 r19 r20 r21 r22 r23 r24 r25 r26 r27 r28 r29 r30 r31 q0a q0b q1a q1b q2a q2b q3a q3b q4a q4b q5a q5b q7a q7b c6d0 c6d1
+  vars r0 r1 r2 r3 r4 r5 r6 r7 r8 r9 r12 r14 r16 r17 r18 r19 r20 r21 r22 r23 r24 r25 r26 r27 r28 r29 r30 r31 q0a q0b q1a q1b q2a q2b q3a q3b q4a q4b q5a q5b q7a q7b
   L x0 = r0
   R x0 = r0
   L x1 = r1
@@ -387,15 +387,15 @@ cut L 0x185e0 R 0x185e0
   R v7.d1 = q7b
   L free x10 x11 x13 x15
   R free x10 x11 x13 x15
-  L v6.d0 = c6d0
-  L v6.d1 = c6d1
-  R v6.d0 = c6d0
-  R v6.d1 = c6d1
+  L v6.d0 = 0x1000000018
+  L v6.d1 = 0
+  R v6.d0 = 0x1000000018
+  R v6.d1 = 0
   slot L r31 + 256 8 = x30
   slot R r31 + 256 8 = x30
 
 cut L 0x1870c R 0x1870c
-  vars r0 r1 r3 r5 r7 r8 r9 r10 r11 r12 r15 r16 r18 r20 r21 r22 r23 r24 r25 r26 r29 r30 r31 q0a q0b q1a q1b q2a q2b q3a q3b q4a q4b q5a q5b c6d0 c6d1
+  vars r0 r1 r3 r5 r7 r8 r9 r10 r11 r12 r15 r16 r18 r20 r21 r22 r23 r24 r25 r26 r29 r30 r31 q0a q0b q1a q1b q2a q2b q3a q3b q4a q4b q5a q5b
   L x0 = r0
   R x0 = r0
   L x1 = r1
@@ -468,15 +468,15 @@ cut L 0x1870c R 0x1870c
   R v5.d1 = q5b
   L free x2 x4 x6 x13 x14 x17 x19 x27 x28
   R free x2 x4 x6 x13 x14 x17 x19 x27 x28
-  L v6.d0 = c6d0
-  L v6.d1 = c6d1
-  R v6.d0 = c6d0
-  R v6.d1 = c6d1
+  L v6.d0 = 0x1000000018
+  L v6.d1 = 0
+  R v6.d0 = 0x1000000018
+  R v6.d1 = 0
   slot L r31 + 256 8 = x30
   slot R r31 + 256 8 = x30
 
 cut L 0x187f0 R 0x187f0
-  vars r0 r1 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 r16 r17 r18 r20 r21 r22 r23 r24 r25 r26 r27 r28 r29 r30 r31 q0a q0b q1a q1b q2a q2b q3a q3b q4a q4b q5a q5b c6d0 c6d1
+  vars r0 r1 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 r16 r17 r18 r20 r21 r22 r23 r24 r25 r26 r27 r28 r29 r30 r31 q0a q0b q1a q1b q2a q2b q3a q3b q4a q4b q5a q5b
   L x0 = r0
   R x0 = r0
   L x1 = r1
@@ -563,9 +563,9 @@ cut L 0x187f0 R 0x187f0
   R v5.d1 = q5b
   L free x2 x19
   R free x2 x19
-  L v6.d0 = c6d0
-  L v6.d1 = c6d1
-  R v6.d0 = c6d0
-  R v6.d1 = c6d1
+  L v6.d0 = 0x1000000018
+  L v6.d1 = 0
+  R v6.d0 = 0x1000000018
+  R v6.d1 = 0
   slot L r31 + 256 8 = x30
   slot R r31 + 256 8 = x30
