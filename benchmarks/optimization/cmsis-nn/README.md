@@ -121,6 +121,21 @@ The certificate also has `pre sp >=u 0x10000` (Linux maps nothing below `mmap_mi
 too. Its open goal was the reload of the shift table (`.rodata` 0x3180) past the frame's stores, with
 `sp ∈ {0x3180, 0x3188}` left open, and the bound decides it (`Tests/Rel/FrameFactDecide.lean`).
 
+**State at the end of the proof box (2026-12-14, about 07:30).** Neither theorem is proved.
+
+- dw3x3: `checkWithR` now passes the entry and the cuts before 0x1851c. It rejects at cut 0x1851c, where the
+  left exploration fails. `Tests/Rel/A64Dw3x3Steps.lean` runs the symbolic step on each instruction of that
+  segment and shows the cause. Four of its instructions have no symbolic step in `ISA/AArch64/Rel` yet:
+  vector `neg`, `cmle #0`, `mvn` (`not`) and `cmhi`, used in the requantization. The Rust port lifts them,
+  which is why its search got past them. Next: their lanes (two-register misc `neg`/`cmle`/`not` and the
+  three-same compare `cmhi`) with lane proofs against upstream, as for `ushl`.
+- mat_mult: with the frame fact used, `checkWithR` gets past cut 0x26a4c. Stage 1 then ran out of its
+  1500 s in the pair comparisons (`wordEq → eqUnder → simpP → decider`, by gdb sampling). The compiled
+  check (Stage 2 alone) also ran longer than 20 minutes there, against 4 s for the earlier rejection. Next:
+  find which pair is slow. The decider now keeps the path's disjunctive literals (the frame facts) next to
+  the prepared path, which may cost extra refutations on each undecided query. Measure that before
+  anything else.
+
 **Not covered by the theorem.** `Obs.Eq` compares the pc, the results, x19–x29, sp and memory outside the stack
 zone, but not the vector registers. AAPCS64 makes the low halves of v8–v15 callee-saved. The mat_mult candidate
 writes v8–v10, which the original also uses there, and the unchanged prologue and epilogue save and restore
