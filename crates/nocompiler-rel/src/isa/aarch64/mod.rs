@@ -716,8 +716,10 @@ pub fn general(
             "true".to_string()
         } else if !typed(l, r) && !o.kernel && blocks.is_empty() {
             // goal mode: the logged check (`--goal-secs` watches it)
+            // `checkWithR`: the check that returns its first failing obligation (`= none` exactly
+            // when `checkWith` accepts), so a rejection's reason costs no second exploration
             format!(
-                "NoCompiler.Rel.Gen.checkWith ({isa}) (NoCompiler.ISA.RV64.Rel.logDec log (decH hand (refutesT X0.table X0.search))) ISA.AArch64.Rel.keep codeL DL eL codeR DR eR X0",
+                "NoCompiler.Rel.Gen.checkWithR ({isa}) (NoCompiler.ISA.RV64.Rel.logDec log (decH hand (refutesT X0.table X0.search))) ISA.AArch64.Rel.keep codeL DL eL codeR DR eR X0",
                 isa = frame.map_or("ISA.AArch64.Rel.isa".to_string(), |f| format!(
                     "ISA.AArch64.Rel.isa.framed ISA.AArch64.Rel.frameWrT ISA.AArch64.Rel.frameStT {f}"
                 ))
@@ -729,9 +731,15 @@ pub fn general(
         } else {
             "ISA.AArch64.Rel.checkB codeL DL eL codeR DR eR X0 blocks".to_string()
         };
+        let (why0, ok0) = if chk.starts_with("NoCompiler.Rel.Gen.checkWithR") {
+            (chk.clone(), "why0.isNone".to_string())
+        } else {
+            ("none".to_string(), chk.clone())
+        };
         format!(
             "let X0 : Cert := {gv}\n  let X0 := ({prepare}) X0\n  \
-             let ok0 := {chk}\n  \
+             let why0 : Option NoCompiler.Rel.Gen.Fail := {why0}\n  \
+             let ok0 := {ok0}\n  \
              let X := if ok0 && {k} then ISA.AArch64.Rel.withTable codeL DL eL codeR DR eR X0 else X0\n  \
              let ok := ok0",
             k = o.kernel
@@ -879,6 +887,17 @@ pub fn general(
              let _ ← IO.asTask (NoCompiler.ISA.RV64.Rel.watchGoals log {goal_secs} stop) .dedicated"
         )
     };
+    // the reasons of a rejection: with `frame`, on the framed instruction set and with the
+    // check's own decider (the full decider's exploration takes far longer than the check)
+    let explain_ex = if frame.is_some() {
+        format!(
+            "ISA.AArch64.Rel.explainI {isa_t} (decH hand (refutesT X.table X.search)) codeL DL eL codeR DR eR X"
+        )
+    } else {
+        "if X.search then ISA.AArch64.Rel.explain codeL DL eL codeR DR eR X
+      else ISA.AArch64.Rel.explainWith (decH hand (refutesT X.table X.search)) codeL DL eL codeR DR eR X"
+            .to_string()
+    };
     let mut head = mk_head(&goals)?;
     let mut in_head = goals.len();
     let mut round = 0u32;
@@ -888,6 +907,7 @@ pub fn general(
 #eval show IO Unit from do
   let start ← IO.monoNanosNow
   {goal_log}
+  let why0 : Option NoCompiler.Rel.Gen.Fail := none
   {make}
   {fit}
   {goal_check}
@@ -901,8 +921,10 @@ pub fn general(
   -- the reasons, with the full decider; under `nosearch` with the check's own (no search, the
   -- goals assumed)
   if !ok then
-    let ex := if X.search then ISA.AArch64.Rel.explain codeL DL eL codeR DR eR X
-      else ISA.AArch64.Rel.explainWith (decH hand (refutesT X.table X.search)) codeL DL eL codeR DR eR X
+    match why0 with
+    | some f => IO.println s!\"REL why {{ISA.AArch64.Rel.failLean f}}\"
+    | none =>
+    let ex := {explain_ex}
     for l in ex do IO.println s!\"REL why {{l}}\"
 end RelCheck
 ",
