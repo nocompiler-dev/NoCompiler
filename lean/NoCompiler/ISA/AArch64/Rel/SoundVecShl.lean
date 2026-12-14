@@ -1,10 +1,9 @@
-import Std.Tactic.BVDecide
 import NoCompiler.ISA.AArch64.Rel.SoundVecShift
 
 /-!
 `ushl`/`sshl` by a register (`vShlReg`): upstream's lane function (`shlF`, the lambda of
 `simdThreeSame` opcode `01000`) restated in bit-vector operations, the lane term's value
-(`shlRegT_W`), the two equal for 8-, 16- and 32-bit lanes (`shl_lane`, `bv_decide`).
+(`shlRegT_W`), the two equal for 8-, 16- and 32-bit lanes (`shl_lane`: by the shift byte, bit by bit).
 -/
 namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
@@ -107,20 +106,170 @@ theorem and63 (k : BitVec 64) : k.toNat % 64 = (k &&& 63#64).toNat := by
   show _ = k.toNat &&& (2 ^ 6 - 1)
   rw [Nat.and_two_pow_sub_one_eq_mod]
 
-theorem shl_lane (u : Bool) {e : Nat} (he : e = 8 ∨ e = 16 ∨ e = 32) (x y : BitVec 64)
-    (hx : x.toNat < 2 ^ e) (hy : y.toNat < 2 ^ e) :
+theorem and255 (y : BitVec 64) : y &&& 255#64 = BitVec.ofNat 64 (y.toNat % 256) := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_and, BitVec.toNat_ofNat]
+  rw [show (255 : Nat) % 2 ^ 64 = 2 ^ 8 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
+  have := Nat.mod_lt y.toNat (show 256 > 0 by decide); omega
+
+theorem and128_ne (y : BitVec 64) : (y &&& 128#64 != 0#64) = decide (128 ≤ y.toNat % 256) := by
+  have e : y &&& 128#64 = (y &&& 255#64) &&& 128#64 := by
+    rw [BitVec.and_assoc]; rfl
+  rw [e, and255]
+  have hk := Nat.mod_lt y.toNat (show 256 > 0 by decide)
+  generalize y.toNat % 256 = k at hk ⊢
+  revert k
+  set_option maxRecDepth 100000 in decide
+
+theorem neg255 (y : BitVec 64) : (0#64 - y &&& 255#64) = BitVec.ofNat 64 ((256 - y.toNat % 256) % 256) := by
+  rw [and255]; congr 1
+  rw [BitVec.toNat_sub]; simp; have := y.isLt; omega
+
+theorem trunc8 (y : BitVec 64) : BitVec.truncate 8 (BitVec.setWidth 128 y) = BitVec.ofNat 8 (y.toNat % 256) := by
+  apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_setWidth]
+
+
+
+
+theorem ult_ofNat {a b : Nat} (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) :
+    (BitVec.ofNat 64 a).ult (BitVec.ofNat 64 b) = decide (a < b) := by
+  simp only [BitVec.ult, BitVec.toNat_ofNat, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+
+theorem toNat_ofNat_lt {a : Nat} (ha : a < 2 ^ 64) : (BitVec.ofNat 64 a).toNat = a := by
+  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt ha]
+
+/-- shlW with the lane's low byte `k` as a number. -/
+theorem shlW_k (u : Bool) (e : Nat) (he : e ≤ 32) (x y : Word) :
+    shlW u e x y =
+      (if y.toNat % 256 < 128 then
+         (if y.toNat % 256 < e then (x <<< (y.toNat % 256)) &&& BitVec.ofNat 64 (2 ^ e - 1) else 0#64)
+       else if u then (if 256 - y.toNat % 256 < e then x >>> (256 - y.toNat % 256) else 0#64)
+       else (((x <<< (64 - e)).sshiftRight (64 - e)).sshiftRight (min (256 - y.toNat % 256) 63))
+         &&& BitVec.ofNat 64 (2 ^ e - 1)) := by
+  have hk := Nat.mod_lt y.toNat (show 256 > 0 by decide)
+  simp only [shlW]
+  rw [and128_ne, neg255, and255]
+  have e64 : e < 2 ^ 64 := by omega
+  by_cases h : 128 ≤ y.toNat % 256
+  · have hn : (256 - y.toNat % 256) % 256 = 256 - y.toNat % 256 := Nat.mod_eq_of_lt (by omega)
+    rw [hn, if_neg (show ¬ y.toNat % 256 < 128 by omega)]
+    simp only [h, decide_true, cond_true]
+    have hn64 : (256 - y.toNat % 256) < 2 ^ 64 := by omega
+    cases u
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [show (64#64) = BitVec.ofNat 64 64 from rfl, ult_ofNat hn64 (by decide)]
+      by_cases h64 : 256 - y.toNat % 256 < 64
+      · simp only [h64, decide_true, cond_true, toNat_ofNat_lt hn64, Nat.mod_eq_of_lt h64,
+          Nat.min_eq_left (show 256 - y.toNat % 256 ≤ 63 by omega)]
+      · simp only [h64, decide_false, cond_false, Nat.min_eq_right (show 63 ≤ 256 - y.toNat % 256 by omega)]
+        rfl
+    · simp only [↓reduceIte]
+      rw [ult_ofNat hn64 e64]
+      by_cases hne : 256 - y.toNat % 256 < e
+      · simp only [hne, decide_true, cond_true, if_true, toNat_ofNat_lt hn64,
+          Nat.mod_eq_of_lt (show 256 - y.toNat % 256 < 64 by omega)]
+      · simp only [hne, decide_false, cond_false, if_false]
+  · rw [if_pos (show y.toNat % 256 < 128 by omega)]
+    simp only [h, decide_false, cond_false]
+    have hk64 : y.toNat % 256 < 2 ^ 64 := by omega
+    rw [ult_ofNat hk64 e64]
+    by_cases hke : y.toNat % 256 < e
+    · simp only [hke, decide_true, cond_true, if_true, toNat_ofNat_lt hk64,
+        Nat.mod_eq_of_lt (show y.toNat % 256 < 64 by omega)]
+    · simp only [hke, decide_false, cond_false, if_false]
+
+theorem lm128 {e : Nat} (he : e < 128) : (1#128 <<< e) - 1#128 = BitVec.ofNat 128 (2 ^ e - 1) := by
+  apply BitVec.eq_of_toNat_eq
+  have hp : 2 ^ e < 2 ^ 128 := Nat.pow_lt_pow_right (by decide) he
+  have h1 : 1 ≤ 2 ^ e := Nat.one_le_two_pow
+  rw [BitVec.toNat_sub, BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
+  simp only [Nat.shiftLeft_eq, Nat.one_mod_eq_one.mpr (show 2 ^ 128 ≠ 1 by decide), Nat.one_mul]
+  rw [Nat.mod_eq_of_lt hp]
+  generalize 2 ^ e = P at hp h1 ⊢
+  rw [Nat.mod_eq_of_lt (show P - 1 < 2 ^ 128 by omega)]
+  have : (2 ^ 128 - 1 % 2 ^ 128 + P) = (P - 1) + 2 ^ 128 := by
+    rw [Nat.one_mod_eq_one.mpr (by decide)]; omega
+  rw [this, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+
+theorem getLsbD_mask {w e i : Nat} (he : e ≤ w) :
+    (BitVec.ofNat w (2 ^ e - 1)).getLsbD i = (decide (i < w) && decide (i < e)) := by
+  rw [BitVec.getLsbD_ofNat, Nat.testBit_two_pow_sub_one]
+
+theorem msb8 {k : Nat} (hk : k < 256) : (BitVec.ofNat 8 k).msb = decide (128 ≤ k) := by
+  have ht : (BitVec.ofNat 8 k).toNat = k := by rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hk
+  cases h : (BitVec.ofNat 8 k).msb
+  · have := (BitVec.msb_eq_false_iff_two_mul_lt (x := BitVec.ofNat 8 k)).mp h
+    rw [ht] at this; exact (decide_eq_false (by omega)).symm
+  · have := (BitVec.msb_eq_true_iff_two_mul_ge (x := BitVec.ofNat 8 k)).mp h
+    rw [ht] at this; exact (decide_eq_true (by omega)).symm
+
+theorem trunc8' (y : BitVec 64) : BitVec.truncate 8 (BitVec.setWidth 128 y) = BitVec.ofNat 8 (y.toNat % 256) := by
+  apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_setWidth]
+
+theorem neg8 {k : Nat} (hk : k < 256) (h : 128 ≤ k) : (0#8 - BitVec.ofNat 8 k).toNat = 256 - k := by
+  rw [BitVec.toNat_sub, BitVec.toNat_ofNat]
+  show (2 ^ 8 - k % 2 ^ 8 + 0) % 2 ^ 8 = _
+  rw [Nat.mod_eq_of_lt (show k < 2 ^ 8 by omega)]; omega
+
+theorem hi_false {x : BitVec 64} {e : Nat} (hx : x.toNat < 2 ^ e) {j : Nat} (hj : e ≤ j) :
+    x.getLsbD j = false := by
+  rw [BitVec.getLsbD]
+  exact Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) hj))
+
+theorem shl_laneK (u : Bool) {e : Nat} (he : e = 8 ∨ e = 16 ∨ e = 32) (x y : BitVec 64)
+    (hx : x.toNat < 2 ^ e) :
     shlW u e x y = BitVec.ofNat 64 ((shlF u e (x.setWidth 128) (y.setWidth 128)).toNat % 2 ^ e) := by
-  rw [shlF_bv2 u (by omega), ofNat_mod_eq _ _ (by omega)]
-  have h64 : 2 ^ e < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) (by omega)
-  have hx' : x < BitVec.ofNat 64 (2 ^ e) := by
-    rw [BitVec.lt_def, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h64]; exact hx
-  have hy' : y < BitVec.ofNat 64 (2 ^ e) := by
-    rw [BitVec.lt_def, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h64]; exact hy
-  clear hx hy h64
-  rcases he with rfl | rfl | rfl
-  all_goals
-    simp only [shlW, and63, ← BitVec.shiftLeft_eq', ← BitVec.ushiftRight_eq', ← BitVec.sshiftRight_eq']
-    cases u <;> simp only [Bool.true_or, Bool.false_or, ↓reduceIte] <;> bv_decide
+  have he32 : e ≤ 32 := by omega
+  have he0 : 0 < e := by omega
+  rw [shlW_k u e he32, shlF_bv, ofNat_mod_eq _ _ (by omega), trunc8', lm128 (by omega)]
+  have hk := Nat.mod_lt y.toNat (show 256 > 0 by decide)
+  generalize y.toNat % 256 = k at hk ⊢
+  have hxb := fun j (hj : e ≤ j) => hi_false hx hj
+  dsimp only
+  rw [msb8 hk]
+  by_cases h : k < 128
+  · simp only [show decide (128 ≤ k) = false from decide_eq_false (by omega), if_pos h, ↓reduceIte,
+      BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show k < 2 ^ 8 by omega)]
+    by_cases hke : k < e
+    · simp only [hke, ↓reduceIte, if_neg (show ¬ k ≥ e by omega)]
+      apply BitVec.eq_of_getLsbD_eq; intro i hi
+      simp only [BitVec.getLsbD_and, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth, getLsbD_mask (show e ≤ 64 by omega),
+        getLsbD_mask (show e ≤ 128 by omega)]
+      by_cases hie : i < e <;> by_cases hik : i < k <;>
+        simp [hie, hi, hik, Nat.testBit_two_pow_sub_one, show i < 128 by omega,
+          show i - k < 128 by omega]
+    · simp only [hke, ↓reduceIte, if_pos (show k ≥ e by omega)]
+      apply BitVec.eq_of_getLsbD_eq; intro i hi; simp
+  · simp only [show decide (128 ≤ k) = true from decide_eq_true (by omega), if_neg h, neg8 hk (by omega),
+      Bool.true_eq_false, ↓reduceIte]
+    have hn1 : 1 ≤ 256 - k := by omega
+    have hn2 : 256 - k ≤ 128 := by omega
+    generalize 256 - k = n at hn1 hn2 ⊢
+    have hxe : (BitVec.setWidth 128 x).getLsbD (e - 1) = x.getLsbD (e - 1) := by
+      simp [BitVec.getLsbD_setWidth]; omega
+    rw [hxe]
+    cases u <;> cases hb : x.getLsbD (e - 1) <;> by_cases hne : n < e <;>
+      simp only [hne, hb, Bool.true_or, Bool.false_or, Bool.not_true, Bool.not_false, ↓reduceIte,
+        Bool.false_eq_true, ge_iff_le, show (e ≤ n) = ¬ (n < e) from propext Nat.not_lt.symm,
+        not_true_eq_false, not_false_eq_true] <;>
+      apply BitVec.eq_of_getLsbD_eq <;> intro i hi <;>
+      simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_sshiftRight,
+        BitVec.getLsbD_shiftLeft, BitVec.getLsbD_or, BitVec.getLsbD_and, getLsbD_mask (show e ≤ 64 by omega),
+        getLsbD_mask (show e ≤ 128 by omega), BitVec.msb_sshiftRight, BitVec.msb_shiftLeft, BitVec.getLsbD_zero] <;>
+      simp [hi, show i < 128 by omega] <;>
+      (try simp only [BitVec.getMsbD, show 64 - 1 - (64 - e) = e - 1 by omega, hb,
+        show 64 - e < 64 by omega, decide_true, Bool.true_and]) <;>
+      by_cases hm : n ≤ 63 <;> by_cases h1 : i < e <;>
+      simp (disch := omega) only [hm, h1, Nat.min_def, if_true, if_false, ↓reduceIte, decide_eq_true,
+        decide_eq_false, hxb, hb, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.not_true,
+        Bool.not_false, Bool.and_self, Bool.false_eq_true, imp_false, not_false_eq_true, ite_true, ite_false,
+        decide_true, decide_false]
+    all_goals (repeat' split) <;> (try rw [hxb _ (by omega)]) <;> (try simp (disch := omega) [decide_eq_true, decide_eq_false]) <;> (try omega)
+
+theorem shl_lane (u : Bool) {e : Nat} (he : e = 8 ∨ e = 16 ∨ e = 32) (x y : BitVec 64)
+    (hx : x.toNat < 2 ^ e) (_hy : y.toNat < 2 ^ e) :
+    shlW u e x y = BitVec.ofNat 64 ((shlF u e (x.setWidth 128) (y.setWidth 128)).toNat % 2 ^ e) :=
+  shl_laneK u he x y hx
 
 theorem W_ite' (ρ : Env) (c a b : Tm) : (Tm.ite c a b).W ρ = bif c.B ρ then a.W ρ else b.W ρ := by
   unfold Tm.W Tm.B
