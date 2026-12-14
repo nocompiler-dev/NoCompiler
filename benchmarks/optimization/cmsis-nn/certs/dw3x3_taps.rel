@@ -1,4 +1,5 @@
 # identity certificate: 7 cuts at the loop heads of [0x1828c, 0x18878)
+frame 352
 outs x0
 zone 0
 pre ld(M0, 0x3180) == 0x1000000018

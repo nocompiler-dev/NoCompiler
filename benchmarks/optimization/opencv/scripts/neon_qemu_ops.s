@@ -44,3 +44,14 @@ uadalp v0.8h, v1.16b
 sadalp v0.2d, v1.4s
 uadalp v0.1d, v1.2s
 sadalp v0.4s, v0.8h
+ushl v0.4s, v1.4s, v2.4s
+sshl v0.4s, v1.4s, v2.4s
+ushl v0.2s, v1.2s, v2.2s
+sshl v0.2d, v1.2d, v2.2d
+ushl v0.8h, v1.8h, v2.8h
+sshl v0.16b, v1.16b, v2.16b
+ssra v0.4s, v1.4s, #24
+usra v0.8h, v1.8h, #3
+ssra v0.16b, v1.16b, #8
+usra v0.2s, v1.2s, #31
+ssra v0.2d, v1.2d, #1
