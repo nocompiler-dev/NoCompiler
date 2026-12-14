@@ -790,6 +790,61 @@ theorem normB_W (ρ : Env) (t : Tm) : (normB t).W ρ = t.W ρ := by
 end
 
 
+theorem pathLits_sound {ρ : Env} {P : Path} (hP : P.Holds ρ) :
+    ∀ q ∈ pathLits P, q.1.W ρ = q.2 := by
+  intro q hq
+  simp only [pathLits, List.mem_filterMap] at hq
+  obtain ⟨⟨f, b⟩, hm, hf⟩ := hq
+  have hB := hP _ hm
+  split at hf
+  · rename_i _ e z heq
+    simp only [Prod.mk.injEq] at heq
+    obtain ⟨rfl, rfl⟩ := heq
+    split at hf
+    · subst_vars
+      split at hf
+      · rename_i c k t hl
+        split at hf
+        · subst_vars
+          cases hf
+          simp only [Tm.B_br, evalBr, Tm.W_lit, beq_iff_eq] at hB
+          have := lin_eval ρ e
+          rw [hl, hB] at this
+          simp only [LinW.eval, LinW.evalT] at this
+          show t.W ρ = -c
+          generalize Tm.W ρ t = x at this ⊢
+          bv_decide
+        · cases hf
+      · cases hf
+    · cases hf
+  · cases hf
+
+theorem litSubst_hit {ρ : Env} {L : List (Tm × Word)} (hL : ∀ q ∈ L, q.1.W ρ = q.2) {t : Tm}
+    {q : Tm × Word} (h : L.find? (fun q => q.1 == t && t.isW) = some q) :
+    (Tm.lit q.2).eval ρ = t.eval ρ := by
+  have hm := List.mem_of_find?_eq_some h
+  have hp := List.find?_some h
+  simp only [Bool.and_eq_true, beq_iff_eq] at hp
+  obtain ⟨h1, hw⟩ := hp
+  rw [Tm.eval_of_isW hw, ← hL q hm, h1]; rfl
+
+theorem litSubst_eval {ρ : Env} {L : List (Tm × Word)} (hL : ∀ q ∈ L, q.1.W ρ = q.2) :
+    ∀ t : Tm, (litSubst L t).eval ρ = t.eval ρ := by
+  intro t
+  induction t <;>
+  · unfold litSubst
+    cases h : L.find? _ with
+    | some q => exact litSubst_hit hL h
+    | none => simp only [h, Tm.eval, Tm.B, Tm.W, Tm.M, *]
+
+theorem litsP_W {ρ : Env} {P : Path} (hP : P.Holds ρ) (t : Tm) : (litsP P t).W ρ = t.W ρ := by
+  simp only [litsP]
+  split
+  · rfl
+  · rw [Tm.W, litSubst_eval (pathLits_sound hP)]; rfl
+
+
+
 theorem eqUnder_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {ρ : Env} :
     ∀ n P a b, eqUnder dec n P a b = true → P.Holds ρ → a.W ρ = b.W ρ := by
   intro n
@@ -802,10 +857,11 @@ theorem eqUnder_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) 
     · have := congrArg (Tm.W ρ) h
       rwa [norm_W, norm_W] at this
     · have := congrArg (Tm.W ρ) h
-      rwa [normB_W, normB_W, norm_W, norm_W, simpP_W hdec hP, simpP_W hdec hP] at this
+      rwa [normB_W, normB_W, norm_W, norm_W, simpP_W hdec hP, simpP_W hdec hP, litsP_W hP,
+        litsP_W hP] at this
     · have := hdec ρ P _ true h hP
       rw [norm_B, Tm.B_br, evalBr, beq_iff_eq, normB_W, normB_W, norm_W, norm_W, simpP_W hdec hP,
-        simpP_W hdec hP] at this
+        simpP_W hdec hP, litsP_W hP, litsP_W hP] at this
       exact this
     · split at h
       · rename_i c _

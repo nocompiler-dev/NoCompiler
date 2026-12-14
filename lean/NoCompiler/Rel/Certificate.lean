@@ -439,6 +439,43 @@ def iteOccUpTo (k : Nat) : Tm → Nat → Nat
 def splitCond (a b : Tm) : Option Tm :=
   if iteOccUpTo 128 b (iteOccUpTo 128 a 0) > 128 then none else iteCond a <|> iteCond b
 
+/-- The constants the path fixes: `(t, c)` for a condition `lin e = 0` on it whose sum is the one
+    atom `t` with coefficient 1 (`t = c`, `pathLits_sound`). -/
+def pathLits (P : Path) : List (Tm × Word) :=
+  P.filterMap fun q =>
+    match q with
+    | (.br .beq e (.lit z), true) =>
+      if z = 0 then
+        match lin e with
+        | ⟨c, [(k, t)]⟩ => if k = 1 then some (t, -c) else none
+        | _ => none
+      else none
+    | _ => none
+
+/-- `t` with each word subterm the list fixes replaced by its constant. -/
+def litSubst (L : List (Tm × Word)) (t : Tm) : Tm :=
+  match L.find? (fun q => q.1 == t && t.isW) with
+  | some q => .lit q.2
+  | none =>
+    match t with
+    | .rop op a b => .rop op (litSubst L a) (litSubst L b)
+    | .rwop op a b => .rwop op (litSubst L a) (litSubst L b)
+    | .uop op a => .uop op (litSubst L a)
+    | .sh op a n => .sh op (litSubst L a) n
+    | .shw op a n => .shw op (litSubst L a) n
+    | .ld op m a => .ld op (litSubst L m) (litSubst L a)
+    | .ite c a b => .ite (litSubst L c) (litSubst L a) (litSubst L b)
+    | .br op a b => .br op (litSubst L a) (litSubst L b)
+    | .bnot c => .bnot (litSubst L c)
+    | .b2w c => .b2w (litSubst L c)
+    | .st w m a v => .st w (litSubst L m) (litSubst L a) (litSubst L v)
+    | t => t
+
+/-- `litSubst` with the path's constants (`t` itself when it fixes none). -/
+def litsP (P : Path) (t : Tm) : Tm :=
+  let L := pathLits P
+  if L.isEmpty then t else litSubst L t
+
 /-- The low 32 bits of a word term as those of `lwu(m, p) <<< s`: `(s, m, p)` (`lo32_bit`). Sees
     through a mask `0xffffffff`, a product with a power of two, an `or` with a part of zero low 32
     bits (`loB`), `addw _ 0`, and the high half `srli _ 32` of a join `x ||| 2^32 * y` (`hiB x ≤ 32`). -/
@@ -492,8 +529,8 @@ def eqUnder (dec : Path → Tm → Option Bool) : Nat → Path → Tm → Tm →
   | 0, _, _, _ => false
   | n + 1, P, a, b =>
     norm a == norm b ||
-    let a' := normB (norm (simpP dec P a))
-    let b' := normB (norm (simpP dec P b))
+    let a' := normB (norm (simpP dec P (litsP P a)))
+    let b' := normB (norm (simpP dec P (litsP P b)))
     a' == b' || dec P (norm (.br .beq a' b')) == some true ||
       match splitCond a' b' with
       | some c =>

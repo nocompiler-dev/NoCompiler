@@ -377,6 +377,76 @@ fn ite_cond(t: &P) -> Option<P> {
     }
 }
 
+/// Lean `pathLits`: `(t, c)` for a condition `lin e == 0` on the path whose sum is the one atom
+/// `t` with coefficient 1 (`t = c`).
+fn path_lits(p: &[(P, bool)]) -> Vec<(P, u64)> {
+    p.iter()
+        .filter_map(|(q, b)| match &**q {
+            Tm::Br(BrOp::Beq, e, z) if *b && z.as_lit() == Some(0) => {
+                let l = crate::symbolic::arithmetic::norm::lin(e);
+                match l.ts.as_slice() {
+                    [(1, t)] => Some((t.clone(), l.c.wrapping_neg())),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Lean `litSubst`: each word subterm the list fixes replaced by its constant (memoized over the
+/// shared term).
+fn lit_subst(l: &[(P, u64)], t: &P, memo: &mut HashMap<*const Tm, P>) -> P {
+    if let Some(r) = memo.get(&Rc::as_ptr(t)) {
+        return r.clone();
+    }
+    let r = if let Some((_, c)) = l.iter().find(|(k, _)| Rc::ptr_eq(k, t) && t.is_w()) {
+        lit(*c)
+    } else {
+        let mut s = |x: &P| lit_subst(l, x, memo);
+        match &**t {
+            Tm::Rop(o, a, b) => rop(*o, &s(a), &s(b)),
+            Tm::Rwop(o, a, b) => rwop(*o, &s(a), &s(b)),
+            Tm::Uop(o, a) => mk(Tm::Uop(*o, s(a))),
+            Tm::Sh(o, a, n) => sh(*o, &s(a), *n),
+            Tm::Shw(o, a, n) => mk(Tm::Shw(*o, s(a), *n)),
+            Tm::Ld(o, m, a) => {
+                let m = s(m);
+                ld(*o, &m, &s(a))
+            }
+            Tm::Ite(c, a, b) => {
+                let c = s(c);
+                let a = s(a);
+                ite(&c, &a, &s(b))
+            }
+            Tm::Br(o, a, b) => {
+                let a = s(a);
+                br(*o, &a, &s(b))
+            }
+            Tm::Bnot(c) => bnot(&s(c)),
+            Tm::B2w(c) => b2w(&s(c)),
+            Tm::St(w, m, a, v) => {
+                let m = s(m);
+                let a = s(a);
+                st(*w, &m, &a, &s(v))
+            }
+            _ => t.clone(),
+        }
+    };
+    memo.insert(Rc::as_ptr(t), r.clone());
+    r
+}
+
+/// Lean `litsP`: `litSubst` with the path's constants.
+fn lits_p(p: &[(P, bool)], t: &P) -> P {
+    let l = path_lits(p);
+    if l.is_empty() {
+        t.clone()
+    } else {
+        lit_subst(&l, t, &mut HashMap::new())
+    }
+}
+
 /// Lean `lo32`: the low 32 bits of a word term as those of `lwu(m, p) << s`: `(s, m, p)`.
 fn lo32(t: &P) -> Option<(u64, P, P)> {
     use crate::symbolic::term::{LdOp, RWOp};
@@ -476,8 +546,8 @@ pub(crate) fn eq_under(dec: &Dec, n: usize, p: &[(P, bool)], a: &P, b: &P) -> bo
     if Rc::ptr_eq(&norm(a), &norm(b)) {
         return true;
     }
-    let a2 = norm_b(&norm(&simp_p(dec, p, a)));
-    let b2 = norm_b(&norm(&simp_p(dec, p, b)));
+    let a2 = norm_b(&norm(&simp_p(dec, p, &lits_p(p, a))));
+    let b2 = norm_b(&norm(&simp_p(dec, p, &lits_p(p, b))));
     if Rc::ptr_eq(&a2, &b2) || dec.dec(p, &br(BrOp::Beq, &a2, &b2)) == Some(true) {
         return true;
     }
