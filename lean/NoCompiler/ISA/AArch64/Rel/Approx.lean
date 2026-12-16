@@ -349,11 +349,12 @@ theorem checkWithF_sound {dec : Path → Tm → Option Bool} (hdec : DecSound de
       have hA : ∀ A ∈ S.outs, A.W env = A.W (entryEnv (M := mach) s) := fun A hA =>
         regOnly_W (fun i hi => by rw [ctx.regs i hi]; simp [entryEnv, Gen.regN, hi]) A (hreg A hA)
       -- an output's two terms, checked by `outOk`: finite and within `eps`
-      have hO : ∀ t tL tR, ApproxRms.outOkF (decLem X.lemmas dec) X S.normed path t tL tR = true →
+      have hO0 : ∀ (P' : Path), P'.Holds env → ∀ t tL tR,
+          ApproxRms.outOkF0 (decLem X.lemmas dec) X S.normed P' t tL tR = true →
           ∃ vL vR, valW S.dbl (tL.W env) = some vL ∧ valW S.dbl (tR.W env) = some vR ∧
             t.Ok vL vR := by
-        intro t tL tR ho
-        simp only [ApproxRms.outOkF, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at ho
+        intro P' hP' t tL tR ho
+        simp only [ApproxRms.outOkF0, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at ho
         rcases ho with ho | ⟨⟨hrel, heps⟩, ho⟩
         rotate_left
         · -- the square root of a mean after the loop
@@ -365,7 +366,7 @@ theorem checkWithF_sound {dec : Path → Tm → Option Bool} (hdec : DecSound de
             rw [hl'] at hl2; cases hl2
             obtain ⟨vL, vR, h1, h2, h3⟩ := ApproxRms.rmsOut_sound hdec' (S := S.normed)
               (by rw [loopStatic_normed]; exact hs) (hI L C hl' hC) (hZ L C hl' hC) (ufSpec_of hu)
-              hu hr hpath ho
+              hu hr hP' ho
             exact ⟨vL, vR, h1, h2, Tol.ok_of_abs hrel (Rat.le_trans h3 heps)⟩
           · cases ho
         simp only [outOk, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at ho
@@ -380,9 +381,24 @@ theorem checkWithF_sound {dec : Path → Tm → Option Bool} (hdec : DecSound de
             obtain ⟨L', hl2, hs, -⟩ := hloop C hC
             rw [hl'] at hl2; cases hl2
             obtain ⟨vL, vR, h1, h2, h3⟩ := pairOut_sound hdec' (S := S.normed)
-              (by rw [loopStatic_normed]; exact hs) (hI L C hl' hC) (ufSpec_of hu) hr hpath ho
+              (by rw [loopStatic_normed]; exact hs) (hI L C hl' hC) (ufSpec_of hu) hr hP' ho
             exact ⟨vL, vR, h1, h2, Tol.ok_of_abs hrel (Rat.le_trans h3 heps)⟩
           · cases ho
+      -- an output selected by a condition (`fcsel`): each case on the path extended by it
+      have hO : ∀ t tL tR, ApproxRms.outOkF (decLem X.lemmas dec) X S.normed path t tL tR = true →
+          ∃ vL vR, valW S.dbl (tL.W env) = some vL ∧ valW S.dbl (tR.W env) = some vR ∧
+            t.Ok vL vR := by
+        intro t tL tR ho
+        simp only [ApproxRms.outOkF, Bool.or_eq_true] at ho
+        rcases ho with ho | ho
+        · exact hO0 path hpath t tL tR ho
+        · exact ApproxRms.iteOut_sound (G := fun x y => ∃ vL vR, valW S.dbl x = some vL ∧
+            valW S.dbl y = some vR ∧ t.Ok vL vR)
+            (fun P' x y hP' h => by
+              obtain ⟨vL, vR, h1, h2, h3⟩ := hO0 P' hP' t _ _ h
+              have e : S.normed.dbl = S.dbl := rfl
+              rw [e, low32_val, nf_W] at h1 h2
+              exact ⟨vL, vR, h1, h2, h3⟩) hpath ho
       have hE : ∀ t, regOnly t = true → t.W env = t.W (entryEnv (M := mach) s) := fun t ht =>
         regOnly_W (fun i hi => by rw [ctx.regs i hi]; simp [entryEnv, Gen.regN, hi]) t ht
       simp only [memOk, Bool.or_eq_true, Bool.and_eq_true] at hmem
@@ -715,8 +731,12 @@ def boundA (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word)
     if F.aout.isSome then none else
     let S := F.normed
     let needs := (finalsA dec cL DL eL cR DR eR (withLoopFacts X F)).flatMap fun (L, R, P) =>
-      S.outs.map (fun A => outNeed dec X S P (low32 S.dbl (nf (.ld (ldOfWidth S.w) L.mem A)))
-          (low32 S.dbl (nf (.ld (ldOfWidth S.w) R.mem A)))) ++
+      S.outs.map (fun A =>
+        let tL := low32 S.dbl (nf (.ld (ldOfWidth S.w) L.mem A))
+        let tR := low32 S.dbl (nf (.ld (ldOfWidth S.w) R.mem A))
+        minO (outNeed dec X S P tL tR) (match S.loop, X.cuts with
+          | some Lp, C :: _ => ApproxRms.rmsNeed dec S Lp C P tL tR
+          | _, _ => none)) ++
         S.vouts.map fun q => outNeed dec X S P (low32 S.dbl (rdL L q.1 S.e q.2))
           (low32 S.dbl (rdL R q.1 S.e q.2))
     needs.foldl (fun acc n => match acc, n with

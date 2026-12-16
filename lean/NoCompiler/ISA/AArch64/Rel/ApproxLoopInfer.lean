@@ -357,7 +357,7 @@ def approxLoop (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) (X : Cert) (S : ASp
   let cslots : List Nat := (List.range 32).flatMap fun j => [64 + 17 * j + 1, 64 + 17 * j + 2]
   -- (a cut variable each, `xregOk` takes no literal, with the fact that it is the constant)
   let cst0 : List (Nat × Tm) := if isMap then [] else cslots.filterMap fun k =>
-    if (keep ++ xl ++ xlB).any (·.1 == k) then none else
+    if (keep ++ xl ++ xlB ++ xr ++ xrB ++ dupR).any (·.1 == k) then none else
     match cstOf entL k, cstOf entR k with
     | some p, some q => if p.2 == q.2 then some p else none
     | _, _ => none
@@ -433,7 +433,7 @@ def approxLoop (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) (X : Cert) (S : ASp
       | .var v => some v | _ => none
     let cands : List Tm := (Cx.regsL.map (fun (q : Reg × Tm) => q.2)).eraseDups ++ extra
     let keepV0 := fun (regsR : List (Reg × Tm)) (v : Nat) =>
-      usedL.contains v || v < 32 || (as ++ bs).contains v ||
+      usedL.contains v || v < 32 || (as ++ bs ++ zs).contains v ||
         regsR.any (fun (q : Reg × Tm) => q.2 == .var v)
     let fresh := fun (regsR : List (Reg × Tm)) => regsR.filterMap fun (q : Reg × Tm) =>
       match q.2 with
@@ -495,8 +495,8 @@ def approxLoop (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) (X : Cert) (S : ASp
     -- a reduction: the accumulators as at the vector loop's cut, fewer than `u` elements left
     -- (the lanes merged before, `ALoop.uX`)
     else { B1 with
-      vars := B1.vars ++ as ++ bs, xregsL := xlB ++ keep, xregsR := xrB ++ keep,
-      facts := B1.facts ++ [live] ++ cle ++ [.br .bltu (.var c) (.lit (BitVec.ofNat 64 u))] ++ fs })
+      vars := B1.vars ++ as ++ bs ++ zs, xregsL := xlB ++ keep ++ cstL, xregsR := xrB ++ keep ++ cstL,
+      facts := B1.facts ++ [live] ++ cle ++ [.br .bltu (.var c) (.lit (BitVec.ofNat 64 u))] ++ fs ++ cstF })
   -- (a reduction with a remainder likewise: its vector counter)
   -- (clang -O3 keeps a map loop's pointers 16 bytes ahead, `ldp q0, q1, [x15, #-16]`; an
   -- unrolled reduction's one element ahead, `ldur s1, [x12, #-4]; ldr s1, [x12], #8`, CMSIS's

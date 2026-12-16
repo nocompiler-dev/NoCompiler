@@ -123,11 +123,11 @@ def rmsWhy (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C : Cut)
   | none, some (_, mR, _, _) =>
     s!"rms: left 0 {eqUnder dec 4 P tL (.lit 0)}, nonneg {ApproxRms.nonnegIn S.dbl P mR}, " ++
       s!"negatives {(ApproxRms.negIn S.dbl P).length}" ++
-      ((ApproxRms.negIn S.dbl P).head?.map (fun mL => s!", {pair mL mR true false}")).getD ""
+      ((ApproxRms.negIn S.dbl P).head?.map (fun mL => s!", {pair mL mR true false}, zeroPair {ApproxRms.sqrtZeroPair dec S L C P (zr mL) (zr mR)}")).getD ""
   | some (_, mL, _, _), none =>
     s!"rms: right 0 {eqUnder dec 4 P tR (.lit 0)}, nonneg {ApproxRms.nonnegIn S.dbl P mL}, " ++
       s!"negatives {(ApproxRms.negIn S.dbl P).length}" ++
-      ((ApproxRms.negIn S.dbl P).head?.map (fun mR => s!", {pair mL mR false true}")).getD ""
+      ((ApproxRms.negIn S.dbl P).head?.map (fun mR => s!", {pair mL mR false true}, zeroPair {ApproxRms.sqrtZeroPair dec S L C P (zr mL) (zr mR)}")).getD ""
   | _, _ => s!"rms: zeros {eqUnder dec 4 P tL (.lit 0)}/{eqUnder dec 4 P tR (.lit 0)}"
 
 /-- Why `approxFinal` fails at two returns. -/
@@ -140,6 +140,14 @@ def finalWhy (dec : Path → Tm → Option Bool) (X : Cert) (S : AFull) (σL σR
     some (s!"output {tmLean A}: {tmLean (norm tL)} vs {tmLean (norm tR)}" ++
       match S.loop, X.cuts with
       | some L, C :: _ => s!"; {pairWhy dec S L C P tL tR}; {rmsWhy dec S L C P tL tR}" ++
+          (match ApproxRms.iteOf tR with
+           | some (c, a, b) =>
+             let f := fun (bv : Bool) (x : Tm) =>
+               let P' := (c, bv) :: P
+               let x' := low32 S.dbl (nf x)
+               s!"; fcsel {bv}: ok {ApproxRms.outOkF0 dec X S P' (S.tolM A) tL x'}, live {proves dec P' L.live}/{remLive dec L P'}, rel {decide (0 ≤ (S.tolM A).rel)}/{decide (S.eps ≤ (S.tolM A).abs)}, {rmsWhy dec S L C P' tL x'}; one {ApproxRms.rmsOut dec S L C P' tL x'}: {rmsWhy dec S L.one C P' tL x'}; pair1 {pairWhy dec S L.one C P' tL x'}"
+             f true a ++ f false b
+           | none => "") ++
           (if L.rem then s!"; one element: {pairWhy dec S L.one C P tL tR}" else "")
       | _, _ => "")
   let mem := if memOk dec X S P σL.mem σR.mem then [] else ["memories (memOk)"]

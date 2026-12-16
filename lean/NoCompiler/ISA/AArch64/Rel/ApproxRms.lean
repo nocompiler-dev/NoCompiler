@@ -318,13 +318,58 @@ def sqrtPair (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C : Cu
   match pairNeedD dec S L C P mL mR with
   | some e =>
     pairOutD dec { S with eps := e } L C P mL mR &&
-      match magK (loopRng S L C) S.dbl mL, magK (loopRng S L C) S.dbl mR with
-      | some BL, some BR =>
+      -- a side's magnitude, or the other's plus `e`
+      let lock := fun (BL BR : Rat) =>
         match sqrtLockB S.dbl e (if z then 0 else BL) (if zR then 0 else BR) with
         | some d => decide (d ≤ S.eps)
         | none => false
-      | _, _ => false
+      match magK (loopRng S L C) S.dbl mL, magK (loopRng S L C) S.dbl mR with
+      | some BL, some BR => lock BL BR
+      | some BL, none => lock BL (BL + e)
+      | none, some BR => lock (BR + e) BR
+      | none, none => false
   | none => false
+
+theorem mag_of {xL xR e B : Rat} (h1 : xL.abs ≤ B) (h2 : (xL - xR).abs ≤ e) : xR.abs ≤ B + e := by
+  have t := abs_sub_tri 0 xL xR
+  rw [show (0 : Rat) - xR = -xR by grind, show (0 : Rat) - xL = -xL by grind, abs_neg', abs_neg'] at t
+  grind
+
+theorem mag_of' {xL xR e B : Rat} (h1 : xR.abs ≤ B) (h2 : (xL - xR).abs ≤ e) : xL.abs ≤ B + e := by
+  have t := abs_sub_tri 0 xR xL
+  rw [show (0 : Rat) - xR = -xR by grind, show (0 : Rat) - xL = -xL by grind, abs_neg', abs_neg',
+    show xR - xL = -(xL - xR) by grind, abs_neg'] at t
+  grind
+
+/-- One side's output `0` (its mean negative): the other's mean `x` is in `[0, e]` for the
+    means' difference bound `e`, which then bounds it (no magnitude of its own needed). -/
+def sqrtZeroPair (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C : Cut) (P : Path)
+    (mL mR : Tm) : Bool :=
+  match pairNeedD dec S L C P mL mR with
+  | some e =>
+    pairOutD dec { S with eps := e } L C P mL mR &&
+      match sqrtLockB S.dbl e 0 e with
+      | some d => decide (d ≤ S.eps)
+      | none => false
+  | none => false
+
+theorem sqrtZeroPair_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {S : AFull}
+    {L : ALoop} {C : Cut} {P : Path} {ρ : Env} {mL mR : Tm} (hs : loopStatic S L C = true)
+    (hI : LInv S L C ρ) (hu : UfSpec ρ.u) (h0 : RangesOk ρ S.dbl S.rng) (hP : P.Holds ρ)
+    (h : sqrtZeroPair dec S L C P mL mR = true) :
+    ∃ xL xR e d, valW S.dbl (mL.W ρ) = some xL ∧ valW S.dbl (mR.W ρ) = some xR ∧
+      (xL - xR).abs ≤ e ∧ sqrtLockB S.dbl e 0 e = some d ∧ d ≤ S.eps := by
+  unfold sqrtZeroPair at h
+  split at h
+  · rename_i e he
+    simp only [Bool.and_eq_true] at h
+    obtain ⟨h1, h2⟩ := h
+    obtain ⟨xL, xR, hxL, hxR, hd⟩ := pairOutD_sound (S := { S with eps := e }) hdec hs hI hu h0 hP h1
+    split at h2
+    · rename_i d hdd
+      exact ⟨xL, xR, e, d, hxL, hxR, hd, hdd, by simpa using h2⟩
+    · cases h2
+  · cases h
 
 /-- An output after the loop that is the square root of a mean (CMSIS's `arm_rms_f32`:
     `fcmp s1, #0.0; b.lt` skips it, the output then `0`): both square roots, or one side's `0`
@@ -337,9 +382,9 @@ def rmsOut0 (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C : Cut
     | some (_, mL, _, _), some (_, mR, _, _) =>
       nonnegIn S.dbl P mL && nonnegIn S.dbl P mR && sqrtPair dec S L C P (ldRw (zoneLd dec S L C P) mL) (ldRw (zoneLd dec S L C P) mR) false
     | none, some (_, mR, _, _) =>
-      eqUnder dec 4 P tL (.lit 0) && nonnegIn S.dbl P mR && (negIn S.dbl P).any fun mL => sqrtPair dec S L C P (ldRw (zoneLd dec S L C P) mL) (ldRw (zoneLd dec S L C P) mR) true
+      eqUnder dec 4 P tL (.lit 0) && nonnegIn S.dbl P mR && (negIn S.dbl P).any fun mL => sqrtZeroPair dec S L C P (ldRw (zoneLd dec S L C P) mL) (ldRw (zoneLd dec S L C P) mR)
     | some (_, mL, _, _), none =>
-      eqUnder dec 4 P tR (.lit 0) && nonnegIn S.dbl P mL && (negIn S.dbl P).any fun mR => sqrtPair dec S L C P (ldRw (zoneLd dec S L C P) mL) (ldRw (zoneLd dec S L C P) mR) false true
+      eqUnder dec 4 P tR (.lit 0) && nonnegIn S.dbl P mL && (negIn S.dbl P).any fun mR => sqrtZeroPair dec S L C P (ldRw (zoneLd dec S L C P) mL) (ldRw (zoneLd dec S L C P) mR)
     -- both outputs 0 (a negative mean on both sides: the result register's constant)
     | _, _ => eqUnder dec 4 P tL (.lit 0) && eqUnder dec 4 P tR (.lit 0) && decide (0 ≤ S.eps)
 
@@ -356,16 +401,32 @@ theorem sqrtPair_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec)
     simp only [Bool.and_eq_true] at h
     obtain ⟨h1, h2⟩ := h
     obtain ⟨xL, xR, hxL, hxR, hd⟩ := pairOutD_sound (S := { S with eps := e }) hdec hs hI hu h0 hP h1
-    split at h2
-    · rename_i BL BR hBL hBR
-      obtain ⟨xL', hxL', bL⟩ := magK_sound hr hu.1 hu.2.2 hBL
-      obtain ⟨xR', hxR', bR⟩ := magK_sound hr hu.1 hu.2.2 hBR
-      rw [hxL] at hxL'; cases hxL'
-      rw [hxR] at hxR'; cases hxR'
+    have fin : ∀ {BL BR : Rat}, xL.abs ≤ BL → xR.abs ≤ BR →
+        (match sqrtLockB S.dbl e (if z then 0 else BL) (if zR then 0 else BR) with
+          | some d => decide (d ≤ S.eps) | none => false) = true →
+        ∃ xL' xR' e' BL BR d, valW S.dbl (mL.W ρ) = some xL' ∧ valW S.dbl (mR.W ρ) = some xR' ∧
+          (xL' - xR').abs ≤ e' ∧ xL'.abs ≤ BL ∧ xR'.abs ≤ BR ∧
+          sqrtLockB S.dbl e' (if z then 0 else BL) (if zR then 0 else BR) = some d ∧ d ≤ S.eps := by
+      intro BL BR bL bR h2
       split at h2
       · rename_i d hdd
         exact ⟨xL, xR, e, BL, BR, d, hxL, hxR, hd, bL, bR, hdd, by simpa using h2⟩
       · cases h2
+    have mk : ∀ {B : Rat} {t : Tm} {x : Rat}, valW S.dbl (t.W ρ) = some x →
+        magK (loopRng S L C) S.dbl t = some B → x.abs ≤ B := by
+      intro B t x hx hB
+      obtain ⟨x', hx', b⟩ := magK_sound hr hu.1 hu.2.2 hB
+      rw [hx] at hx'; cases hx'
+      exact b
+    split at h2
+    · rename_i BL BR hBL hBR
+      exact fin (mk hxL hBL) (mk hxR hBR) h2
+    · rename_i BL hBL _
+      have bL := mk hxL hBL
+      exact fin bL (mag_of bL (by simpa using hd)) h2
+    · rename_i BR _ hBR
+      have bR := mk hxR hBR
+      exact fin (mag_of' bR (by simpa using hd)) bR h2
     · cases h2
   · cases h
 
@@ -408,15 +469,14 @@ theorem rmsOut0_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) 
     simp only [Bool.and_eq_true, List.any_eq_true] at h
     obtain ⟨⟨hz, nR⟩, mL, hmL, hp⟩ := h
     have hz := eqUnder_sound hdec 4 P _ _ hz hP
-    obtain ⟨xL, xR, e, BL, BR, d, hxL, hxR, he, -, aR, hd, hde⟩ :=
-      sqrtPair_sound hdec hs hI hu h0 hP hr hp
+    obtain ⟨xL, xR, e, d, hxL, hxR, he, hd, hde⟩ :=
+      sqrtZeroPair_sound hdec hs hI hu h0 hP hp
     rw [ldRw_W ρ _ hzl] at hxL hxR
     have hneg := negIn_sound hfp hmL hP hxL
     have hR0 := nonnegIn_sound hfp nR hP hxR
     have hxe : xR ≤ e := by
       have := Rat.le_trans (neg_le_abs _) he; grind
-    simp only [ite_true] at hd
-    obtain ⟨rR, h2, h3⟩ := sqrtZero_sound (bR := bR) (cR := cR) hu1 hsR hxR hR0 (abs_le aR) hxe hd
+    obtain ⟨rR, h2, h3⟩ := sqrtZero_sound (bR := bR) (cR := cR) hu1 hsR hxR hR0 hxe hxe hd
     exact ⟨0, rR, by rw [hz]; exact Approx.valW_zero S.dbl, h2, Rat.le_trans h3 hde⟩
   · -- the right's output 0
     rename_i kL mL bL cL hL hR
@@ -424,16 +484,14 @@ theorem rmsOut0_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) 
     simp only [Bool.and_eq_true, List.any_eq_true] at h
     obtain ⟨⟨hz, nL⟩, mR, hmR, hp⟩ := h
     have hz := eqUnder_sound hdec 4 P _ _ hz hP
-    obtain ⟨xL, xR, e, BL, BR, d, hxL, hxR, he, aL, -, hd, hde⟩ :=
-      sqrtPair_sound hdec hs hI hu h0 hP hr hp
+    obtain ⟨xL, xR, e, d, hxL, hxR, he, hd, hde⟩ :=
+      sqrtZeroPair_sound hdec hs hI hu h0 hP hp
     rw [ldRw_W ρ _ hzl] at hxL hxR
     have hneg := negIn_sound hfp hmR hP hxR
     have hL0 := nonnegIn_sound hfp nL hP hxL
     have hxe : xL ≤ e := by
       have := Rat.le_trans (le_abs _) he; grind
-    simp only [ite_true, ite_false, Bool.false_eq_true] at hd
-    rw [sqrtLockB_comm] at hd
-    obtain ⟨rL, h2, h3⟩ := sqrtZero_sound (bR := bL) (cR := cL) hu1 hsL hxL hL0 (abs_le aL) hxe hd
+    obtain ⟨rL, h2, h3⟩ := sqrtZero_sound (bR := bL) (cR := cL) hu1 hsL hxL hL0 hxe hxe hd
     refine ⟨rL, 0, h2, by rw [hz]; exact Approx.valW_zero S.dbl, ?_⟩
     rw [show rL - 0 = -(0 - rL) by grind, abs_neg']
     exact Rat.le_trans h3 hde
@@ -444,11 +502,52 @@ theorem rmsOut0_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) 
     refine ⟨0, 0, by rw [h1]; exact Approx.valW_zero S.dbl, by rw [h2]; exact Approx.valW_zero S.dbl, ?_⟩
     rw [show (0 : Rat) - 0 = 0 by grind]; exact he
 
+/-- `sqrtPair`'s bound without `ε` (for the report's `bound`, not proved). -/
+def sqrtNeed (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C : Cut) (P : Path)
+    (mL mR : Tm) (z zR : Bool) : Option Rat := do
+  let e ← pairNeedD dec S L C P mL mR
+  let (BL, BR) ← match magK (loopRng S L C) S.dbl mL, magK (loopRng S L C) S.dbl mR with
+    | some BL, some BR => some (BL, BR)
+    | some BL, none => some (BL, BL + e)
+    | none, some BR => some (BR + e, BR)
+    | none, none => none
+  sqrtLockB S.dbl e (if z then 0 else BL) (if zR then 0 else BR)
+
+def sqrtNeedZ (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C : Cut) (P : Path)
+    (mL mR : Tm) : Option Rat := do
+  let e ← pairNeedD dec S L C P mL mR
+  sqrtLockB S.dbl e 0 e
+
+/-- The least `ε` `rmsOut` accepts (the report's `bound`). -/
+def rmsNeed0 (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C : Cut) (P : Path)
+    (tL tR : Tm) : Option Rat :=
+  let zr := ldRw (zoneLd dec S L C P)
+  if !(proves dec P L.live && remLive dec L P) then none else
+  match sqrtArgs S.dbl tL, sqrtArgs S.dbl tR with
+  | some (_, mL, _, _), some (_, mR, _, _) =>
+    if nonnegIn S.dbl P mL && nonnegIn S.dbl P mR then sqrtNeed dec S L C P (zr mL) (zr mR) false false
+    else none
+  | none, some (_, mR, _, _) =>
+    if eqUnder dec 4 P tL (.lit 0) && nonnegIn S.dbl P mR then
+      (negIn S.dbl P).findSome? fun mL => sqrtNeedZ dec S L C P (zr mL) (zr mR)
+    else none
+  | some (_, mL, _, _), none =>
+    if eqUnder dec 4 P tR (.lit 0) && nonnegIn S.dbl P mL then
+      (negIn S.dbl P).findSome? fun mR => sqrtNeedZ dec S L C P (zr mL) (zr mR)
+    else none
+  | _, _ => if eqUnder dec 4 P tL (.lit 0) && eqUnder dec 4 P tR (.lit 0) then some 0 else none
+
+/-- `rmsNeed0` for the loop, or its one-element remainder. -/
+def rmsNeed (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C : Cut) (P : Path)
+    (tL tR : Tm) : Option Rat :=
+  (rmsNeed0 dec S L C P tL tR).orElse fun _ =>
+    if L.rem then rmsNeed0 dec S L.one C P tL tR else none
+
 /-- `rmsOut0` (the means compared with the last iteration's elements read through a stack
     frame's slots: `zoneLd`, the remaining elements outside the frame, `ZInv`). -/
 def rmsOut (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C : Cut) (P : Path)
     (tL tR : Tm) : Bool :=
-  rmsOut0 dec S L C P tL tR
+  rmsOut0 dec S L C P tL tR || (L.rem && rmsOut0 dec S L.one C P tL tR)
 
 theorem rmsOut_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {S : AFull}
     {L : ALoop} {C : Cut} {P : Path} {ρ : Env} {tL tR : Tm} (hs : loopStatic S L C = true)
@@ -456,15 +555,81 @@ theorem rmsOut_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {
     (h0 : RangesOk ρ S.dbl S.rng) (hP : P.Holds ρ) (h : rmsOut dec S L C P tL tR = true) :
     ∃ vL vR, valW S.dbl (tL.W ρ) = some vL ∧ valW S.dbl (tR.W ρ) = some vR ∧
       (vL - vR).abs ≤ S.eps := by
-  exact rmsOut0_sound hdec hs hI hZ hu hfp h0 hP h
+  unfold rmsOut at h
+  rcases Bool.or_eq_true _ _ ▸ h with h | h
+  · exact rmsOut0_sound hdec hs hI hZ hu hfp h0 hP h
+  · simp only [Bool.and_eq_true] at h
+    exact rmsOut0_sound hdec (loopStatic_one hs) (LInv_one hI) hZ hu hfp h0 hP h.2
 
 /-- An output's check: `outOk`, or the square root of a mean after the loop (`rmsOut`). -/
-def outOkF (dec : Path → Tm → Option Bool) (X : Cert) (S : AFull) (P : Path) (t : Tol) (tL tR : Tm) :
+def outOkF0 (dec : Path → Tm → Option Bool) (X : Cert) (S : AFull) (P : Path) (t : Tol) (tL tR : Tm) :
     Bool :=
   outOk dec X S P t tL tR ||
     (decide (0 ≤ t.rel) && decide (S.eps ≤ t.abs)) &&
       match S.loop, X.cuts with
       | some L, C :: _ => rmsOut dec S L C P tL tR
       | _, _ => false
+
+/-- An output selected by a condition: `ite c a b`, or a load of a store of one at the same
+    address (`str s0, [x2]` of an `fcsel`, the load not forwarded through the `ite`). -/
+def iteOf : Tm → Option (Tm × Tm × Tm)
+  | .ite c a b => some (c, a, b)
+  | .ld op (.st w m a (.ite c x y)) a' =>
+    if a == a' then some (c, .ld op (.st w m a x) a', .ld op (.st w m a y) a') else none
+  | _ => none
+
+theorem iteOf_W {ρ : Env} {t c a b : Tm} (h : iteOf t = some (c, a, b)) :
+    t.W ρ = if c.B ρ then a.W ρ else b.W ρ := by
+  unfold iteOf at h
+  split at h
+  · cases h
+    cases hc : c.B ρ <;> simp only [Tm.B] at hc <;>
+      simp only [Tm.W, Tm.eval, hc, if_true, if_false, Bool.false_eq_true]
+  · split at h
+    · cases h
+      simp only [Tm.W, Tm.eval, Tm.B]
+      split <;> rename_i hh <;> simp only [hh, if_true, if_false, Bool.false_eq_true]
+    · cases h
+  · cases h
+
+/-- Two outputs, one selected by a condition (`iteOf`): `f` on each case, the path extended by
+    the condition. -/
+def iteOut (f : Path → Tm → Tm → Bool) (P : Path) (tL tR : Tm) : Bool :=
+  match iteOf tR with
+  | some (c, a, b) => f ((c, true) :: P) tL a && f ((c, false) :: P) tL b
+  | none => match iteOf tL with
+    | some (c, a, b) => f ((c, true) :: P) a tR && f ((c, false) :: P) b tR
+    | none => false
+
+theorem iteOut_sound {ρ : Env} {f : Path → Tm → Tm → Bool} {G : Word → Word → Prop}
+    (hf : ∀ (P : Path) x y, P.Holds ρ → f P x y = true → G (x.W ρ) (y.W ρ)) {P : Path} {tL tR : Tm}
+    (hP : P.Holds ρ) (h : iteOut f P tL tR = true) : G (tL.W ρ) (tR.W ρ) := by
+  have ext : ∀ (c : Tm) (bv : Bool), c.B ρ = bv → Path.Holds ρ ((c, bv) :: P) := by
+    intro c bv hc q hq
+    rcases List.mem_cons.1 hq with rfl | hq
+    · exact hc
+    · exact hP q hq
+  unfold iteOut at h
+  split at h
+  · rename_i c a b hi
+    simp only [Bool.and_eq_true] at h
+    rw [iteOf_W hi]
+    cases hc : c.B ρ
+    · exact hf _ _ _ (ext c false hc) h.2
+    · exact hf _ _ _ (ext c true hc) h.1
+  · split at h
+    · rename_i c a b hi
+      simp only [Bool.and_eq_true] at h
+      rw [iteOf_W hi]
+      cases hc : c.B ρ
+      · exact hf _ _ _ (ext c false hc) h.2
+      · exact hf _ _ _ (ext c true hc) h.1
+    · cases h
+
+/-- An output's check: `outOkF0`, or with an `fcsel` selecting it, each case (`iteOut`). -/
+def outOkF (dec : Path → Tm → Option Bool) (X : Cert) (S : AFull) (P : Path) (t : Tol) (tL tR : Tm) :
+    Bool :=
+  outOkF0 dec X S P t tL tR ||
+    iteOut (fun P' a b => outOkF0 dec X S P' t (low32 S.dbl (nf a)) (low32 S.dbl (nf b))) P tL tR
 
 end NoCompiler.ISA.AArch64.Rel.ApproxRms

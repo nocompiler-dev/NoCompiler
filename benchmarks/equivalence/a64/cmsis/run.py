@@ -29,9 +29,13 @@ EXTRA = {'unroll': ['--fp-trip-multiple', '4', '--fp-unroll', '4'],
          # ARM_MATH_NEON: a .4s loop counting n >> 2, its straight-line remainder skipped
          'neon': ['--fp-trip-multiple', '4']}
 
+# per function: rms keeps its sum of squares in v1 (v0 holds the result's 0)
+FEXTRA = {'rms': ['--fp-acc', '1']}
+
 def prove(f, v, eps, lanes, bound):
     args = [BIN, 'prove', f'{SDIR}/{f}.ref.s:arm_{f}_f32', f'{SDIR}/{f}.{v}.s:arm_{f}_f32',
-            '--outs', '', '--approx', eps, '--fp32'] + FLAGS[KIND[f]].split() + EXTRA.get(v, [])
+            '--outs', '', '--approx', eps, '--fp32'] + FLAGS[KIND[f]].split() + EXTRA.get(v, []) + \
+        FEXTRA.get(f, [])
     if lanes:
         args += ['--fp-lanes', lanes]
     if bound:
