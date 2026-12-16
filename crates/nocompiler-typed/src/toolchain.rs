@@ -159,6 +159,20 @@ pub fn run(cmd: &mut Command) -> Result<std::process::Output, String> {
 /// Link the object (entry `_start` if the file defines it) with a stub `ret` for every symbol it
 /// leaves undefined.
 pub fn link(text: &str, obj: &Path, elf: &Path, tmp: &Path, stem: &str) -> Result<(), String> {
+    link_with(text, obj, elf, tmp, stem, None)
+}
+
+/// [`link`], or with `defsym_base` each undefined (AArch64) symbol bound to a fixed address
+/// outside the image instead of a stub: `base + 16 * (hash(name) mod 4096)`, the same address
+/// for the same name in every image, so two images' calls to it end at one exit.
+pub fn link_with(
+    text: &str,
+    obj: &Path,
+    elf: &Path,
+    tmp: &Path,
+    stem: &str,
+    defsym_base: Option<u64>,
+) -> Result<(), String> {
     let entry: Vec<&str> = if text.lines().any(|l| l.starts_with("_start:")) {
         vec!["-e", "_start"]
     } else {
@@ -181,7 +195,17 @@ pub fn link(text: &str, obj: &Path, elf: &Path, tmp: &Path, stem: &str) -> Resul
         u
     };
     let mut objs = vec![obj.to_path_buf()];
-    if !undef.is_empty() {
+    let mut defsyms: Vec<String> = Vec::new();
+    if let (Some(base), false) = (defsym_base, is_thumb_obj) {
+        for u in &undef {
+            // FNV-1a of the name: deterministic across images and runs
+            let h = u.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+                (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
+            });
+            defsyms.push(format!("--defsym={u}={:#x}", base + 16 * (h % 4096)));
+        }
+    }
+    if !undef.is_empty() && defsyms.is_empty() {
         let stub_s = tmp.join(format!("{stem}.stubs.s"));
         let mut s = if is_thumb_obj {
             String::from("    .syntax unified\n    .thumb\n    .text\n")
@@ -216,6 +240,7 @@ pub fn link(text: &str, obj: &Path, elf: &Path, tmp: &Path, stem: &str) -> Resul
         .args(&entry)
         .args(ldflags_for(text))
         .arg("--unresolved-symbols=ignore-all")
+        .args(&defsyms)
         .arg("-o")
         .arg(elf)
         .args(&objs))?;

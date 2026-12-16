@@ -41,7 +41,8 @@ use crate::{checker::sigpre, isa::rv64::rules};
 
 // Moved to `nocompiler_typed::toolchain` (the toolchain the safe and equivalence drivers share).
 pub(crate) use nocompiler_typed::toolchain::{
-    cflags_for, clang, env_or, lean_dir, link, run, set_setting, target_of, typed_command,
+    cflags_for, clang, env_or, lean_dir, link, link_with, run, set_setting, target_of,
+    typed_command,
 };
 
 /// This program, for one of its own `equiv` subcommands (`path`, e.g. `["cert", "infer"]`):

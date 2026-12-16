@@ -91,8 +91,10 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
     };
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
     let tmp = tmp.canonicalize().map_err(|e| e.to_string())?;
-    let l = side(&o.left, "left", &tmp)?;
-    let r = side(&o.right, "right", &tmp)?;
+    // (the approximate checker: calls out of the function at fixed addresses, its exits)
+    let base = o.approx.as_ref().map(|_| 0x0400_0000u64);
+    let l = side_with(&o.left, "left", &tmp, base)?;
+    let r = side_with(&o.right, "right", &tmp, base)?;
     let a64 = crate::isa::aarch64::is_a64(&l) || crate::isa::aarch64::is_a64(&r);
     let thumb = crate::isa::armv7em::is_thumb(&l) || crate::isa::armv7em::is_thumb(&r);
     match o.target.as_deref() {

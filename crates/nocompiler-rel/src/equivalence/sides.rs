@@ -94,6 +94,17 @@ pub(crate) fn source_spec(spec: &str) -> (String, Option<String>) {
 
 /// Assemble and link `spec` (`FILE.s[:fn]`) as the corpus harness does; read its code image.
 pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
+    side_with(spec, tag, tmp, None)
+}
+
+/// [`side`], linking its undefined symbols at fixed addresses (`link_with`'s `defsym_base`)
+/// instead of stubs: the approximate checker's calls out of the function end at one exit.
+pub fn side_with(
+    spec: &str,
+    tag: &str,
+    tmp: &Path,
+    defsym_base: Option<u64>,
+) -> Result<Side, String> {
     // a linked ELF file (`FILE.elf:FUNCTION` or `FILE.elf:START:END`): read, not assembled
     if let Some(side) = crate::deployment::image::elf_side(spec) {
         return side;
@@ -135,7 +146,7 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
         ));
     }
     let elf = tmp.join(format!("{tag}.elf"));
-    link(&local_text, &obj, &elf, tmp, tag)?;
+    link_with(&local_text, &obj, &elf, tmp, tag, defsym_base)?;
     let bytes = std::fs::read(&elf).map_err(|e| e.to_string())?;
     if bytes.get(4) == Some(&1) && bytes.get(18..20) == Some(&[40, 0]) {
         return crate::deployment::image::read_thumb_side(

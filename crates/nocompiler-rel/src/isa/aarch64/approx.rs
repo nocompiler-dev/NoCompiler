@@ -52,6 +52,9 @@ pub struct ApproxArgs {
     pub two_entry: bool,
     /// The left loop's counter when it is a copy of the trip count's register (`mov w8, w1`).
     pub ctr_l: Option<u32>,
+    /// Calls out of the function (`bl` to a symbol the source does not define, linked at a fixed
+    /// address, `side_with`): the certificate's exits.
+    pub exits: Vec<u64>,
     /// Read-only words of the images (`.rodata*`) whose lanes are `±0` (an accumulator
     /// initialised from a constant pool): their addresses, given the input range `[0, 0]`
     /// (`rodata_zeros`; read by this tool from the linked images, listed in `assumptions`).
@@ -254,6 +257,36 @@ pub fn fill(a: &mut ApproxArgs, l: &Side, r: &Side) -> Result<Map<String, Value>
             );
         }
     }
+    // calls out of the function (`bl`, its target outside the function and its callees): exits,
+    // the same address on both sides (`side_with`); a path reaching one is checked as a return
+    let calls = |s: &Side| -> Vec<u64> {
+        let hi = s.entry + s.size;
+        s.words
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &w)| {
+                let pc = s.base + 4 * i as u64;
+                if !(s.entry..hi).contains(&pc) || w & 0xfc00_0000 != 0x9400_0000 {
+                    return None;
+                }
+                let off = (((w & 0x03ff_ffff) << 6) as i32 >> 4) as i64;
+                let t = pc.wrapping_add_signed(off);
+                let inside = (s.entry..hi).contains(&t)
+                    || s.callees.iter().any(|(a, n, _)| (*a..a + n).contains(&t));
+                (!inside).then_some(t)
+            })
+            .collect()
+    };
+    let mut exits: Vec<u64> = calls(l).into_iter().chain(calls(r)).collect();
+    exits.sort_unstable();
+    exits.dedup();
+    if !exits.is_empty() {
+        inf.insert(
+            "exits".into(),
+            json!(exits.iter().map(|e| format!("{e:#x}")).collect::<Vec<_>>()),
+        );
+    }
+    a.exits = exits;
     // the count as binary32 (`ucvtf sD, wR` of the trip count's register, `0x1e230000`)
     if a.aout.is_none() && a.fp32 {
         let rn = t.split_once(':').and_then(|(r, n)| {
@@ -888,8 +921,14 @@ pub fn run(
         .map(|x| x.to_string())
         .collect::<Vec<_>>()
         .join(", ");
+    let exits = a
+        .exits
+        .iter()
+        .map(|e| format!("{e:#x}"))
+        .collect::<Vec<_>>()
+        .join(", ");
     let cert = format!(
-        "{{ outs := [{outs_l}], zone := {zone}, pre := [{}] }}",
+        "{{ outs := [{outs_l}], zone := {zone}, pre := [{}], exits := [{exits}] }}",
         pre.join(", ")
     );
     let (chk, snd, table) = if o.kernel {
@@ -959,7 +998,7 @@ def run1 (two final : Bool) : IO Bool := do
   -- each phase's time (`REL time`, the report's `stage1_times`)
   let t0 ← IO.monoMsNow
   let X0 := ISA.AArch64.Rel.Approx.headCert codeL DL eL codeR DR eR
-    {{ outs := [{outs_l}], zone := {zone}, pre := [{pre}] }} {kl} {kr} two (!{two})
+    {{ outs := [{outs_l}], zone := {zone}, pre := [{pre}], exits := [{exits}] }} {kl} {kr} two (!{two})
   let t1 ← IO.monoMsNow
   IO.println s!\"REL time {{two}} cuts {{X0.cuts.length}} {{t1 - t0}}\"
   match ISA.AArch64.Rel.Approx.approxLoop codeL DL codeR DR X0 spec {{ req with twoEntry := two }} eL eR with
