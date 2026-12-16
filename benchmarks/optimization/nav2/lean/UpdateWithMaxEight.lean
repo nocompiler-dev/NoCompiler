@@ -294,4 +294,51 @@ theorem guardedBodyMatchesPrefix (s : State) (p : BitVec 64)
   rw [h]
   exact (scalarBlockView s.mem (address s 6#5) (address s 19#5) p apart).symm
 
+/-! Scalar sentinel branches from the original loop at 0xedb40 and 0xedb4c. -/
+
+private def cmpByte (a b : BitVec 8) : PState :=
+  (AddWithCarry32 (a.zeroExtend 32) (~~~(b.zeroExtend 32)) true).2
+
+private theorem eqUnknown (a : BitVec 8) :
+    (cmpByte a 255#8).z = (a == 255#8) := by
+  simp only [cmpByte, AddWithCarry32]
+  bv_decide
+
+private theorem doesStore (layer master : BitVec 8) :
+    !ConditionHolds .LS
+      (if (cmpByte master 255#8).z then PState.ofBits4 2 else cmpByte layer master) =
+      ((master == 255#8) || master.ult layer) := by
+  simp only [cmpByte, ConditionHolds, PState.ofBits4, AddWithCarry32]
+  bv_decide
+
+theorem layerCompare (s : State) (l : BitVec 8)
+    (hl : s.readReg32 (.gpr 6#5) = l.zeroExtend 32) :
+    (step s 0x7103fcdf).pstate.z = (l == 255#8) := by
+  change (execInstWithSvc id (.addSubImm .W32 .SUBS .xzr (.gpr 6#5) 255 false) s).pstate.z = _
+  simp (config := { ground := true }) [execInstWithSvc, execAddSubImm, evalAddSub, State.readReg, hl,
+    State.advancePC, State.setPState, State.writeReg, State.writeReg64]
+  change (cmpByte l 255#8).z = _
+  exact eqUnknown l
+
+theorem masterCompare (s : State) (l m : BitVec 8)
+    (hl : s.readReg32 (.gpr 6#5) = l.zeroExtend 32)
+    (hm : s.readReg32 (.gpr 7#5) = m.zeroExtend 32) :
+    !ConditionHolds .LS (step (step s 0x7103fcff) 0x7a4710c2).pstate =
+      ((m == 255#8) || m.ult l) := by
+  change !ConditionHolds .LS (execInstWithSvc id
+    (.condCompareReg .W32 true (.gpr 6#5) (.gpr 7#5) 2 .NE)
+      (execInstWithSvc id (.addSubImm .W32 .SUBS .xzr (.gpr 7#5) 255 false) s)).pstate = _
+  simp [State.readReg32, State.readReg64, RegFile.read] at hl hm
+  simp (config := { ground := true }) [execInstWithSvc, execAddSubImm, execCondCompare,
+    evalAddSub, State.readReg, State.readReg32, State.readReg64, RegFile.read, hl, hm,
+    State.advancePC, State.setPState, State.writeReg, State.writeReg64, ConditionHolds]
+  have h := doesStore l m
+  cases hz : (cmpByte m 255#8).z <;>
+    simp [cmpByte] at hz <;>
+    first
+    | simpa [cmpByte, ConditionHolds, hz, PState.ofBits4] using h
+    | simp [cmpByte, ConditionHolds, hz, PState.ofBits4] at h ⊢
+      intro notUnknown
+      exact h.resolve_left notUnknown
+
 end Nav2.MergeEight

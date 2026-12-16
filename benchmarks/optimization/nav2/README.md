@@ -487,9 +487,10 @@ agreement. [UpdateWithMaxEight.lean](lean/UpdateWithMaxEight.lean) checks
 the decoded vector body and relates its byte reads after the store to
 eight scalar conditional stores. It also checks that the one-sided
 pointer guard separates the source reads from earlier destination
-writes and that disjoint pointer metadata stays unchanged. The full
-proof still needs to connect the scalar instruction runs and the loop
-control to this block theorem.
+writes and that disjoint pointer metadata stays unchanged. The
+original scalar CMP and CCMP instructions implement the sentinel skip
+and byte-store predicates. The full proof still needs to connect the
+scalar memory accesses and loop control to this block theorem.
 
 ```sh
 MERGE_PROFILE=1 sh harness/run_merge_neon_diff.sh candidates/updateWithMax_neon_guarded_count.s
