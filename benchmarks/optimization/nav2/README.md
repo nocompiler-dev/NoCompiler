@@ -483,7 +483,13 @@ guest instructions over the same 512 calls. Its 260-byte body fits
 existing executable padding at `0xfd7f0:0xfd8f4`. Native proof replay
 reached a 180-second cap with the eight-byte visit shortcuts enabled.
 A stack sample reached address canonicalization during per-cell value
-agreement. The eight-byte variant remains unproved.
+agreement. [UpdateWithMaxEight.lean](lean/UpdateWithMaxEight.lean) checks
+the decoded vector body and relates its byte reads after the store to
+eight scalar conditional stores. It also checks that the one-sided
+pointer guard separates the source reads from earlier destination
+writes and that disjoint pointer metadata stays unchanged. The full
+proof still needs to connect the scalar instruction runs and the loop
+control to this block theorem.
 
 ```sh
 MERGE_PROFILE=1 sh harness/run_merge_neon_diff.sh candidates/updateWithMax_neon_guarded_count.s
