@@ -496,9 +496,11 @@ agree with the vector body. With a readable destination span this
 includes the full memory state. `scalarMachineBlockPC` checks that a
 scalar block before the row limit returns to the scalar loop head.
 `tailEffect` checks the vector index and visit increments and the
-branch to the next visit or scalar tail. The full proof still needs
-to compose the entry guard, repeated visits, scalar remainder, and
-outer row loop.
+branch to the next visit or scalar tail. `guardedRowPhase` composes the
+visits under the vector-entry conditions, proving equal memory and the
+expected scalar-head and vector-tail PCs when the visits finish.
+The full proof still needs to connect the entry guard, scalar
+remainder, and outer row loop to this phase theorem.
 
 ```sh
 MERGE_PROFILE=1 sh harness/run_merge_neon_diff.sh candidates/updateWithMax_neon_guarded_count.s

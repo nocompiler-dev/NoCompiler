@@ -1109,4 +1109,424 @@ theorem scalarMachineBlockPC (s : State) (layer master : BitVec 64) (n : Nat)
     rw [scalarIterationPC t slot loadL loadM storeM, if_neg ne]
     exact ih (by omega) (fun i hi => frames i (by omega)) (fun i hi => facts i (by omega))
 
+/-! Repeated visits over the vectorized part of a guarded row. -/
+
+private def vectorVisit (s : State) : State := vectorTail (mergeWords.foldl step s)
+
+private def vectorMachinePrefix (s : State) : Nat → State
+  | 0 => s
+  | n + 1 => vectorVisit (vectorMachinePrefix s n)
+
+private structure VectorAccess (s : State) : Prop where
+  rdLayer : s.mem.canRead (address s 6#5) 8 = true
+  rdMaster : s.mem.canRead (address s 19#5) 8 = true
+  wrMaster : s.mem.canWrite (address s 19#5) 8 = true
+
+private theorem vectorVisitEffect (s : State) (access : VectorAccess s) :
+    let t := vectorVisit s
+    let count := s.readReg64 (.gpr 11#5) + 1
+    t.mem = (mergeWords.foldl step s).mem ∧
+    t.readReg64 (.gpr 1#5) = s.readReg64 (.gpr 1#5) + 8 ∧
+    t.readReg64 (.gpr 11#5) = count ∧ t.readReg64 (.gpr 12#5) = s.readReg64 (.gpr 12#5) ∧
+    t.pc = if count.ult (s.readReg64 (.gpr 12#5)) then s.pc else s.pc + 48 := by
+  let u := mergeWords.foldl step s
+  obtain ⟨regs, _, pc⟩ := vectorBodyFrame s access.rdLayer access.rdMaster access.wrMaster
+  have register (i : BitVec 5) : u.readReg64 (.gpr i) = s.readReg64 (.gpr i) := by
+    simp only [State.readReg64, State.readReg]
+    rw [show u.regs = s.regs from regs]
+  obtain ⟨col, visit, mem, next⟩ := tailEffect u
+  obtain ⟨_, limit, _, _⟩ := vectorTailFrame u
+  change u.pc = s.pc + 32 at pc
+  refine ⟨mem, col.trans ?_, visit.trans ?_, limit.trans (register 12#5), ?_⟩
+  · rw [register]
+  · rw [register]
+  · change (vectorTail u).pc = _
+    rw [next, register, register, pc]
+    simp [BitVec.add_assoc, BitVec.add_sub_cancel]
+
+theorem vectorMachineControl (s : State) (n count : Nat)
+    (positive : 0 < count) (fits : count < 2^64) (progress : n ≤ count)
+    (start : s.readReg64 (.gpr 11#5) = 0)
+    (limit : s.readReg64 (.gpr 12#5) = BitVec.ofNat 64 count)
+    (accesses : ∀ i < n, VectorAccess (vectorMachinePrefix s i)) :
+    let t := vectorMachinePrefix s n
+    t.readReg64 (.gpr 11#5) = BitVec.ofNat 64 n ∧
+    t.readReg64 (.gpr 12#5) = BitVec.ofNat 64 count ∧
+    t.readReg64 (.gpr 1#5) = s.readReg64 (.gpr 1#5) + BitVec.ofNat 64 (8 * n) ∧
+    t.pc = if n < count then s.pc else s.pc + 48 := by
+  induction n with
+  | zero => simp [vectorMachinePrefix, start, limit, positive]
+  | succ n ih =>
+    obtain ⟨rank, bound, col, pc⟩ := ih (by omega) (fun i hi => accesses i (by omega))
+    let u := vectorMachinePrefix s n
+    obtain ⟨_, nextCol, nextRank, nextBound, nextPC⟩ := vectorVisitEffect u (accesses n (by omega))
+    change u.readReg64 (.gpr 11#5) = BitVec.ofNat 64 n at rank
+    change u.readReg64 (.gpr 12#5) = BitVec.ofNat 64 count at bound
+    change u.readReg64 (.gpr 1#5) = _ at col
+    change u.pc = _ at pc
+    have head : u.pc = s.pc := by rw [pc, if_pos (by omega : n < count)]
+    rw [rank] at nextRank
+    rw [bound] at nextBound
+    rw [col] at nextCol
+    rw [rank, bound, head] at nextPC
+    refine ⟨?_, nextBound, ?_, ?_⟩
+    · change (vectorVisit u).readReg64 (.gpr 11#5) = _
+      rw [nextRank, BitVec.ofNat_add]
+      rfl
+    · change (vectorVisit u).readReg64 (.gpr 1#5) = _
+      rw [nextCol, Nat.mul_succ, BitVec.ofNat_add, BitVec.add_assoc]
+      rfl
+    · have add : BitVec.ofNat 64 n + 1 = BitVec.ofNat 64 (n + 1) := by
+        simp [BitVec.ofNat_add]
+      rw [add] at nextPC
+      have test : (BitVec.ofNat 64 (n + 1)).ult (BitVec.ofNat 64 count) = true ↔ n + 1 < count := by
+        simp only [BitVec.ult, BitVec.toNat_ofNat, decide_eq_true_eq]
+        omega
+      change (vectorVisit u).pc = _
+      rw [nextPC]
+      simp only [test]
+
+private structure VisitConditions (s r : State) (width : BitVec 64) : Prop where
+  colEq : r.readReg64 (.gpr 1#5) = column s
+  colZext : s.readReg64 (.gpr 1#5) = column s
+  layerEq : r.readReg64 (.gpr 6#5) = s.mem.read64 (tableSlot s)
+  masterEq : r.readReg64 (.gpr 19#5) = s.readReg64 (.gpr 19#5)
+  colBound : (column s).toNat + 8 < 2^32
+  layerBound : (r.readReg64 (.gpr 6#5)).toNat < 2^48
+  masterBound : (r.readReg64 (.gpr 19#5)).toNat < 2^48
+  widthBound : width.toNat < 2^32
+  guard : (r.readReg64 (.gpr 6#5) + width + 8).toNat ≤ (r.readReg64 (.gpr 19#5)).toNat
+  slotApart : ∀ i < 8, ∀ j < 8, cellAddress (tableSlot s) i ≠ cellAddress (masterCell s) j
+  slotRead : s.mem.canRead (tableSlot s) 8 = true
+  access : VectorAccess r
+
+theorem repeatedVisitMemory (s r : State) (width : BitVec 64) (n : Nat)
+    (memory : s.mem = r.mem)
+    (visits : ∀ i < n, VisitConditions (scalarMachinePrefix s (8 * i)) (vectorMachinePrefix r i) width) :
+    (vectorMachinePrefix r n).mem = (scalarMachinePrefix s (8 * n)).mem := by
+  induction n with
+  | zero => exact memory.symm
+  | succ n ih =>
+    let u := scalarMachinePrefix s (8 * n)
+    let v := vectorMachinePrefix r n
+    have mem : u.mem = v.mem := (ih (fun i h => visits i (by omega))).symm
+    have c := visits n (by omega)
+    change VisitConditions u v width at c
+    have equal := guardedVisitFullMemory u v width mem c.colEq c.colZext c.layerEq c.masterEq
+      c.colBound c.layerBound c.masterBound c.widthBound c.guard c.slotApart c.slotRead
+      c.access.rdLayer c.access.rdMaster c.access.wrMaster
+    have vm := (vectorVisitEffect v c.access).1
+    change (vectorVisit v).mem = (scalarMachinePrefix s (8 * (n + 1))).mem
+    rw [vm, equal, scalarMachinePrefixAppend s (8 * n) 8]
+    rw [Nat.mul_succ]
+
+
+private theorem readWindow (m : Memory) (base : BitVec 64) (total off len : Nat)
+    (within : off + len ≤ total) (readable : m.canRead base total = true) :
+    m.canRead (cellAddress base off) len = true := by
+  apply canRead_of_bytes m len
+  intro i hi
+  have one := canReadByte m base total (off + i) (by omega) readable
+  simpa only [cellAddress, BitVec.ofNat_add, BitVec.add_assoc] using one
+
+private theorem canWriteOfBytes (m : Memory) : ∀ (n : Nat) (base : BitVec 64),
+    (∀ i < n, m.canWrite (cellAddress base i) 1 = true) → m.canWrite base n = true
+  | 0, _, _ => rfl
+  | n + 1, base, hw => by
+    have first := hw 0 (by omega)
+    have rest := canWriteOfBytes m n (base + 1#64) (fun i hi => by
+      have next := hw (1 + i) (by omega)
+      simpa only [cellAddress, BitVec.ofNat_add, BitVec.add_assoc] using next)
+    simp only [cellAddress, BitVec.ofNat_eq_ofNat, BitVec.add_zero, Memory.canWrite,
+      Memory.allPerm, Bool.and_true] at first
+    simp only [Memory.canWrite] at rest
+    simp only [Memory.canWrite, Memory.allPerm, first, rest, Bool.and_true]
+
+private theorem writeWindow (m : Memory) (base : BitVec 64) (total off len : Nat)
+    (within : off + len ≤ total) (writable : m.canWrite base total = true) :
+    m.canWrite (cellAddress base off) len = true := by
+  apply canWriteOfBytes m len
+  intro i hi
+  have one := canWriteByte m base total (off + i) (by omega) writable
+  simpa only [cellAddress, BitVec.ofNat_add, BitVec.add_assoc] using one
+
+private structure RowMemoryInput (s r : State) (width : BitVec 64) : Prop where
+  memory : s.mem = r.mem
+  columnEq : r.readReg64 (.gpr 1#5) = column s
+  scalarZext : s.readReg64 (.gpr 1#5) = column s
+  layerEq : r.readReg64 (.gpr 6#5) = s.mem.read64 (tableSlot s)
+  masterEq : r.readReg64 (.gpr 19#5) = s.readReg64 (.gpr 19#5)
+  rowFits : (column s).toNat + width.toNat < 2^32
+  layerBound : (r.readReg64 (.gpr 6#5)).toNat < 2^48
+  masterBound : (r.readReg64 (.gpr 19#5)).toNat < 2^48
+  below : (r.readReg64 (.gpr 6#5) + width + 8).toNat ≤ (r.readReg64 (.gpr 19#5)).toNat
+  slotApart : ∀ i < 8, ∀ j < width.toNat, cellAddress (tableSlot s) i ≠ cellAddress (masterCell s) j
+  slotRead : s.mem.canRead (tableSlot s) 8 = true
+  layerRead : r.mem.canRead (address r 6#5) width.toNat = true
+  masterRead : r.mem.canRead (address r 19#5) width.toNat = true
+  masterWrite : r.mem.canWrite (address r 19#5) width.toNat = true
+
+private structure RowPrefix (s r : State) (n : Nat) : Prop where
+  memory : (scalarMachinePrefix s (8 * n)).mem = (vectorMachinePrefix r n).mem
+  mono : MemMono r.mem (vectorMachinePrefix r n).mem
+  table : (scalarMachinePrefix s (8 * n)).mem.read64 (tableSlot s) = s.mem.read64 (tableSlot s)
+  live : scalarLive (scalarMachinePrefix s (8 * n)) = entryFrame s (8 * n)
+  layer : (vectorMachinePrefix r n).readReg64 (.gpr 6#5) = r.readReg64 (.gpr 6#5)
+  master : (vectorMachinePrefix r n).readReg64 (.gpr 19#5) = r.readReg64 (.gpr 19#5)
+  col : (vectorMachinePrefix r n).readReg64 (.gpr 1#5) = cellAddress (column s) (8 * n)
+
+private theorem initialRow (s r : State) (width : BitVec 64) (entry : RowMemoryInput s r width) :
+    RowPrefix s r 0 := by
+  refine ⟨entry.memory, MemMono.refl _, rfl, ?_, rfl, rfl, ?_⟩
+  · simp [scalarMachinePrefix, scalarLive, entryFrame, entry.scalarZext]
+  · simpa [vectorMachinePrefix, cellAddress] using entry.columnEq
+
+set_option maxRecDepth 2048 in
+set_option maxHeartbeats 1600000 in
+private theorem rowStep (s r : State) (width : BitVec 64) (n : Nat)
+    (entry : RowMemoryInput s r width)
+    (within : 8 * (n + 1) ≤ width.toNat)
+    (progress : RowPrefix s r n) :
+    let u := scalarMachinePrefix s (8 * n)
+    let v := vectorMachinePrefix r n
+    VisitConditions u v width ∧ RowPrefix s r (n + 1) := by
+  let u := scalarMachinePrefix s (8 * n)
+  let v := vectorMachinePrefix r n
+  have rowBound := entry.rowFits
+  have vr6 : v.readReg64 (.gpr 6#5) = r.readReg64 (.gpr 6#5) := progress.layer
+  have vr19 : v.readReg64 (.gpr 19#5) = r.readReg64 (.gpr 19#5) := progress.master
+  have vr1 : v.readReg64 (.gpr 1#5) = cellAddress (column s) (8 * n) := progress.col
+  have smem : u.mem = v.mem := progress.memory
+  have columnSum : (cellAddress (column s) (8 * n)).toNat = (column s).toNat + 8 * n := by
+    simp [cellAddress, BitVec.toNat_add]
+    omega
+  have columnBound : (cellAddress (column s) (8 * n)).toNat + 8 < 2^32 := by
+    rw [columnSum]
+    have h := entry.rowFits
+    omega
+  have scalarCol := congrArg Prod.fst progress.live
+  change u.readReg64 (.gpr 1#5) = cellAddress (column s) (8 * n) at scalarCol
+  have col : column u = cellAddress (column s) (8 * n) := by
+    unfold column
+    rw [scalarCol]
+    apply BitVec.eq_of_toNat_eq
+    have fits : (cellAddress (column s) (8 * n)).toNat < 2^32 := by omega
+    change (BitVec.setWidth 64 (BitVec.setWidth 32
+      (cellAddress (column s) (8 * n)))).toNat = (cellAddress (column s) (8 * n)).toNat
+    generalize cellAddress (column s) (8 * n) = x at fits ⊢
+    simp
+    omega
+  have masterS := congrArg (fun (v : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64) => v.2.2.1) progress.live
+  change u.readReg64 (.gpr 19#5) = s.readReg64 (.gpr 19#5) at masterS
+  have slotS := congrArg (fun (v : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64) => v.2.2.2) progress.live
+  change u.readReg64 (.gpr 20#5) = s.readReg64 (.gpr 20#5) at slotS
+  -- The table slot lies outside the destination row, so the layer base is stable.
+  have slot : tableSlot u = tableSlot s := by simp only [tableSlot, slotS]
+  have pointer : u.mem.read64 (tableSlot u) = s.mem.read64 (tableSlot s) := by
+    rw [slot]
+    exact progress.table
+  have layerAddr : address v 6#5 = cellAddress (address r 6#5) (8 * n) := by
+    simp only [address, vr6, vr1, entry.columnEq, cellAddress, BitVec.add_assoc]
+  have masterAddr : address v 19#5 = cellAddress (address r 19#5) (8 * n) := by
+    simp only [address, vr19, vr1, entry.columnEq, cellAddress, BitVec.add_assoc]
+  have initialMaster : address r 19#5 = masterCell s := by
+    simp only [address, masterCell, entry.masterEq, entry.columnEq]
+  have currentMaster : masterCell u = cellAddress (masterCell s) (8 * n) := by
+    simp [masterCell, masterS, col, cellAddress, BitVec.add_assoc]
+  have disjointSlot : ∀ i < 8, ∀ j < 8, cellAddress (tableSlot u) i ≠ cellAddress (masterCell u) j := by
+    intro i hi j hj
+    rw [slot, currentMaster]
+    simpa [cellAddress, BitVec.ofNat_add, BitVec.add_assoc] using
+      entry.slotApart i hi (8 * n + j) (by omega)
+  have monoU : MemMono s.mem u.mem := by rw [entry.memory, progress.memory]; exact progress.mono
+  have accesses : VectorAccess v := by
+    constructor
+    · rw [layerAddr]
+      exact readSpanMono progress.mono _ _ (readWindow r.mem _ _ _ _ within entry.layerRead)
+    · rw [masterAddr]
+      exact readSpanMono progress.mono _ _ (readWindow r.mem _ _ _ _ within entry.masterRead)
+    · rw [masterAddr]
+      have every : ∀ i < 8, v.mem.canWrite
+          (cellAddress (cellAddress (address r 19#5) (8 * n)) i) 1 = true :=
+        fun i hi => progress.mono.canWrite1
+          (canWriteByte _ _ _ _ hi (writeWindow r.mem _ _ _ _ within entry.masterWrite))
+      exact canWriteOfBytes v.mem 8 _ every
+  have c : VisitConditions u v width := by
+    refine ⟨progress.col.trans col.symm, scalarCol.trans col.symm, ?_, ?_, by simpa only [col] using columnBound, ?_, ?_, ?_, ?_,
+      disjointSlot, ?_, accesses⟩
+    · exact progress.layer.trans (entry.layerEq.trans pointer.symm)
+    · exact progress.master.trans (entry.masterEq.trans masterS.symm)
+    · simpa only [vr6] using entry.layerBound
+    · simpa only [vr19] using entry.masterBound
+    · have h := entry.rowFits
+      omega
+    · simpa only [vr6, vr19] using entry.below
+    · rw [slot]
+      exact readSpanMono monoU _ _ entry.slotRead
+  refine ⟨c, ?_⟩
+  let nextU := scalarMachinePrefix u 8
+  let nextV := vectorVisit v
+  have scalarStep : scalarMachinePrefix s (8 * (n + 1)) = nextU := by
+    rw [Nat.mul_succ]
+    exact (scalarMachinePrefixAppend s (8 * n) 8).symm
+  have vectorStep : vectorMachinePrefix r (n + 1) = nextV := rfl
+  have mem := guardedVisitFullMemory u v width progress.memory c.colEq c.colZext c.layerEq c.masterEq
+    c.colBound c.layerBound c.masterBound c.widthBound c.guard c.slotApart c.slotRead
+    accesses.rdLayer accesses.rdMaster accesses.wrMaster
+  have apart : independent (layerCell u) (masterCell u) 8 := by
+    have h := independentOfGuard (v.readReg64 (.gpr 6#5)) (v.readReg64 (.gpr 19#5)) (column u)
+      width c.layerBound c.masterBound (by rw [col]; omega) c.widthBound c.guard
+    simpa only [layerCell, masterCell, c.layerEq, c.masterEq] using h
+  have layerCellEq : layerCell u = address v 6#5 := by
+    simp only [layerCell, address, c.layerEq, c.colEq]
+  have masterCellEq : masterCell u = address v 19#5 := by
+    simp only [masterCell, address, c.masterEq, c.colEq]
+  have layerRead := accesses.rdLayer
+  have masterRead := accesses.rdMaster
+  have masterWrite := accesses.wrMaster
+  rw [← smem, ← layerCellEq] at layerRead
+  rw [← smem, ← masterCellEq] at masterRead masterWrite
+  obtain ⟨live, updated, _⟩ := cursorFacts u 8 (by decide) c.colZext c.colBound apart c.slotApart
+    c.slotRead layerRead masterRead masterWrite
+  obtain ⟨vectorMem, vectorCol, _, _, _⟩ := vectorVisitEffect v accesses
+  obtain ⟨vectorRegs, _, _⟩ := vectorBodyFrame v accesses.rdLayer accesses.rdMaster accesses.wrMaster
+  have ⟨preservedLayer, _, preservedMaster, _⟩ := vectorTailFrame (mergeWords.foldl step v)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [scalarStep, vectorStep]
+    change nextU.mem = _
+    exact mem.symm.trans vectorMem.symm
+  · rw [vectorStep]
+    change MemMono r.mem nextV.mem
+    rw [vectorMem, mem, updated]
+    have fromStart : MemMono r.mem u.mem := by rw [progress.memory]; exact progress.mono
+    exact fromStart.trans (scalarPrefixMono _ _ _ _)
+  · rw [scalarStep]
+    change nextU.mem.read64 (tableSlot s) = _
+    rw [show nextU.mem = _ from updated, ← slot,
+      scalarPrefixPointerN _ _ _ _ _ (by decide) apart c.slotApart, pointer, slot]
+  · rw [scalarStep]
+    change scalarLive nextU = entryFrame s (8 * (n + 1))
+    rw [show scalarLive nextU = _ from live]
+    have finishReg := congrArg (fun (v : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64) => v.2.1) progress.live
+    change u.readReg64 (.gpr 9#5) = s.readReg64 (.gpr 9#5) at finishReg
+    simp [entryFrame, col, masterS, slotS, finishReg, cellAddress, Nat.mul_succ, BitVec.ofNat_add, BitVec.add_assoc]
+  · rw [vectorStep]
+    change (vectorTail (mergeWords.foldl step v)).readReg64 (.gpr 6#5) = _
+    rw [preservedLayer]
+    change (mergeWords.foldl step v).regs.read 6#5 = _
+    rw [vectorRegs]
+    exact progress.layer
+  · rw [vectorStep]
+    change (vectorTail (mergeWords.foldl step v)).readReg64 (.gpr 19#5) = _
+    rw [preservedMaster]
+    change (mergeWords.foldl step v).regs.read 19#5 = _
+    rw [vectorRegs]
+    exact progress.master
+  · rw [vectorStep]
+    change nextV.readReg64 (.gpr 1#5) = _
+    rw [vectorCol, progress.col]
+    simp [cellAddress, Nat.mul_succ, BitVec.ofNat_add, BitVec.add_assoc]
+
+
+theorem guardedRowData (s r : State) (width : BitVec 64) (n : Nat)
+    (within : 8 * n ≤ width.toNat) (entry : RowMemoryInput s r width) :
+    (vectorMachinePrefix r n).mem = (scalarMachinePrefix s (8 * n)).mem ∧
+    (∀ i < n, VisitConditions (scalarMachinePrefix s (8 * i)) (vectorMachinePrefix r i) width) := by
+  have invariant : RowPrefix s r n ∧
+      (∀ i < n, VisitConditions (scalarMachinePrefix s (8 * i)) (vectorMachinePrefix r i) width) := by
+    induction n with
+    | zero =>
+      refine ⟨initialRow s r width entry, ?_⟩
+      intro i hi
+      omega
+    | succ n ih =>
+      obtain ⟨before, earlier⟩ := ih (by omega)
+      obtain ⟨visit, after⟩ := rowStep s r width n entry within before
+      refine ⟨after, ?_⟩
+      intro i hi
+      by_cases eq : i = n
+      · subst i
+        exact visit
+      · exact earlier i (by omega)
+  exact ⟨invariant.1.memory.symm, invariant.2⟩
+
+
+set_option maxHeartbeats 1200000 in
+private theorem scalarVisitReturns (s r : State) (width : BitVec 64) (memory : s.mem = r.mem)
+    (visit : VisitConditions s r width)
+    (beforeLimit : (column s).toNat + 8 < (s.readReg32 (.gpr 9#5)).toNat) :
+    (scalarMachinePrefix s 8).pc = s.pc := by
+  have source : address r 6#5 = layerCell s := by
+    simp only [address, layerCell, visit.layerEq, visit.colEq]
+  have target : address r 19#5 = masterCell s := by
+    simp only [address, masterCell, visit.masterEq, visit.colEq]
+  have apart := independentOfGuard _ _ (column s) width visit.layerBound visit.masterBound
+    (by have := visit.colBound; omega) visit.widthBound visit.guard
+  change independent (r.readReg64 (.gpr 6#5) + column s)
+    (r.readReg64 (.gpr 19#5) + column s) 8 at apart
+  rw [← visit.colEq] at apart
+  change independent (address r 6#5) (address r 19#5) 8 at apart
+  rw [source, target] at apart
+  have rl := visit.access.rdLayer
+  have rm := visit.access.rdMaster
+  have wr := visit.access.wrMaster
+  rw [← memory, source] at rl
+  rw [← memory, target] at rm wr
+  have facts (n : Nat) (n8 : n ≤ 8) :=
+    cursorFacts s n n8 visit.colZext visit.colBound apart visit.slotApart visit.slotRead rl rm wr
+  exact scalarMachineBlockPC s _ _ 8 beforeLimit
+    (fun i hi => (facts i (by omega)).1) (facts 8 (by decide)).2.2
+
+set_option maxHeartbeats 1600000 in
+theorem scalarRowVectorPartPC (s r : State) (width : BitVec 64) (n : Nat)
+    (strict : 8 * n < width.toNat)
+    (limit : (s.readReg32 (.gpr 9#5)).toNat = (column s).toNat + width.toNat)
+    (entry : RowMemoryInput s r width) :
+    (scalarMachinePrefix s (8 * n)).pc = s.pc := by
+  have invariant : RowPrefix s r n ∧ (scalarMachinePrefix s (8 * n)).pc = s.pc := by
+    induction n with
+    | zero => exact ⟨initialRow s r width entry, rfl⟩
+    | succ n ih =>
+      have small : 8 * n < width.toNat := by omega
+      obtain ⟨before, pc⟩ := ih small
+      obtain ⟨visit, after⟩ := rowStep s r width n entry (by omega) before
+      let u := scalarMachinePrefix s (8 * n)
+      let v := vectorMachinePrefix r n
+      have colReg := congrArg Prod.fst before.live
+      change u.readReg64 (.gpr 1#5) = cellAddress (column s) (8 * n) at colReg
+      have col : column u = cellAddress (column s) (8 * n) :=
+        visit.colZext.symm.trans colReg
+      have finishReg := congrArg (fun (regs : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64) =>
+        regs.2.1) before.live
+      change u.readReg64 (.gpr 9#5) = s.readReg64 (.gpr 9#5) at finishReg
+      have finish : u.readReg32 (.gpr 9#5) = s.readReg32 (.gpr 9#5) := by
+        change (u.readReg64 (.gpr 9#5)).truncate 32 = (s.readReg64 (.gpr 9#5)).truncate 32
+        rw [finishReg]
+      have beforeLimit : (column u).toNat + 8 < (u.readReg32 (.gpr 9#5)).toNat := by
+        rw [col, finish, limit]
+        simp [cellAddress, BitVec.toNat_add]
+        omega
+      refine ⟨after, ?_⟩
+      rw [Nat.mul_succ, ← scalarMachinePrefixAppend]
+      exact (scalarVisitReturns u v width before.memory visit beforeLimit).trans pc
+  exact invariant.2
+
+theorem guardedRowPhase (s r : State) (width : BitVec 64) (count : Nat)
+    (positive : 0 < count)
+    (strict : 8 * count < width.toNat)
+    (limit : (s.readReg32 (.gpr 9#5)).toNat = (column s).toNat + width.toNat)
+    (index : r.readReg64 (.gpr 11#5) = 0)
+    (countRegister : r.readReg64 (.gpr 12#5) = BitVec.ofNat 64 count)
+    (entry : RowMemoryInput s r width) :
+    let scalar := scalarMachinePrefix s (8 * count)
+    let vector := vectorMachinePrefix r count
+    vector.mem = scalar.mem ∧ scalar.pc = s.pc ∧ vector.pc = r.pc + 48 := by
+  obtain ⟨memory, conditions⟩ := guardedRowData s r width count (by omega) entry
+  have controls := vectorMachineControl r count count positive
+    (by have h := width.isLt; omega) (by omega) index countRegister
+    (fun i hi => (conditions i hi).access)
+  have vectorPC := controls.2.2.2
+  simp at vectorPC
+  exact ⟨memory, scalarRowVectorPartPC s r width count strict limit entry, vectorPC⟩
+
 end Nav2.MergeEight
