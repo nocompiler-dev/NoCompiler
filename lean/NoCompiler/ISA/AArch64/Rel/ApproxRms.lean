@@ -1,24 +1,32 @@
-import NoCompiler.ISA.AArch64.Rel.Approx
+import NoCompiler.ISA.AArch64.Rel.ApproxInfer
+import NoCompiler.ISA.AArch64.Rel.Main
+import NoCompiler.Rel.Approx.Check
+import NoCompiler.FP.Sqrt
 
 /-!
-Toward CMSIS's `arm_rms_f32` (work in progress, not used by the checker yet): FCMP's flags on
-finite operands (`fpCmp_val`, `cmpAtom_B`), the path's facts about a mean's sign
-(`nonnegIn`, `negIn`), and the output check `rmsOut` (two square roots of means within `e`,
-or one side's `0` against the other's square root: `sqrt_close`, `|√x − √y| ≤ √|x − y|` in
-squares). Missing: pruning the square root's NaN check (`fcmp s0, s0; b.vs`) while exploring,
-which needs a decider sound under the approximate invariant (`ρ.u = fpU`).
+CMSIS's `arm_rms_f32`: FCMP's flags on finite operands (`fpCmp_val`, `cmpAtom_B`), the path's
+facts about a mean's sign (`nonnegIn`, `negIn`), and the output check `rmsOut` (two square roots
+of means within `e`, or one side's `0` against the other's square root: `sqrt_close`,
+`|√x − √y| ≤ √|x − y|` in squares). The square root's NaN check (`fcmp s0, s0; b.vs` to a
+`sqrtf` call) is decided while exploring: `fpStep` writes its V as the operand's `lt` against
+`0` (`sqrtArg`, `FP.fpSqrt32_nan`), which the sign test before it already put on the path.
 -/
+namespace NoCompiler.ISA.AArch64.Rel.Approx
+open NoCompiler.Rel NoCompiler.Rel.Approx
+open NoCompiler.ISA.AArch64.Rel (isa cutT cutT_W mskT_getLsbD W_nfSh)
+
+theorem cutT32_bit (ρ : Env) (t : Tm) (k b : Nat) (hb : b < 64) :
+    ((cutT 32 t k).W ρ).getLsbD b = (decide (b < 32) && (t.W ρ).getLsbD (b + 32 * k)) := by
+  rw [cutT_W ρ (by decide), mskT_getLsbD ρ (by decide) _ b hb, W_nfSh]
+  simp only [evalSh, BitVec.getLsbD_ushiftRight]
+  rw [Nat.add_comm (32 * k) b]
+
+instance : Lanes := ⟨isa, cutT 32, cutT32_bit⟩
+
+end NoCompiler.ISA.AArch64.Rel.Approx
+
 namespace NoCompiler.ISA.AArch64.Rel.ApproxRms
 open NoCompiler NoCompiler.FP Arm64 NoCompiler.ISA.AArch64.Rel.Approx
-
-theorem fpEq_fpLt (fmt : FpFormat) (a b : BitVec fmt.width) (h : fpEq fmt a b = true) :
-    fpLt fmt a b = false := by
-  unfold fpEq at h
-  unfold fpLt
-  simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at h
-  obtain ⟨⟨-, -⟩, hz | rfl⟩ := h
-  · simp [hz.1, hz.2]
-  · simp
 
 /-- On finite operands, FCMP's flags: N (and N ≠ V, `lt`) is `x < y`, V (unordered) clear. -/
 theorem fpCmp_val (fmt : FpFormat) (s : Bool) (a b : BitVec fmt.width) {x y : Rat}
@@ -413,5 +421,14 @@ theorem rmsOut_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {
     rw [show rL - 0 = -(0 - rL) by grind, abs_neg']
     exact Rat.le_trans h3 hde
   · cases h
+
+/-- An output's check: `outOk`, or the square root of a mean after the loop (`rmsOut`). -/
+def outOkF (dec : Path → Tm → Option Bool) (X : Cert) (S : AFull) (P : Path) (t : Tol) (tL tR : Tm) :
+    Bool :=
+  outOk dec X S P t tL tR ||
+    (decide (0 ≤ t.rel) && decide (S.eps ≤ t.abs)) &&
+      match S.loop, X.cuts with
+      | some L, C :: _ => rmsOut dec S L C P tL tR
+      | _, _ => false
 
 end NoCompiler.ISA.AArch64.Rel.ApproxRms
