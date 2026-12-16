@@ -489,10 +489,13 @@ eight scalar conditional stores. It also checks that the one-sided
 pointer guard separates the source reads from earlier destination
 writes and that disjoint pointer metadata stays unchanged. The
 original scalar instruction sequence also matches the conditional
-byte-store model. Its eight iterations agree with the vector body
-when each scalar access has the specified address and permissions.
-The full proof still needs to derive these conditions from the entry
-guard and connect the block to the loop control.
+byte-store model. `guardedVisitMemory` derives the scalar addresses
+and permissions from the initial column, pointer separation, and
+readable and writable spans, then proves that eight scalar iterations
+agree with the vector body. `tailEffect` checks the vector index and
+visit increments and the branch to the next visit or scalar tail.
+The full proof still needs to compose the entry guard, repeated
+visits, scalar remainder, and outer row loop.
 
 ```sh
 MERGE_PROFILE=1 sh harness/run_merge_neon_diff.sh candidates/updateWithMax_neon_guarded_count.s

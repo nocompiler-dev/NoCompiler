@@ -1,3 +1,5 @@
+import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Store
+import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Step
 import NoCompiler.ISA.AArch64.Rel.Lemmas
 import Arm64.Trusted.ISA.Decode
 import Arm64.Trusted.ISA.Eval
@@ -480,5 +482,355 @@ theorem guardedBodyMatchesScalarRun (s r : State) (p : BitVec 64)
     (mergeWords.foldl step r).mem.read8 p = (scalarMachinePrefix s 8).mem.read8 p := by
   rw [guardedBodyMatchesPrefix r p rdLayer rdMaster wrMaster apart, scalarMachineMemory s _ _ 8 facts,
     sameMemory]
+
+private def scalarLive (s : State) : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64 :=
+  (s.readReg64 (.gpr 1#5), s.readReg64 (.gpr 9#5),
+    s.readReg64 (.gpr 19#5), s.readReg64 (.gpr 20#5))
+
+private theorem branchLive (s : State) (cond : CondCode) (off : BitVec 64) :
+    scalarLive (execInstWithSvc id (.bCond cond off) s) = scalarLive s := by
+  simp only [execInstWithSvc]
+  split <;> rfl
+
+private theorem storeLive (s : State) :
+    scalarLive (step s 0x38286a66) = scalarLive s := by
+  change scalarLive (execInstWithSvc id
+    (.str .B8 (.gpr 6#5) (.RegOffset (.gpr 19#5) (.gpr 8#5) .UXTX 0)) s) = _
+  simp [execInstWithSvc, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, evalAddrMode,
+    scalarLive, State.setStatus, State.setMem, State.advancePC, State.setPC]
+  split <;> simp [State.readReg64, State.readReg]
+
+private theorem compareLive (s : State) :
+    scalarLive (step s 0x7a4710c2) = scalarLive s := by
+  change scalarLive (execInstWithSvc id
+    (.condCompareReg .W32 true (.gpr 6#5) (.gpr 7#5) 2 .NE) s) = _
+  simp [execInstWithSvc, evalAddSub, scalarLive, State.setPState, State.setPC, State.advancePC]
+  split <;> simp [State.readReg64, State.readReg]
+
+private theorem loadLive (s : State) (w : RegWidth) (sz : MemWidth) (addr : AddrMode) (r : BitVec 5)
+    (r1 : r ≠ 1#5) (r9 : r ≠ 9#5) (r19 : r ≠ 19#5) (r20 : r ≠ 20#5)
+    (noWriteback : (evalAddrMode s addr).2 = none) :
+    scalarLive (execInstWithSvc id (.ldr w sz false (.gpr r) addr) s) = scalarLive s := by
+  simp only [execInstWithSvc, execLdr]
+  split
+  · rfl
+  · split
+    · rfl
+    · rw [noWriteback]
+      by_cases zr : r = 31#5 <;> cases w <;>
+        simp [zr, scalarLive, State.readReg64, State.readReg, State.writeReg, State.writeReg64,
+          State.advancePC, State.setPC, RegFile.read, RegFile.write, r1, r9, r19, r20,
+          Ne.symm r1, Ne.symm r9, Ne.symm r19, Ne.symm r20]
+
+private theorem scalarLiveWriteCol (s : State) :
+    scalarLive (step s 0x11000421) =
+      ((column s + 1).truncate 32 |>.zeroExtend 64,
+        s.readReg64 (.gpr 9#5), s.readReg64 (.gpr 19#5), s.readReg64 (.gpr 20#5)) := by
+  change scalarLive (execInstWithSvc id (.addSubImm .W32 .ADD (.gpr 1#5) (.gpr 1#5) 1 false) s) = _
+  simp [execInstWithSvc, scalarLive, evalAddSub, AddWithCarry32, State.readReg64, State.readReg32,
+    State.readReg, State.writeReg, State.writeReg64, State.advancePC, State.setPC, RegFile.read,
+    RegFile.write, column]
+  bv_decide
+
+private def bump (r : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64) :=
+  ((r.1 + 1).truncate 32 |>.zeroExtend 64, r.2)
+
+private theorem scalarLiveBump (s : State) :
+    scalarLive (step s 0x11000421) = bump (scalarLive s) := by
+  rw [scalarLiveWriteCol]
+  simp [bump, scalarLive, column]
+  bv_decide
+
+private theorem scalarIterationFrame (s : State) :
+    scalarLive (scalarIteration s) = bump (scalarLive s) := by
+  have prep1 (u : State) : scalarLive (step u 0xf9408a86) = scalarLive u := by
+    change scalarLive (execInstWithSvc id (.ldr .W64 .X64 false (.gpr 6#5) (.Offset (.gpr 20#5) 272)) u) = _
+    exact loadLive _ _ _ _ _ (by decide) (by decide) (by decide) (by decide) rfl
+  have prep2 (u : State) : scalarLive (step u 0x2a0103e8) = scalarLive u := by
+    change scalarLive (execInstWithSvc id (.logicalShift .W32 .ORR (.gpr 8#5) .xzr (.gpr 1#5) .LSL 0) u) = _
+    simp [execInstWithSvc, scalarLive, State.readReg64, State.readReg, State.writeReg,
+      State.writeReg64, RegFile.read, RegFile.write, State.advancePC, State.setPC,
+      State.setPState, evalLogical]
+  have prep3 (u : State) : scalarLive (step u 0x386148c6) = scalarLive u := by
+    change scalarLive (execInstWithSvc id (.ldr .W32 .B8 false (.gpr 6#5)
+      (.RegOffset (.gpr 6#5) (.gpr 1#5) .UXTW 0)) u) = _
+    exact loadLive _ _ _ _ _ (by decide) (by decide) (by decide) (by decide) rfl
+  have cmpL (u : State) : scalarLive (step u 0x7103fcdf) = scalarLive u := by
+    change scalarLive (execInstWithSvc id (.addSubImm .W32 .SUBS .xzr (.gpr 6#5) 255 false) u) = _
+    simp [execInstWithSvc, scalarLive, evalAddSub, State.writeReg, State.writeReg64,
+      State.advancePC, State.setPState, State.setPC, State.readReg64, State.readReg]
+  have branchL (u : State) : scalarLive (step u 0x540000c0) = scalarLive u := branchLive u .EQ 24
+  have getMaster (u : State) : scalarLive (step u 0x38686a67) = scalarLive u := by
+    change scalarLive (execInstWithSvc id (.ldr .W32 .B8 false (.gpr 7#5)
+      (.RegOffset (.gpr 19#5) (.gpr 8#5) .UXTX 0)) u) = _
+    exact loadLive _ _ _ _ _ (by decide) (by decide) (by decide) (by decide) rfl
+  have cmpM (u : State) : scalarLive (step u 0x7103fcff) = scalarLive u := by
+    change scalarLive (execInstWithSvc id (.addSubImm .W32 .SUBS .xzr (.gpr 7#5) 255 false) u) = _
+    simp [execInstWithSvc, scalarLive, evalAddSub, State.writeReg, State.writeReg64,
+      State.advancePC, State.setPState, State.setPC, State.readReg64, State.readReg]
+  have branchS (u : State) : scalarLive (step u 0x54000049) = scalarLive u := branchLive u .LS 8
+  have cmpEnd (u : State) : scalarLive (step u 0x6b01013f) = scalarLive u := by
+    change scalarLive (execInstWithSvc id (.addSubShift .W32 .SUBS .xzr (.gpr 9#5) (.gpr 1#5) .LSL 0) u) = _
+    simp [execInstWithSvc, scalarLive, evalAddSub, State.writeReg, State.writeReg64,
+      State.advancePC, State.setPState, State.setPC, State.readReg64, State.readReg]
+  have branchEnd (u : State) : scalarLive (step u 0x54fffe81) = scalarLive u := branchLive u .NE (-48)
+  let u := step (step (step (step (step s 0xf9408a86) 0x2a0103e8) 0x386148c6) 0x11000421) 0x7103fcdf
+  let b := step u 0x540000c0
+  let t := step (step (step b 0x38686a67) 0x7103fcff) 0x7a4710c2
+  unfold scalarIteration
+  simp only [branchEnd, cmpEnd, List.foldl_cons, List.foldl_nil]
+  by_cases z : u.pstate.z = true
+  · dsimp only [u] at z
+    simp only [z, ↓reduceIte, branchL, cmpL, scalarLiveBump, prep3, prep2, prep1]
+  · by_cases take : ConditionHolds .LS t.pstate = true <;>
+      dsimp only [t, b, u] at z take <;>
+      simp only [z, take, Bool.false_eq_true, ↓reduceIte, storeLive, branchS, compareLive, cmpM, getMaster,
+        branchL, cmpL, scalarLiveBump, prep3, prep2, prep1]
+
+
+open NoCompiler.ISA.AArch64.Typed
+
+private theorem scalarCellMono (m : Memory) (layer master : BitVec 64) :
+    MemMono m (scalarCell m layer master) := by
+  by_cases write : ((m.read8 layer != 255#8) &&
+      (m.read8 master == 255#8 || (m.read8 master).ult (m.read8 layer))) = true
+  · simpa only [scalarCell, write, Bool.false_eq_true, ↓reduceIte] using memMono_write8 m master (m.read8 layer)
+  · simpa only [scalarCell, write, Bool.false_eq_true, ↓reduceIte] using MemMono.refl m
+
+private theorem scalarPrefixMono (m : Memory) (layer master : BitVec 64) (n : Nat) :
+    MemMono m (scalarPrefix m layer master n) := by
+  induction n with
+  | zero => exact MemMono.refl _
+  | succ n ih => exact ih.trans (scalarCellMono _ _ _)
+
+private theorem canReadByte (m : Memory) (a : BitVec 64) (n i : Nat) (hi : i < n)
+    (hr : m.canRead a n = true) : m.canRead (cellAddress a i) 1 = true := by
+  induction n generalizing a i with
+  | zero => omega
+  | succ n ih =>
+    simp only [Memory.canRead, Memory.allPerm, Memory.allNoLazyFree,
+      Bool.and_eq_true] at hr
+    cases i with
+    | zero =>
+      simp only [cellAddress, BitVec.ofNat_eq_ofNat, BitVec.add_zero,
+        Memory.canRead, Memory.allPerm, Memory.allNoLazyFree, Bool.and_true, Bool.and_eq_true]
+      exact ⟨hr.1.1, hr.2.1⟩
+    | succ i =>
+      have next : m.canRead (a + 1#64) n = true :=
+        by simp only [Memory.canRead, Bool.and_eq_true]; exact ⟨hr.1.2, hr.2.2⟩
+      have same : cellAddress a (i + 1) = cellAddress (a + 1#64) i := by
+        apply BitVec.eq_of_toNat_eq
+        simp [cellAddress, BitVec.toNat_add]
+        omega
+      rw [same]
+      exact ih _ _ (by omega) next
+
+private theorem canWriteByte (m : Memory) (a : BitVec 64) (n i : Nat) (hi : i < n)
+    (hw : m.canWrite a n = true) : m.canWrite (cellAddress a i) 1 = true := by
+  induction n generalizing a i with
+  | zero => omega
+  | succ n ih =>
+    simp only [Memory.canWrite, Memory.allPerm, Bool.and_eq_true] at hw
+    cases i with
+    | zero =>
+      simpa [cellAddress, Memory.canWrite, Memory.allPerm] using hw.1
+    | succ i =>
+      have same : cellAddress a (i + 1) = cellAddress (a + 1#64) i := by
+        apply BitVec.eq_of_toNat_eq
+        simp [cellAddress, BitVec.toNat_add]
+        omega
+      rw [same]
+      exact ih _ _ (by omega) hw.2
+
+private theorem readSpanMono {m m' : Memory} (mono : MemMono m m') (a : BitVec 64) (n : Nat)
+    (hr : m.canRead a n = true) : m'.canRead a n = true :=
+  canRead_of_bytes m' n a (fun i hi => mono.canRead1 (canReadByte m a n i hi hr))
+
+private theorem scalarPrefixPointerN (m : Memory) (layer master slot : BitVec 64) (n : Nat)
+    (bound : n ≤ 8) (safe : independent layer master 8)
+    (slotApart : ∀ i < 8, ∀ j < 8, cellAddress slot i ≠ cellAddress master j) :
+    (scalarPrefix m layer master n).read64 slot = m.read64 slot := by
+  have same (i : Nat) (hi : i < 8) :
+      (scalarPrefix m layer master n).read8 (cellAddress slot i) = m.read8 (cellAddress slot i) := by
+    rw [scalarPrefixView m layer master n bound (fun i j lt jn => safe i j lt (by omega))]
+    have off : ¬ (cellAddress slot i - master).toNat < n := by
+      intro h
+      exact slotApart i hi _ (by omega) ((eq_add_iff _ _ (by omega)).mpr rfl)
+    exact if_neg off ▸ rfl
+  simp only [Memory.read64]
+  simp only [cellAddress, BitVec.ofNat_eq_ofNat] at same
+  rw [same 0 (by decide), same 1 (by decide), same 2 (by decide), same 3 (by decide),
+    same 4 (by decide), same 5 (by decide), same 6 (by decide), same 7 (by decide)]
+
+private def entryFrame (s : State) (n : Nat) :=
+  (column s + BitVec.ofNat 64 n, s.readReg64 (.gpr 9#5),
+    s.readReg64 (.gpr 19#5), s.readReg64 (.gpr 20#5))
+
+private theorem columnFits (s : State) (n : Nat) (hn : n ≤ 8)
+    (width : (column s).toNat + 8 < 2^32) :
+    ((column s + BitVec.ofNat 64 n).truncate 32).zeroExtend 64 =
+      column s + BitVec.ofNat 64 n := by
+  apply BitVec.eq_of_toNat_eq
+  simp [BitVec.toNat_add]
+  omega
+
+set_option maxHeartbeats 1200000 in
+private theorem cursorFacts (s : State) (n : Nat) (bound : n ≤ 8)
+    (initialCol : s.readReg64 (.gpr 1#5) = column s)
+    (width : (column s).toNat + 8 < 2^32)
+    (safe : independent (layerCell s) (masterCell s) 8)
+    (slotApart : ∀ i < 8, ∀ j < 8, cellAddress (tableSlot s) i ≠ cellAddress (masterCell s) j)
+    (slotRead : s.mem.canRead (tableSlot s) 8 = true)
+    (layerRead : s.mem.canRead (layerCell s) 8 = true)
+    (masterRead : s.mem.canRead (masterCell s) 8 = true)
+    (masterWrite : s.mem.canWrite (masterCell s) 8 = true) :
+    scalarLive (scalarMachinePrefix s n) = entryFrame s n ∧
+      (scalarMachinePrefix s n).mem = scalarPrefix s.mem (layerCell s) (masterCell s) n ∧
+      scalarAddressesAndPermissions s (layerCell s) (masterCell s) n := by
+  induction n with
+  | zero =>
+    refine ⟨?_, rfl, ?_⟩
+    · simp [scalarMachinePrefix, scalarLive, entryFrame, initialCol]
+    · intro i hi
+      omega
+  | succ n ih =>
+    obtain ⟨liveEq, memEq, smaller⟩ := ih (by omega)
+    let t := scalarMachinePrefix s n
+    have colEq : column t = column s + BitVec.ofNat 64 n := by
+      have h := congrArg Prod.fst liveEq
+      change t.readReg64 (.gpr 1#5) = column s + BitVec.ofNat 64 n at h
+      unfold column at *
+      rw [h]
+      exact columnFits s n (by omega) width
+    have masterBase := congrArg (fun (v : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64) => v.2.2.1) liveEq
+    change t.readReg64 (.gpr 19#5) = s.readReg64 (.gpr 19#5) at masterBase
+    have slotBase := congrArg (fun (v : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64) => v.2.2.2) liveEq
+    change t.readReg64 (.gpr 20#5) = s.readReg64 (.gpr 20#5) at slotBase
+    have slotEq : tableSlot t = tableSlot s := by simp only [tableSlot, slotBase]
+    have pointer : t.mem.read64 (tableSlot t) = s.mem.read64 (tableSlot s) := by
+      rw [slotEq]
+      change (scalarMachinePrefix s n).mem.read64 _ = _
+      rw [memEq]
+      exact scalarPrefixPointerN _ _ _ _ _ (by omega) safe slotApart
+    have layerAddr : layerCell t = cellAddress (layerCell s) n := by
+      simp only [layerCell, cellAddress, pointer, colEq, BitVec.add_assoc]
+    have masterAddr : masterCell t = cellAddress (masterCell s) n := by
+      simp only [masterCell, cellAddress, masterBase, colEq, BitVec.add_assoc]
+    have mono : MemMono s.mem t.mem := by
+      change MemMono s.mem (scalarMachinePrefix s n).mem
+      rw [memEq]
+      exact scalarPrefixMono _ _ _ _
+    have readSlot := readSpanMono mono _ _ slotRead
+    rw [← slotEq] at readSlot
+    have rdL := mono.canRead1 (canReadByte _ _ _ _ (by omega : n < 8) layerRead)
+    rw [← layerAddr] at rdL
+    have rdM := mono.canRead1 (canReadByte _ _ _ _ (by omega : n < 8) masterRead)
+    rw [← masterAddr] at rdM
+    have wrM := mono.canWrite1 (canWriteByte _ _ _ _ (by omega : n < 8) masterWrite)
+    rw [← masterAddr] at wrM
+    refine ⟨?_, ?_, ?_⟩
+    · change scalarLive (scalarIteration t) = entryFrame s (n + 1)
+      rw [scalarIterationFrame, show scalarLive t = entryFrame s n from liveEq]
+      simp only [bump, entryFrame, BitVec.ofNat_add]
+      rw [← BitVec.add_assoc]
+      have fits := columnFits s (n + 1) bound width
+      simp only [BitVec.ofNat_add, ← BitVec.add_assoc] at fits
+      exact congrArg (fun x => (x, s.readReg64 (.gpr 9#5), s.readReg64 (.gpr 19#5),
+        s.readReg64 (.gpr 20#5))) fits
+    · change (scalarIteration t).mem = scalarPrefix s.mem (layerCell s) (masterCell s) (n + 1)
+      rw [collapseScalarIterationMemory t readSlot rdL rdM wrM, layerAddr, masterAddr]
+      exact congrArg (fun m => scalarCell m (cellAddress (layerCell s) n) (cellAddress (masterCell s) n)) memEq
+    · intro i hi
+      by_cases eq : i = n
+      · subst i
+        exact ⟨layerAddr, masterAddr, readSlot, rdL, rdM, wrM⟩
+      · exact smaller i (by omega)
+
+
+/-! At a guarded vector visit, the original cell addresses and permissions follow
+    from the common column, stable pointer slot, and validated memory spans. -/
+set_option maxHeartbeats 1000000 in
+theorem guardedVisitMemory (s r : State) (p width : BitVec 64)
+    (memory : s.mem = r.mem)
+    (columnEq : r.readReg64 (.gpr 1#5) = column s)
+    (columnZext : s.readReg64 (.gpr 1#5) = column s)
+    (layerEq : r.readReg64 (.gpr 6#5) = s.mem.read64 (tableSlot s))
+    (masterEq : r.readReg64 (.gpr 19#5) = s.readReg64 (.gpr 19#5))
+    (columnBound : (column s).toNat + 8 < 2^32)
+    (layerBound : (r.readReg64 (.gpr 6#5)).toNat < 2^48)
+    (masterBound : (r.readReg64 (.gpr 19#5)).toNat < 2^48)
+    (widthBound : width.toNat < 2^32)
+    (guard : (r.readReg64 (.gpr 6#5) + width + 8).toNat ≤
+      (r.readReg64 (.gpr 19#5)).toNat)
+    (slotApart : ∀ i < 8, ∀ j < 8, cellAddress (tableSlot s) i ≠ cellAddress (masterCell s) j)
+    (slotRead : s.mem.canRead (tableSlot s) 8 = true)
+    (layerRead : r.mem.canRead (address r 6#5) 8 = true)
+    (masterRead : r.mem.canRead (address r 19#5) 8 = true)
+    (masterWrite : r.mem.canWrite (address r 19#5) 8 = true) :
+    (mergeWords.foldl step r).mem.read8 p = (scalarMachinePrefix s 8).mem.read8 p := by
+  have source : address r 6#5 = layerCell s := by
+    simp only [address, layerCell, layerEq, columnEq]
+  have target : address r 19#5 = masterCell s := by
+    simp only [address, masterCell, masterEq, columnEq]
+  have apart := independentOfGuard _ _ (column s) width layerBound masterBound
+    (by omega) widthBound guard
+  change independent (r.readReg64 (.gpr 6#5) + column s)
+    (r.readReg64 (.gpr 19#5) + column s) 8 at apart
+  rw [← columnEq] at apart
+  change independent (address r 6#5) (address r 19#5) 8 at apart
+  have srcRead := layerRead
+  rw [← memory, source] at srcRead
+  have dstRead := masterRead
+  rw [← memory, target] at dstRead
+  have dstWrite := masterWrite
+  rw [← memory, target] at dstWrite
+  have safe := apart
+  rw [source, target] at safe
+  have facts := (cursorFacts s 8 (by decide) columnZext columnBound safe slotApart
+    slotRead srcRead dstRead dstWrite).2.2
+  rw [← source, ← target] at facts
+  exact guardedBodyMatchesScalarRun s r p memory layerRead masterRead masterWrite apart facts
+
+private def vectorTail (s : State) : State :=
+  ([0x91002021, 0x9100056b, 0xeb0c017f, 0x54fffea3] : List (BitVec 32)).foldl step s
+
+private theorem add64 (x y : BitVec 64) :
+    (AddWithCarry64 x y false).fst = x + y := by
+  simp only [AddWithCarry64]
+  bv_decide
+
+private theorem advanceColumn (s : State) :
+    step s 0x91002021 = (s.writeReg64 (.gpr 1#5) (s.readReg64 (.gpr 1#5) + 8)).advancePC := by
+  change execInstWithSvc id (.addSubImm .W64 .ADD (.gpr 1#5) (.gpr 1#5) 8 false) s = _
+  simp [execInstWithSvc, evalAddSub, add64, State.readReg, State.writeReg]
+
+private theorem advanceVisit (s : State) :
+    step s 0x9100056b = (s.writeReg64 (.gpr 11#5) (s.readReg64 (.gpr 11#5) + 1)).advancePC := by
+  change execInstWithSvc id (.addSubImm .W64 .ADD (.gpr 11#5) (.gpr 11#5) 1 false) s = _
+  simp [execInstWithSvc, evalAddSub, add64, State.readReg, State.writeReg]
+
+private theorem cmpVisit (s : State) :
+    step s 0xeb0c017f = execInstWithSvc id
+      (.addSubShift .W64 .SUBS .xzr (.gpr 11#5) (.gpr 12#5) .LSL 0) s := rfl
+
+private theorem branchVisit (s : State) :
+    step s 0x54fffea3 = execInstWithSvc id (.bCond .CC (-44)) s := rfl
+
+private theorem unsignedCarry (a b : BitVec 64) :
+    (AddWithCarry64 a (~~~b) true).snd.c = !(a.ult b) := by
+  simp only [AddWithCarry64]
+  bv_decide
+
+theorem tailEffect (s : State) :
+    let t := vectorTail s
+    let visit := s.readReg64 (.gpr 11#5) + 1
+    t.readReg64 (.gpr 1#5) = s.readReg64 (.gpr 1#5) + 8 ∧
+    t.readReg64 (.gpr 11#5) = visit ∧ t.mem = s.mem ∧
+    t.pc = if visit.ult (s.readReg64 (.gpr 12#5)) then s.pc - 32 else s.pc + 16 := by
+  simp only [vectorTail, List.foldl_cons, List.foldl_nil, advanceColumn, advanceVisit, cmpVisit, branchVisit]
+  simp (config := { ground := true }) [execInstWithSvc, evalAddSub, shiftVal, shift64,
+    State.readReg64, State.readReg, State.writeReg, State.writeReg64, RegFile.read, RegFile.write,
+    State.advancePC, State.setPC, State.setPState, ConditionHolds, unsignedCarry, BitVec.add_assoc]
+  split <;> simp_all <;> bv_omega
 
 end Nav2.MergeEight
