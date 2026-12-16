@@ -499,14 +499,14 @@ scalar block before the row limit returns to the scalar loop head.
 branch to the next visit or scalar tail. `guardedRowPhase` composes the
 visits under the vector-entry conditions, proving equal memory and the
 expected scalar-head and vector-tail PCs when the visits finish.
-For rows that take the scalar path, `rejectedGuardRow` checks equal memory
-and live registers at the respective row footers, given the row bounds and
-memory permissions. For rows that take the vector path,
-`acceptedRowVectorPhase` checks the counter and width and verifies that the
-vector visits preserve the limit and pointer-table registers. The outer row
-footer effects are checked for both instruction sequences. The finished-run
-proof still needs to connect the vector path to the scalar remainder, compose
-the outer row loop, and bind that composition to the ELF.
+Given the row bounds, pointer-table separation, and memory permissions,
+`rejectedGuardRow` and `acceptedGuardRow` reach their respective row footers
+with equal memory and live registers. The accepted path covers the guard,
+vector visits, and scalar remainder in one theorem. The paired row entry
+checks the initial column and handles the original alignment NOP. The row footer
+checks the next row indices and transfer to the next row or common epilogue.
+The complete in-place proof still needs to establish the row premises across
+the outer loop and connect the resulting execution theorem to the ELF.
 
 ```sh
 MERGE_PROFILE=1 sh harness/run_merge_neon_diff.sh candidates/updateWithMax_neon_guarded_count.s

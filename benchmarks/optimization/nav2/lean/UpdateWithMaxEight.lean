@@ -1451,7 +1451,7 @@ private theorem rowStep (s r : State) (width : BitVec 64) (n : Nat)
 
 theorem guardedRowData (s r : State) (width : BitVec 64) (n : Nat)
     (within : 8 * n ≤ width.toNat) (entry : RowMemoryInput s r width) :
-    (vectorMachinePrefix r n).mem = (scalarMachinePrefix s (8 * n)).mem ∧
+    RowPrefix s r n ∧
     (∀ i < n, VisitConditions (scalarMachinePrefix s (8 * i)) (vectorMachinePrefix r i) width) := by
   have invariant : RowPrefix s r n ∧
       (∀ i < n, VisitConditions (scalarMachinePrefix s (8 * i)) (vectorMachinePrefix r i) width) := by
@@ -1469,7 +1469,7 @@ theorem guardedRowData (s r : State) (width : BitVec 64) (n : Nat)
       · subst i
         exact visit
       · exact earlier i (by omega)
-  exact ⟨invariant.1.memory.symm, invariant.2⟩
+  exact invariant
 
 
 set_option maxHeartbeats 1200000 in
@@ -1531,20 +1531,28 @@ theorem guardedRowPhase (s r : State) (width : BitVec 64) (count : Nat)
     (limit : (s.readReg32 (.gpr 9#5)).toNat = (column s).toNat + width.toNat)
     (index : r.readReg64 (.gpr 11#5) = 0)
     (countRegister : r.readReg64 (.gpr 12#5) = BitVec.ofNat 64 count)
-    (entry : RowMemoryInput s r width) :
+    (entry : RowMemoryInput s r width)
+    (sameLimit : s.readReg64 (.gpr 9#5) = r.readReg64 (.gpr 9#5))
+    (sameTable : s.readReg64 (.gpr 20#5) = r.readReg64 (.gpr 20#5)) :
     let scalar := scalarMachinePrefix s (8 * count)
     let vector := vectorMachinePrefix r count
     vector.mem = scalar.mem ∧ scalar.pc = s.pc ∧ vector.pc = r.pc + 48 ∧
       vector.readReg64 (.gpr 9#5) = r.readReg64 (.gpr 9#5) ∧
-      vector.readReg64 (.gpr 20#5) = r.readReg64 (.gpr 20#5) := by
-  obtain ⟨memory, conditions⟩ := guardedRowData s r width count (by omega) entry
+      vector.readReg64 (.gpr 20#5) = r.readReg64 (.gpr 20#5) ∧
+      scalarLive scalar = scalarLive vector := by
+  obtain ⟨row, conditions⟩ := guardedRowData s r width count (by omega) entry
   have controls := vectorMachineControl r count count positive
     (by have h := width.isLt; omega) (by omega) index countRegister
     (fun i hi => (conditions i hi).access)
   have vectorPC := controls.2.2.2
   simp at vectorPC
-  exact ⟨memory, scalarRowVectorPartPC s r width count strict limit entry, vectorPC,
-    vectorRemainderFrame r count (fun i hi => (conditions i hi).access)⟩
+  obtain ⟨limitReg, tableReg⟩ := vectorRemainderFrame r count (fun i hi => (conditions i hi).access)
+  have live : scalarLive (scalarMachinePrefix s (8 * count)) = scalarLive (vectorMachinePrefix r count) := by
+    rw [row.live]
+    simp only [scalarLive, entryFrame, row.col, row.master, cellAddress, limitReg, tableReg,
+      sameLimit, sameTable, entry.masterEq]
+  exact ⟨row.memory.symm, scalarRowVectorPartPC s r width count strict limit entry, vectorPC,
+    limitReg, tableReg, live⟩
 
 theorem guardQuotientBounds (width : BitVec 64) (long : 8 < width.toNat) :
     let q := ((width - 1) >>> 3).toNat
@@ -1914,6 +1922,8 @@ theorem acceptedRowVectorPhase (s r : Arm64.State)
     (columnEq : Guard.gp r 1 = column s)
     (columnZext : s.readReg64 (.gpr 1#5) = column s)
     (limitEq : Guard.gp r 9 = (s.readReg32 (.gpr 9#5)).zeroExtend 64)
+    (sameLimit : s.readReg64 (.gpr 9#5) = Guard.gp r 9)
+    (sameTable : s.readReg64 (.gpr 20#5) = Guard.gp r 20)
     (layerEq : Guard.gp r 6 = s.mem.read64 (tableSlot s))
     (masterEq : Guard.gp r 19 = s.readReg64 (.gpr 19#5))
     (accept : Guard.admits r)
@@ -1930,6 +1940,7 @@ theorem acceptedRowVectorPhase (s r : Arm64.State)
     guarded.pc = 0xfd87c ∧ vector.mem = scalar.mem ∧
       scalar.pc = s.pc ∧ vector.pc = 0xfd8ac ∧
       Guard.gp vector 9 = Guard.gp r 9 ∧ Guard.gp vector 20 = Guard.gp r 20 ∧
+      scalarLive scalar = scalarLive vector ∧
       0 < (Guard.width r).toNat - 8 * visits ∧ (Guard.width r).toNat - 8 * visits ≤ 8 := by
   let t := Guard.walk Guard.guardWords r
   obtain ⟨pc, mem, _, col, layer, limit, master, table, _, visitCount, zero, _⟩ := Guard.acceptedGuard r accept
@@ -1983,12 +1994,12 @@ theorem acceptedRowVectorPhase (s r : Arm64.State)
   have countRegister : t.readReg64 (.gpr 12#5) =
       BitVec.ofNat 64 (Guard.count r).toNat := by
     simpa only [BitVec.ofNat_toNat, BitVec.setWidth_eq] using visitCount
-  obtain ⟨finalMem, scalarPC, vectorPC, vectorLimit, vectorTable⟩ :=
+  obtain ⟨finalMem, scalarPC, vectorPC, vectorLimit, vectorTable, live⟩ :=
     guardedRowPhase s t (Guard.width r) (Guard.count r).toNat bounds.1 bounds.2.1
-      rowLimit.symm zero countRegister input
+      rowLimit.symm zero countRegister input (sameLimit.trans limit.symm) (sameTable.trans table.symm)
   rw [pc] at vectorPC
   exact ⟨pc, finalMem, scalarPC, vectorPC, vectorLimit.trans limit, vectorTable.trans table,
-    by omega, by omega⟩
+    live, by omega, by omega⟩
 
 private def remainderIteration (s : State) : State :=
   let beforeLayerBranch :=
@@ -2342,6 +2353,120 @@ theorem scalarRemainderExit (s r : State) (layer master : BitVec 64) (n : Nat)
   rw [pc] at relative
   bv_omega
 
+private theorem splitScalarRow (s r : State) (processed n : Nat)
+    (memory : (scalarMachinePrefix s processed).mem = r.mem)
+    (live : scalarLive (scalarMachinePrefix s processed) = scalarLive r)
+    (head : (scalarMachinePrefix s processed).pc = s.pc)
+    (finish : (column s).toNat + (processed + (n + 1)) = (s.readReg32 (.gpr 9#5)).toNat)
+    (initialCol : s.readReg64 (.gpr 1#5) = column s)
+    (slotApart : ∀ i < 8, ∀ j < processed + (n + 1),
+      cellAddress (tableSlot s) i ≠ cellAddress (masterCell s) j)
+    (slotRead : s.mem.canRead (tableSlot s) 8 = true)
+    (layerRead : s.mem.canRead (layerCell s) (processed + (n + 1)) = true)
+    (masterRead : s.mem.canRead (masterCell s) (processed + (n + 1)) = true)
+    (masterWrite : s.mem.canWrite (masterCell s) (processed + (n + 1)) = true) :
+    let u := scalarMachinePrefix s (processed + (n + 1))
+    let v := remainderMachinePrefix r (n + 1)
+    u.mem = v.mem ∧ scalarLive u = scalarLive v ∧ u.pc = s.pc + 52 ∧ v.pc = r.pc + 52 := by
+  let t := scalarMachinePrefix s processed
+  have fits : (column s).toNat + (processed + (n + 1)) < 2^32 := by
+    rw [finish]
+    exact (s.readReg32 (.gpr 9#5)).isLt
+  have spans (i : Nat) (hi : i ≤ processed + (n + 1)) :=
+    cursorSpanFacts s i (processed + (n + 1)) hi initialCol fits slotApart slotRead
+      layerRead masterRead masterWrite
+  have initial := (spans processed (by omega)).1
+  have col : column t = column s + BitVec.ofNat 64 processed := by
+    have x := congrArg Prod.fst initial
+    change t.readReg64 (.gpr 1#5) = column s + BitVec.ofNat 64 processed at x
+    change ((t.readReg64 (.gpr 1#5)).truncate 32).zeroExtend 64 = _
+    rw [x]
+    exact columnFits s processed (by omega)
+  have x9 := congrArg (fun (x : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64) => x.2.1) initial
+  have limit : t.readReg32 (.gpr 9#5) = s.readReg32 (.gpr 9#5) :=
+    congrArg (fun x : BitVec 64 => x.truncate 32) x9
+  have final : (column t).toNat + (n + 1) = (t.readReg32 (.gpr 9#5)).toNat := by
+    rw [col, limit, ← finish]
+    simp [BitVec.toNat_add]
+    omega
+  have frames (i : Nat) (hi : i < n + 1) :
+      scalarLive (scalarMachinePrefix t i) = entryFrame t i := by
+    rw [show scalarMachinePrefix t i = scalarMachinePrefix s (processed + i)
+      from scalarMachinePrefixAppend s processed i]
+    rw [(spans (processed + i) (by omega)).1]
+    change scalarLive t = entryFrame s processed at initial
+    have x19 := congrArg (fun (x : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64) => x.2.2.1) initial
+    have x20 := congrArg (fun (x : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64) => x.2.2.2) initial
+    change t.readReg64 (.gpr 9#5) = s.readReg64 (.gpr 9#5) at x9
+    change t.readReg64 (.gpr 19#5) = s.readReg64 (.gpr 19#5) at x19
+    change t.readReg64 (.gpr 20#5) = s.readReg64 (.gpr 20#5) at x20
+    simp [entryFrame, col, x9, x19, x20, BitVec.ofNat_add, BitVec.add_assoc]
+  have facts : scalarAddressesAndPermissions t (cellAddress (layerCell s) processed)
+      (cellAddress (masterCell s) processed) (n + 1) := by
+    intro i hi
+    obtain ⟨a, b, slot, rl, rm, wr⟩ := (spans (processed + (n + 1)) (by omega)).2.2 (processed + i) (by omega)
+    rw [← scalarMachinePrefixAppend s processed i] at a b slot rl rm wr
+    refine ⟨?_, ?_, slot, rl, rm, wr⟩
+    · simpa [cellAddress, BitVec.ofNat_add, BitVec.add_assoc] using a
+    · simpa [cellAddress, BitVec.ofNat_add, BitVec.add_assoc] using b
+  have result := scalarRemainderExit t r _ _ n memory live final frames facts
+  rw [show t.pc = s.pc from head] at result
+  dsimp only [t] at result
+  rwa [scalarMachinePrefixAppend s processed (n + 1)] at result
+
+theorem acceptedGuardRow (s r : Arm64.State)
+    (atGuard : r.pc = 0xfd810)
+    (sameMemory : s.mem = r.mem)
+    (columnEq : Guard.gp r 1 = column s)
+    (columnZext : s.readReg64 (.gpr 1#5) = column s)
+    (limitEq : Guard.gp r 9 = (s.readReg32 (.gpr 9#5)).zeroExtend 64)
+    (sameLimit : s.readReg64 (.gpr 9#5) = Guard.gp r 9)
+    (sameTable : s.readReg64 (.gpr 20#5) = Guard.gp r 20)
+    (layerEq : Guard.gp r 6 = s.mem.read64 (tableSlot s))
+    (masterEq : Guard.gp r 19 = s.readReg64 (.gpr 19#5))
+    (accept : Guard.admits r)
+    (slotApart : ∀ i < 8, ∀ j < (Guard.width r).toNat,
+      cellAddress (tableSlot s) i ≠ cellAddress (masterCell s) j)
+    (slotRead : s.mem.canRead (tableSlot s) 8 = true)
+    (layerRead : r.mem.canRead (address r 6#5) (Guard.width r).toNat = true)
+    (masterRead : r.mem.canRead (address r 19#5) (Guard.width r).toNat = true)
+    (masterWrite : r.mem.canWrite (address r 19#5) (Guard.width r).toNat = true) :
+    let width := (Guard.width r).toNat
+    let cells := width - 8 * (Guard.count r).toNat
+    let u := scalarMachinePrefix s width
+    let v := remainderMachinePrefix (vectorMachinePrefix (Guard.walk Guard.guardWords r)
+      (Guard.count r).toNat) cells
+    u.mem = v.mem ∧ scalarLive u = scalarLive v ∧ u.pc = s.pc + 52 ∧ v.pc = 0xfd8e0 := by
+  obtain ⟨_, memory, scalarPC, vectorPC, _, _, live, positive, _⟩ :=
+    acceptedRowVectorPhase s r atGuard sameMemory columnEq columnZext limitEq sameLimit sameTable
+      layerEq masterEq accept slotApart slotRead layerRead masterRead masterWrite
+  let width := (Guard.width r).toNat
+  let processed := 8 * (Guard.count r).toNat
+  let rest := width - processed - 1
+  have sum : processed + (rest + 1) = width := by
+    dsimp [processed, rest, width]
+    omega
+  have finish := guardWidthGeometry s r columnEq limitEq accept
+  have source : address r 6#5 = layerCell s := by
+    simp only [address, layerCell, show r.readReg64 (.gpr 6#5) = _ from layerEq,
+      show r.readReg64 (.gpr 1#5) = _ from columnEq]
+  have target : address r 19#5 = masterCell s := by
+    simp only [address, masterCell, show r.readReg64 (.gpr 19#5) = _ from masterEq,
+      show r.readReg64 (.gpr 1#5) = _ from columnEq]
+  rw [← sameMemory, source] at layerRead
+  rw [← sameMemory, target] at masterRead masterWrite
+  let t := vectorMachinePrefix (Guard.walk Guard.guardWords r) (Guard.count r).toNat
+  have result := splitScalarRow s t processed rest memory.symm live scalarPC
+    (by rw [sum]; exact finish) columnZext
+    (by rw [sum]; exact slotApart) slotRead
+    (by rw [sum]; exact layerRead) (by rw [sum]; exact masterRead) (by rw [sum]; exact masterWrite)
+  change t.pc = 0xfd8ac at vectorPC
+  dsimp only at result ⊢
+  rw [sum, vectorPC] at result
+  have count : rest + 1 = width - processed := by omega
+  rw [count] at result
+  exact result
+
 theorem rejectedGuardRow (s r : State) (n : Nat)
     (atGuard : r.pc = 0xfd810) (reject : ¬ Guard.admits r)
     (memory : s.mem = r.mem) (live : scalarLive s = scalarLive r)
@@ -2434,6 +2559,47 @@ theorem rowEntry (s : State) (right : Bool) :
     State.advancePC, State.setPC, State.setPState, RegFile.read, RegFile.write, signedGE]
   split <;> cases right <;> simp [State.readReg64, State.readReg, BitVec.add_assoc] <;> rfl
 
+
+theorem pairedEntry (s r : State)
+    (leftPC : s.pc = 0xedb20) (rightPC : r.pc = 0xfd804)
+    (memory : s.mem = r.mem)
+    (offset : s.readReg32 (.gpr 2#5) = r.readReg32 (.gpr 2#5))
+    (index : s.readReg32 (.gpr 9#5) = r.readReg32 (.gpr 9#5))
+    (limit : s.readReg32 (.gpr 22#5) = r.readReg32 (.gpr 22#5))
+    (start : s.readReg32 (.gpr 24#5) = r.readReg32 (.gpr 24#5)) :
+    let empty := (s.readReg32 (.gpr 22#5)).sle (s.readReg32 (.gpr 24#5))
+    let u := if empty then enterRow s false else step (enterRow s false) 0xd503201f
+    let v := enterRow r true
+    u.mem = v.mem ∧ u.readReg64 (.gpr 1#5) = v.readReg64 (.gpr 1#5) ∧
+      u.pc = (if empty then 0xedb64 else 0xedb30) ∧
+      v.pc = (if empty then 0xfd8e0 else 0xfd810) := by
+  obtain ⟨a, _, _, _, _, _, memA, _, pcA⟩ := rowEntry s false
+  obtain ⟨b, _, _, _, _, _, memB, _, pcB⟩ := rowEntry r true
+  rw [← offset, ← index] at b
+  rw [leftPC] at pcA
+  rw [rightPC, ← limit, ← start] at pcB
+  let empty := (s.readReg32 (.gpr 22#5)).sle (s.readReg32 (.gpr 24#5))
+  have endA : (enterRow s false).pc = if empty then 0xedb64 else 0xedb2c := by
+    by_cases h : empty <;> simpa [empty, h] using pcA
+  have endB : (enterRow r true).pc = if empty then 0xfd8e0 else 0xfd810 := by
+    by_cases h : empty <;> simpa [empty, h] using pcB
+  have nop (u : State) : step u 0xd503201f = u.advancePC := rfl
+  let u := if empty then enterRow s false else step (enterRow s false) 0xd503201f
+  let v := enterRow r true
+  change u.mem = v.mem ∧ u.readReg64 (.gpr 1#5) = v.readReg64 (.gpr 1#5) ∧
+    u.pc = (if empty then 0xedb64 else 0xedb30) ∧
+    v.pc = (if empty then 0xfd8e0 else 0xfd810)
+  by_cases h : empty
+  · exact ⟨by simpa only [u, if_pos h] using memA.trans (memory.trans memB.symm),
+      by simpa only [u, if_pos h] using a.trans b.symm,
+      by simpa only [u, if_pos h] using endA,
+      endB⟩
+  · have pc : (enterRow s false).pc = 0xedb2c := by simpa only [if_neg h] using endA
+    exact ⟨by simpa only [u, if_neg h, nop, State.advancePC, State.setPC] using
+        memA.trans (memory.trans memB.symm),
+      by rw [show u = step (enterRow s false) 0xd503201f from if_neg h, nop]; exact a.trans b.symm,
+      by simp only [u, if_neg h, nop, State.advancePC, State.setPC, pc]; rfl,
+      endB⟩
 end Nav2.MergeEight.RowPrelude
 
 namespace Nav2.MergeEight.RowFooter
@@ -2501,4 +2667,26 @@ theorem candidateFooter (s : State) :
     RegFile.read, RegFile.write, State.advancePC, State.setPState, State.setPC, ConditionHolds]
   split <;> simp_all [BitVec.sub_eq_add_neg, BitVec.add_assoc] <;> bv_omega
 
+
+theorem pairedFooter (s r : State)
+    (leftPC : s.pc = 0xedb64) (rightPC : r.pc = 0xfd8e0)
+    (memory : s.mem = r.mem)
+    (stride : s.readReg32 (.gpr 0#5) = r.readReg32 (.gpr 0#5))
+    (index : s.readReg32 (.gpr 9#5) = r.readReg32 (.gpr 9#5))
+    (row : s.readReg32 (.gpr 21#5) = r.readReg32 (.gpr 21#5))
+    (limit : s.readReg32 (.gpr 23#5) = r.readReg32 (.gpr 23#5)) :
+    let u := footerOriginal s
+    let v := footerCandidate r
+    let done := s.readReg32 (.gpr 23#5) = s.readReg32 (.gpr 21#5) + 1
+    u.mem = v.mem ∧ u.readReg64 (.gpr 9#5) = v.readReg64 (.gpr 9#5) ∧
+      u.readReg64 (.gpr 21#5) = v.readReg64 (.gpr 21#5) ∧
+      u.pc = (if done then 0xedb74 else 0xedb20) ∧
+      v.pc = (if done then 0xedb74 else 0xfd804) := by
+  obtain ⟨a, b, memA, _, pcA⟩ := originalFooter s
+  obtain ⟨c, d, memB, _, pcB⟩ := candidateFooter r
+  rw [leftPC] at pcA
+  rw [rightPC, ← row, ← limit] at pcB
+  rw [← row] at c
+  rw [← index, ← stride] at d
+  exact ⟨memA.trans (memory.trans memB.symm), b.trans d.symm, a.trans c.symm, pcA, pcB⟩
 end Nav2.MergeEight.RowFooter
