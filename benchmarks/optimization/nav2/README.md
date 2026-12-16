@@ -492,10 +492,13 @@ original scalar instruction sequence also matches the conditional
 byte-store model. `guardedVisitMemory` derives the scalar addresses
 and permissions from the initial column, pointer separation, and
 readable and writable spans, then proves that eight scalar iterations
-agree with the vector body. `tailEffect` checks the vector index and
-visit increments and the branch to the next visit or scalar tail.
-The full proof still needs to compose the entry guard, repeated
-visits, scalar remainder, and outer row loop.
+agree with the vector body. With a readable destination span this
+includes the full memory state. `scalarMachineBlockPC` checks that a
+scalar block before the row limit returns to the scalar loop head.
+`tailEffect` checks the vector index and visit increments and the
+branch to the next visit or scalar tail. The full proof still needs
+to compose the entry guard, repeated visits, scalar remainder, and
+outer row loop.
 
 ```sh
 MERGE_PROFILE=1 sh harness/run_merge_neon_diff.sh candidates/updateWithMax_neon_guarded_count.s
