@@ -12,6 +12,7 @@ import Std.Tactic.BVDecide
     read-after-write separation used by the block. -/
 namespace Nav2.MergeEight
 open Arm64
+open Arm64
 
 private def step (s : State) (w : BitVec 32) : State :=
   match decode w with
@@ -1529,4 +1530,920 @@ theorem guardedRowPhase (s r : State) (width : BitVec 64) (count : Nat)
   simp at vectorPC
   exact ⟨memory, scalarRowVectorPartPC s r width count strict limit entry, vectorPC⟩
 
+theorem guardQuotientBounds (width : BitVec 64) (long : 8 < width.toNat) :
+    let q := ((width - 1) >>> 3).toNat
+    0 < q ∧ 8 * q < width.toNat ∧ width.toNat ≤ 8 * q + 8 := by
+  have w0 := width.isLt
+  simp [BitVec.toNat_sub, BitVec.toNat_ushiftRight]
+  omega
+
 end Nav2.MergeEight
+
+namespace Nav2.MergeEight.Guard
+open Arm64
+
+private def step (s : State) (w : BitVec 32) : State :=
+  match decode w with
+  | some i => execInstWithSvc id i s
+  | none => s.setStatus (.Exception "invalid instruction")
+
+/-- Execute the straight-line guard until a branch leaves it. -/
+def walk : List (BitVec 32) → State → State
+  | [], s => s
+  | w :: rest, s =>
+      let t := step s w
+      if t.pc = s.pc + 4 then walk rest t else t
+
+def guardWords : List (BitVec 32) :=
+  [0x6b01013f, 0x540004c3, 0xcb01012e, 0xf10021df, 0x54000469, 0xd2e00027, 0xeb0700df,
+    0x54000402, 0xeb07027f, 0x540003c2, 0x8b0e00cc, 0x9100218c, 0xeb13019f, 0x54000348,
+    0xd10005cc, 0xd343fd8c, 0xd37df187, 0xeb0e00ff, 0x540002a2, 0x910020e7,
+    0xeb0701df, 0x54000248, 0xd2a20007, 0xeb07019f, 0x540001e2, 0x2a0103ed, 0x5280000b]
+
+def gp (s : State) (r : BitVec 5) := s.readReg64 (.gpr r)
+def width (s : State) := gp s 9 - gp s 1
+def count (s : State) := (width s - 1) >>> 3
+
+def admits (s : State) : Prop :=
+  ¬(s.readReg32 (.gpr 9#5)).ult (s.readReg32 (.gpr 1#5)) ∧
+  (8#64).ult (width s) ∧
+  (gp s 6).ult 0x1000000000000#64 ∧
+  (gp s 19).ult 0x1000000000000#64 ∧
+  ¬(gp s 19).ult (gp s 6 + width s + 8) ∧
+  ((count s) <<< 3).ult (width s) ∧
+  ¬((count s <<< 3) + 8).ult (width s) ∧
+  (count s).ult 0x10000000#64
+
+private theorem sub64 (x y : BitVec 64) :
+    (AddWithCarry64 x (~~~y) true).fst = x - y := by
+  simp only [AddWithCarry64]
+  bv_decide
+
+private theorem add64 (x y : BitVec 64) :
+    (AddWithCarry64 x y false).fst = x + y := by
+  simp only [AddWithCarry64]
+  bv_decide
+
+private theorem carry32 (x y : BitVec 32) :
+    (AddWithCarry32 x (~~~y) true).snd.c = !(x.ult y) := by
+  simp only [AddWithCarry32]
+  bv_decide
+
+private theorem carry64 (x y : BitVec 64) :
+    (AddWithCarry64 x (~~~y) true).snd.c = !(x.ult y) := by
+  simp only [AddWithCarry64]
+  bv_decide
+
+private theorem zero64 (x y : BitVec 64) :
+    (AddWithCarry64 x (~~~y) true).snd.z = (x == y) := by
+  simp only [AddWithCarry64]
+  bv_decide
+
+private theorem hi64 (x y : BitVec 64) :
+    ConditionHolds .HI (AddWithCarry64 x (~~~y) true).snd = y.ult x := by
+  simp only [ConditionHolds, carry64, zero64]
+  bv_decide
+
+private theorem lowOrSame (x y : BitVec 64) :
+    ConditionHolds .LS (AddWithCarry64 x (~~~y) true).snd = !(y.ult x) := by
+  simp only [ConditionHolds, carry64, zero64]
+  bv_decide
+
+private theorem highOrSame (x y : BitVec 64) :
+    ConditionHolds .CS (AddWithCarry64 x (~~~y) true).snd = !(x.ult y) := by
+  simp only [ConditionHolds, carry64]
+
+private theorem caseCC32 (x y : BitVec 32) :
+    ConditionHolds .CC (AddWithCarry32 x (~~~y) true).snd = x.ult y := by
+  simp [ConditionHolds, carry32]
+
+private theorem guardInstruction00 (s : State) :
+    step s 0x6b01013f = execInstWithSvc id (.addSubShift .W32 .SUBS .xzr (.gpr 9#5) (.gpr 1#5) .LSL 0) s := rfl
+private theorem guardInstruction01 (s : State) :
+    step s 0x540004c3 = execInstWithSvc id (.bCond .CC 152) s := rfl
+private theorem guardInstruction02 (s : State) :
+    step s 0xcb01012e = execInstWithSvc id (.addSubShift .W64 .SUB (.gpr 14#5) (.gpr 9#5) (.gpr 1#5) .LSL 0) s := rfl
+private theorem guardInstruction03 (s : State) :
+    step s 0xf10021df = execInstWithSvc id (.addSubImm .W64 .SUBS .xzr (.gpr 14#5) 8 false) s := rfl
+private theorem guardInstruction04 (s : State) :
+    step s 0x54000469 = execInstWithSvc id (.bCond .LS 140) s := rfl
+private theorem guardInstruction05 (s : State) :
+    step s 0xd2e00027 = execInstWithSvc id (.moveWide .W64 .MOVZ (.gpr 7#5) 1 48) s := rfl
+private theorem guardInstruction06 (s : State) :
+    step s 0xeb0700df = execInstWithSvc id (.addSubShift .W64 .SUBS .xzr (.gpr 6#5) (.gpr 7#5) .LSL 0) s := rfl
+private theorem guardInstruction07 (s : State) :
+    step s 0x54000402 = execInstWithSvc id (.bCond .CS 128) s := rfl
+private theorem guardInstruction08 (s : State) :
+    step s 0xeb07027f = execInstWithSvc id (.addSubShift .W64 .SUBS .xzr (.gpr 19#5) (.gpr 7#5) .LSL 0) s := rfl
+private theorem guardInstruction09 (s : State) :
+    step s 0x540003c2 = execInstWithSvc id (.bCond .CS 120) s := rfl
+private theorem guardInstruction10 (s : State) :
+    step s 0x8b0e00cc = execInstWithSvc id (.addSubShift .W64 .ADD (.gpr 12#5) (.gpr 6#5) (.gpr 14#5) .LSL 0) s := rfl
+private theorem guardInstruction11 (s : State) :
+    step s 0x9100218c = execInstWithSvc id (.addSubImm .W64 .ADD (.gpr 12#5) (.gpr 12#5) 8 false) s := rfl
+private theorem guardInstruction12 (s : State) :
+    step s 0xeb13019f = execInstWithSvc id (.addSubShift .W64 .SUBS .xzr (.gpr 12#5) (.gpr 19#5) .LSL 0) s := rfl
+private theorem guardInstruction13 (s : State) :
+    step s 0x54000348 = execInstWithSvc id (.bCond .HI 104) s := rfl
+private theorem guardInstruction14 (s : State) :
+    step s 0xd10005cc = execInstWithSvc id (.addSubImm .W64 .SUB (.gpr 12#5) (.gpr 14#5) 1 false) s := rfl
+private theorem guardInstruction15 (s : State) :
+    step s 0xd343fd8c = execInstWithSvc id (.bitfield .W64 .UBFM (.gpr 12#5) (.gpr 12#5) 3 63) s := rfl
+private theorem guardInstruction16 (s : State) :
+    step s 0xd37df187 = execInstWithSvc id (.bitfield .W64 .UBFM (.gpr 7#5) (.gpr 12#5) 61 60) s := rfl
+private theorem guardInstruction17 (s : State) :
+    step s 0xeb0e00ff = execInstWithSvc id (.addSubShift .W64 .SUBS .xzr (.gpr 7#5) (.gpr 14#5) .LSL 0) s := rfl
+private theorem guardInstruction18 (s : State) :
+    step s 0x540002a2 = execInstWithSvc id (.bCond .CS 84) s := rfl
+private theorem guardInstruction19 (s : State) :
+    step s 0x910020e7 = execInstWithSvc id (.addSubImm .W64 .ADD (.gpr 7#5) (.gpr 7#5) 8 false) s := rfl
+private theorem guardInstruction20 (s : State) :
+    step s 0xeb0701df = execInstWithSvc id (.addSubShift .W64 .SUBS .xzr (.gpr 14#5) (.gpr 7#5) .LSL 0) s := rfl
+private theorem guardInstruction21 (s : State) :
+    step s 0x54000248 = execInstWithSvc id (.bCond .HI 72) s := rfl
+private theorem guardInstruction22 (s : State) :
+    step s 0xd2a20007 = execInstWithSvc id (.moveWide .W64 .MOVZ (.gpr 7#5) 0x1000 16) s := rfl
+private theorem guardInstruction23 (s : State) :
+    step s 0xeb07019f = execInstWithSvc id (.addSubShift .W64 .SUBS .xzr (.gpr 12#5) (.gpr 7#5) .LSL 0) s := rfl
+private theorem guardInstruction24 (s : State) :
+    step s 0x540001e2 = execInstWithSvc id (.bCond .CS 60) s := rfl
+private theorem guardInstruction25 (s : State) :
+    step s 0x2a0103ed = execInstWithSvc id (.logicalShift .W32 .ORR (.gpr 13#5) .xzr (.gpr 1#5) .LSL 0) s := rfl
+private theorem guardInstruction26 (s : State) :
+    step s 0x5280000b = execInstWithSvc id (.moveWide .W32 .MOVZ (.gpr 11#5) 0 0) s := rfl
+
+private theorem lsProp (x y : BitVec 64) :
+    ((AddWithCarry64 x (~~~y) true).snd.c = false ∨ (AddWithCarry64 x (~~~y) true).snd.z = true) ↔
+      y.ult x = false := by
+  have h := lowOrSame x y
+  cases c : (AddWithCarry64 x (~~~y) true).snd.c <;>
+    cases z : (AddWithCarry64 x (~~~y) true).snd.z <;>
+    cases lt : y.ult x <;> simp_all [ConditionHolds]
+
+private theorem hiProp (x y : BitVec 64) :
+    ((AddWithCarry64 x (~~~y) true).snd.c = true ∧ (AddWithCarry64 x (~~~y) true).snd.z = false) ↔
+      y.ult x = true := by
+  have h := hi64 x y
+  cases c : (AddWithCarry64 x (~~~y) true).snd.c <;>
+    cases z : (AddWithCarry64 x (~~~y) true).snd.z <;>
+    cases lt : y.ult x <;> simp_all [ConditionHolds]
+
+private theorem low8 (x : BitVec 64) :
+    ((AddWithCarry64 x 18446744073709551607#64 true).snd.c = false ∨
+      (AddWithCarry64 x 18446744073709551607#64 true).snd.z = true) ↔ (8#64).ult x = false :=
+  lsProp x 8
+
+private theorem carryPtr (x : BitVec 64) :
+    (AddWithCarry64 x 18446462598732840959#64 true).snd.c = !(x.ult 281474976710656#64) :=
+  carry64 x 281474976710656
+
+private theorem carryCap (x : BitVec 64) :
+    (AddWithCarry64 x 18446744073441116159#64 true).snd.c = !(x.ult 268435456#64) :=
+  carry64 x 268435456
+
+private theorem sub1 (x : BitVec 64) :
+    (AddWithCarry64 x 18446744073709551614#64 true).fst = x - 1 :=
+  sub64 x 1
+
+private theorem hiNormal (x y : BitVec 64) :
+    (x.ult y = false ∧ x ≠ y) ↔ y.ult x = true := by bv_decide
+private theorem lsNormal (x y : BitVec 64) :
+    (x.ult y = true ∨ x = y) ↔ y.ult x = false := by bv_decide
+
+set_option maxHeartbeats 900000 in
+theorem acceptedGuard (s : State) (accept : admits s) :
+    let t := walk guardWords s
+    t.pc = s.pc + 108 ∧ t.mem = s.mem ∧ t.status = s.status ∧
+    gp t 1 = gp s 1 ∧ gp t 6 = gp s 6 ∧ gp t 9 = gp s 9 ∧ gp t 19 = gp s 19 ∧
+    gp t 20 = gp s 20 ∧ gp t 14 = width s ∧
+    gp t 12 = count s ∧ gp t 11 = 0 ∧ gp t 13 = (s.readReg32 (.gpr 1#5)).zeroExtend 64 := by
+  obtain ⟨nonwrap, long, layer, master, gap, countLower, countUpper, countCap⟩ := accept
+  simp [gp, width, count, State.readReg64, State.readReg32, State.readReg, RegFile.read, BitVec.add_assoc] at nonwrap long layer master gap countLower countUpper countCap
+  simp only [guardWords, walk,
+    guardInstruction00, guardInstruction01, guardInstruction02, guardInstruction03, guardInstruction04,
+    guardInstruction05, guardInstruction06, guardInstruction07, guardInstruction08, guardInstruction09,
+    guardInstruction10, guardInstruction11, guardInstruction12, guardInstruction13, guardInstruction14,
+    guardInstruction15, guardInstruction16, guardInstruction17, guardInstruction18, guardInstruction19,
+    guardInstruction20, guardInstruction21, guardInstruction22, guardInstruction23, guardInstruction24,
+    guardInstruction25, guardInstruction26]
+  simp (config := { ground := true }) [execInstWithSvc, evalAddSub, evalBitfield, evalLogical, shiftVal, shift32, shift64, add64, sub64,
+    caseCC32, hi64, lowOrSame, highOrSame, ConditionHolds, carry32, carry64, zero64,
+    lsProp, hiProp, low8, carryPtr, carryCap, sub1, hiNormal, lsNormal,
+    gp, width, count, State.readReg64, State.readReg32, State.readReg, State.writeReg, State.writeReg64,
+    State.setPState, State.advancePC, State.setPC, RegFile.read, RegFile.write, BitVec.add_assoc,
+    nonwrap, long, layer, master, gap, countLower, countUpper, countCap]
+
+set_option maxHeartbeats 1300000 in
+theorem rejectedGuard (s : State) (reject : ¬ admits s) :
+    let t := walk guardWords s
+    t.pc = s.pc + 156 ∧ t.mem = s.mem ∧ t.status = s.status ∧
+    gp t 1 = gp s 1 ∧ gp t 6 = gp s 6 ∧ gp t 9 = gp s 9 ∧ gp t 19 = gp s 19 ∧
+    gp t 20 = gp s 20 := by
+  by_cases h0 : (s.readReg32 (.gpr 9#5)).ult (s.readReg32 (.gpr 1#5)) = false
+  case neg =>
+    simp [gp, width, count, State.readReg64, State.readReg32, State.readReg, RegFile.read, BitVec.add_assoc] at h0
+    simp only [guardWords, walk,
+      guardInstruction00, guardInstruction01, guardInstruction02, guardInstruction03, guardInstruction04,
+      guardInstruction05, guardInstruction06, guardInstruction07, guardInstruction08, guardInstruction09,
+      guardInstruction10, guardInstruction11, guardInstruction12, guardInstruction13, guardInstruction14,
+      guardInstruction15, guardInstruction16, guardInstruction17, guardInstruction18, guardInstruction19,
+      guardInstruction20, guardInstruction21, guardInstruction22, guardInstruction23, guardInstruction24,
+      guardInstruction25, guardInstruction26]
+    simp (config := { ground := true }) [execInstWithSvc, evalAddSub, evalBitfield, evalLogical, shiftVal, shift32, shift64, add64, sub64,
+      caseCC32, hi64, lowOrSame, highOrSame, ConditionHolds, carry32, carry64, zero64,
+      lsProp, hiProp, low8, carryPtr, carryCap, sub1, hiNormal, lsNormal,
+      gp, width, count, State.readReg64, State.readReg32, State.readReg, State.writeReg, State.writeReg64,
+      State.setPState, State.advancePC, State.setPC, RegFile.read, RegFile.write, BitVec.add_assoc,
+      admits, *]
+  by_cases h1 : (8#64).ult (width s) = true
+  case neg =>
+    simp [gp, width, count, State.readReg64, State.readReg32, State.readReg, RegFile.read, BitVec.add_assoc] at h0 h1
+    simp only [guardWords, walk,
+      guardInstruction00, guardInstruction01, guardInstruction02, guardInstruction03, guardInstruction04,
+      guardInstruction05, guardInstruction06, guardInstruction07, guardInstruction08, guardInstruction09,
+      guardInstruction10, guardInstruction11, guardInstruction12, guardInstruction13, guardInstruction14,
+      guardInstruction15, guardInstruction16, guardInstruction17, guardInstruction18, guardInstruction19,
+      guardInstruction20, guardInstruction21, guardInstruction22, guardInstruction23, guardInstruction24,
+      guardInstruction25, guardInstruction26]
+    simp (config := { ground := true }) [execInstWithSvc, evalAddSub, evalBitfield, evalLogical, shiftVal, shift32, shift64, add64, sub64,
+      caseCC32, hi64, lowOrSame, highOrSame, ConditionHolds, carry32, carry64, zero64,
+      lsProp, hiProp, low8, carryPtr, carryCap, sub1, hiNormal, lsNormal,
+      gp, width, count, State.readReg64, State.readReg32, State.readReg, State.writeReg, State.writeReg64,
+      State.setPState, State.advancePC, State.setPC, RegFile.read, RegFile.write, BitVec.add_assoc,
+      admits, *]
+  by_cases h2 : (gp s 6).ult 0x1000000000000#64 = true
+  case neg =>
+    simp [gp, width, count, State.readReg64, State.readReg32, State.readReg, RegFile.read, BitVec.add_assoc] at h0 h1 h2
+    simp only [guardWords, walk,
+      guardInstruction00, guardInstruction01, guardInstruction02, guardInstruction03, guardInstruction04,
+      guardInstruction05, guardInstruction06, guardInstruction07, guardInstruction08, guardInstruction09,
+      guardInstruction10, guardInstruction11, guardInstruction12, guardInstruction13, guardInstruction14,
+      guardInstruction15, guardInstruction16, guardInstruction17, guardInstruction18, guardInstruction19,
+      guardInstruction20, guardInstruction21, guardInstruction22, guardInstruction23, guardInstruction24,
+      guardInstruction25, guardInstruction26]
+    simp (config := { ground := true }) [execInstWithSvc, evalAddSub, evalBitfield, evalLogical, shiftVal, shift32, shift64, add64, sub64,
+      caseCC32, hi64, lowOrSame, highOrSame, ConditionHolds, carry32, carry64, zero64,
+      lsProp, hiProp, low8, carryPtr, carryCap, sub1, hiNormal, lsNormal,
+      gp, width, count, State.readReg64, State.readReg32, State.readReg, State.writeReg, State.writeReg64,
+      State.setPState, State.advancePC, State.setPC, RegFile.read, RegFile.write, BitVec.add_assoc,
+      admits, *]
+  by_cases h3 : (gp s 19).ult 0x1000000000000#64 = true
+  case neg =>
+    simp [gp, width, count, State.readReg64, State.readReg32, State.readReg, RegFile.read, BitVec.add_assoc] at h0 h1 h2 h3
+    simp only [guardWords, walk,
+      guardInstruction00, guardInstruction01, guardInstruction02, guardInstruction03, guardInstruction04,
+      guardInstruction05, guardInstruction06, guardInstruction07, guardInstruction08, guardInstruction09,
+      guardInstruction10, guardInstruction11, guardInstruction12, guardInstruction13, guardInstruction14,
+      guardInstruction15, guardInstruction16, guardInstruction17, guardInstruction18, guardInstruction19,
+      guardInstruction20, guardInstruction21, guardInstruction22, guardInstruction23, guardInstruction24,
+      guardInstruction25, guardInstruction26]
+    simp (config := { ground := true }) [execInstWithSvc, evalAddSub, evalBitfield, evalLogical, shiftVal, shift32, shift64, add64, sub64,
+      caseCC32, hi64, lowOrSame, highOrSame, ConditionHolds, carry32, carry64, zero64,
+      lsProp, hiProp, low8, carryPtr, carryCap, sub1, hiNormal, lsNormal,
+      gp, width, count, State.readReg64, State.readReg32, State.readReg, State.writeReg, State.writeReg64,
+      State.setPState, State.advancePC, State.setPC, RegFile.read, RegFile.write, BitVec.add_assoc,
+      admits, *]
+  by_cases h4 : (gp s 19).ult (gp s 6 + width s + 8) = false
+  case neg =>
+    simp [gp, width, count, State.readReg64, State.readReg32, State.readReg, RegFile.read, BitVec.add_assoc] at h0 h1 h2 h3 h4
+    simp only [guardWords, walk,
+      guardInstruction00, guardInstruction01, guardInstruction02, guardInstruction03, guardInstruction04,
+      guardInstruction05, guardInstruction06, guardInstruction07, guardInstruction08, guardInstruction09,
+      guardInstruction10, guardInstruction11, guardInstruction12, guardInstruction13, guardInstruction14,
+      guardInstruction15, guardInstruction16, guardInstruction17, guardInstruction18, guardInstruction19,
+      guardInstruction20, guardInstruction21, guardInstruction22, guardInstruction23, guardInstruction24,
+      guardInstruction25, guardInstruction26]
+    simp (config := { ground := true }) [execInstWithSvc, evalAddSub, evalBitfield, evalLogical, shiftVal, shift32, shift64, add64, sub64,
+      caseCC32, hi64, lowOrSame, highOrSame, ConditionHolds, carry32, carry64, zero64,
+      lsProp, hiProp, low8, carryPtr, carryCap, sub1, hiNormal, lsNormal,
+      gp, width, count, State.readReg64, State.readReg32, State.readReg, State.writeReg, State.writeReg64,
+      State.setPState, State.advancePC, State.setPC, RegFile.read, RegFile.write, BitVec.add_assoc,
+      admits, *]
+  by_cases h5 : ((count s) <<< 3).ult (width s) = true
+  case neg =>
+    simp [gp, width, count, State.readReg64, State.readReg32, State.readReg, RegFile.read, BitVec.add_assoc] at h0 h1 h2 h3 h4 h5
+    simp only [guardWords, walk,
+      guardInstruction00, guardInstruction01, guardInstruction02, guardInstruction03, guardInstruction04,
+      guardInstruction05, guardInstruction06, guardInstruction07, guardInstruction08, guardInstruction09,
+      guardInstruction10, guardInstruction11, guardInstruction12, guardInstruction13, guardInstruction14,
+      guardInstruction15, guardInstruction16, guardInstruction17, guardInstruction18, guardInstruction19,
+      guardInstruction20, guardInstruction21, guardInstruction22, guardInstruction23, guardInstruction24,
+      guardInstruction25, guardInstruction26]
+    simp (config := { ground := true }) [execInstWithSvc, evalAddSub, evalBitfield, evalLogical, shiftVal, shift32, shift64, add64, sub64,
+      caseCC32, hi64, lowOrSame, highOrSame, ConditionHolds, carry32, carry64, zero64,
+      lsProp, hiProp, low8, carryPtr, carryCap, sub1, hiNormal, lsNormal,
+      gp, width, count, State.readReg64, State.readReg32, State.readReg, State.writeReg, State.writeReg64,
+      State.setPState, State.advancePC, State.setPC, RegFile.read, RegFile.write, BitVec.add_assoc,
+      admits, *]
+  by_cases h6 : ((count s <<< 3) + 8).ult (width s) = false
+  case neg =>
+    simp [gp, width, count, State.readReg64, State.readReg32, State.readReg, RegFile.read, BitVec.add_assoc] at h0 h1 h2 h3 h4 h5 h6
+    simp only [guardWords, walk,
+      guardInstruction00, guardInstruction01, guardInstruction02, guardInstruction03, guardInstruction04,
+      guardInstruction05, guardInstruction06, guardInstruction07, guardInstruction08, guardInstruction09,
+      guardInstruction10, guardInstruction11, guardInstruction12, guardInstruction13, guardInstruction14,
+      guardInstruction15, guardInstruction16, guardInstruction17, guardInstruction18, guardInstruction19,
+      guardInstruction20, guardInstruction21, guardInstruction22, guardInstruction23, guardInstruction24,
+      guardInstruction25, guardInstruction26]
+    simp (config := { ground := true }) [execInstWithSvc, evalAddSub, evalBitfield, evalLogical, shiftVal, shift32, shift64, add64, sub64,
+      caseCC32, hi64, lowOrSame, highOrSame, ConditionHolds, carry32, carry64, zero64,
+      lsProp, hiProp, low8, carryPtr, carryCap, sub1, hiNormal, lsNormal,
+      gp, width, count, State.readReg64, State.readReg32, State.readReg, State.writeReg, State.writeReg64,
+      State.setPState, State.advancePC, State.setPC, RegFile.read, RegFile.write, BitVec.add_assoc,
+      admits, *]
+  by_cases h7 : (count s).ult 0x10000000#64 = true
+  case neg =>
+    simp [gp, width, count, State.readReg64, State.readReg32, State.readReg, RegFile.read, BitVec.add_assoc] at h0 h1 h2 h3 h4 h5 h6 h7
+    simp only [guardWords, walk,
+      guardInstruction00, guardInstruction01, guardInstruction02, guardInstruction03, guardInstruction04,
+      guardInstruction05, guardInstruction06, guardInstruction07, guardInstruction08, guardInstruction09,
+      guardInstruction10, guardInstruction11, guardInstruction12, guardInstruction13, guardInstruction14,
+      guardInstruction15, guardInstruction16, guardInstruction17, guardInstruction18, guardInstruction19,
+      guardInstruction20, guardInstruction21, guardInstruction22, guardInstruction23, guardInstruction24,
+      guardInstruction25, guardInstruction26]
+    simp (config := { ground := true }) [execInstWithSvc, evalAddSub, evalBitfield, evalLogical, shiftVal, shift32, shift64, add64, sub64,
+      caseCC32, hi64, lowOrSame, highOrSame, ConditionHolds, carry32, carry64, zero64,
+      lsProp, hiProp, low8, carryPtr, carryCap, sub1, hiNormal, lsNormal,
+      gp, width, count, State.readReg64, State.readReg32, State.readReg, State.writeReg, State.writeReg64,
+      State.setPState, State.advancePC, State.setPC, RegFile.read, RegFile.write, BitVec.add_assoc,
+      admits, *]
+  exact False.elim (reject ⟨Bool.eq_false_iff.mp h0, h1, h2, h3,
+    Bool.eq_false_iff.mp h4, h5, Bool.eq_false_iff.mp h6, h7⟩)
+
+end Nav2.MergeEight.Guard
+
+namespace Nav2.MergeEight
+open Arm64
+
+private theorem guardWidthGeometry (s r : Arm64.State)
+    (col : Guard.gp r 1 = column s)
+    (finish : Guard.gp r 9 = (s.readReg32 (.gpr 9#5)).zeroExtend 64)
+    (accept : Guard.admits r) :
+    (column s).toNat + (Guard.width r).toNat = (s.readReg32 (.gpr 9#5)).toNat := by
+  have order := Bool.eq_false_iff.mpr accept.1
+  change ((Guard.gp r 9).truncate 32).ult ((Guard.gp r 1).truncate 32) = false at order
+  rw [col, finish] at order
+  simp [column, BitVec.ult] at order
+  unfold Guard.width
+  rw [col, finish]
+  have c := (s.readReg32 (.gpr 1#5)).isLt
+  have f := (s.readReg32 (.gpr 9#5)).isLt
+  simp [column, Arm64.State.readReg32, BitVec.toNat_sub] at order ⊢
+  omega
+
+set_option maxHeartbeats 1500000 in
+theorem acceptedRowVectorPhase (s r : Arm64.State)
+    (atGuard : r.pc = 0xfd810)
+    (sameMemory : s.mem = r.mem)
+    (columnEq : Guard.gp r 1 = column s)
+    (columnZext : s.readReg64 (.gpr 1#5) = column s)
+    (limitEq : Guard.gp r 9 = (s.readReg32 (.gpr 9#5)).zeroExtend 64)
+    (layerEq : Guard.gp r 6 = s.mem.read64 (tableSlot s))
+    (masterEq : Guard.gp r 19 = s.readReg64 (.gpr 19#5))
+    (accept : Guard.admits r)
+    (slotApart : ∀ i < 8, ∀ j < (Guard.width r).toNat,
+      cellAddress (tableSlot s) i ≠ cellAddress (masterCell s) j)
+    (slotRead : s.mem.canRead (tableSlot s) 8 = true)
+    (layerRead : r.mem.canRead (address r 6#5) (Guard.width r).toNat = true)
+    (masterRead : r.mem.canRead (address r 19#5) (Guard.width r).toNat = true)
+    (masterWrite : r.mem.canWrite (address r 19#5) (Guard.width r).toNat = true) :
+    let guarded := Guard.walk Guard.guardWords r
+    let visits := (Guard.count r).toNat
+    let scalar := scalarMachinePrefix s (8 * visits)
+    let vector := vectorMachinePrefix guarded visits
+    guarded.pc = 0xfd87c ∧ vector.mem = scalar.mem ∧
+      scalar.pc = s.pc ∧ vector.pc = 0xfd8ac ∧
+      0 < (Guard.width r).toNat - 8 * visits ∧ (Guard.width r).toNat - 8 * visits ≤ 8 := by
+  let t := Guard.walk Guard.guardWords r
+  obtain ⟨pc, mem, _, col, layer, _, master, _, _, visitCount, zero, _⟩ := Guard.acceptedGuard r accept
+  change t.readReg64 (.gpr 1#5) = r.readReg64 (.gpr 1#5) at col
+  change t.readReg64 (.gpr 6#5) = r.readReg64 (.gpr 6#5) at layer
+  change t.readReg64 (.gpr 19#5) = r.readReg64 (.gpr 19#5) at master
+  change t.readReg64 (.gpr 12#5) = Guard.count r at visitCount
+  change t.pc = r.pc + 108 at pc
+  rw [atGuard] at pc
+  have rowLimit := guardWidthGeometry s r columnEq limitEq accept
+  have fits := (s.readReg32 (.gpr 9#5)).isLt
+  have long : 8 < (Guard.width r).toNat := by
+    have h := accept.2.1
+    simpa [BitVec.ult] using h
+  have bounds := guardQuotientBounds (Guard.width r) long
+  change 0 < (Guard.count r).toNat ∧ 8 * (Guard.count r).toNat < (Guard.width r).toNat ∧
+    (Guard.width r).toNat ≤ 8 * (Guard.count r).toNat + 8 at bounds
+  have col' : t.readReg64 (.gpr 1#5) = column s := col.trans columnEq
+  have layer' : t.readReg64 (.gpr 6#5) = s.mem.read64 (tableSlot s) := layer.trans layerEq
+  have master' : t.readReg64 (.gpr 19#5) = s.readReg64 (.gpr 19#5) := master.trans masterEq
+  have layerLow : (t.readReg64 (.gpr 6#5)).toNat < 2^48 := by
+    have h := accept.2.2.1
+    simpa [Guard.gp, BitVec.ult, layer] using h
+  have masterLow : (t.readReg64 (.gpr 19#5)).toNat < 2^48 := by
+    have h := accept.2.2.2.1
+    simpa [Guard.gp, BitVec.ult, master] using h
+  have below : (t.readReg64 (.gpr 6#5) + Guard.width r + 8).toNat ≤
+      (t.readReg64 (.gpr 19#5)).toNat := by
+    have h := accept.2.2.2.2.1
+    simpa [Guard.gp, BitVec.ult, layer, master] using h
+  have readsLayer : t.mem.canRead (address t 6#5) (Guard.width r).toNat = true := by
+    have effective : address t 6#5 = address r 6#5 :=
+      by simp only [address, layer, col]
+    rw [mem, effective]
+    exact layerRead
+  have readsMaster : t.mem.canRead (address t 19#5) (Guard.width r).toNat = true := by
+    have effective : address t 19#5 = address r 19#5 :=
+      by simp only [address, master, col]
+    rw [mem, effective]
+    exact masterRead
+  have writesMaster : t.mem.canWrite (address t 19#5) (Guard.width r).toNat = true := by
+    have effective : address t 19#5 = address r 19#5 :=
+      by simp only [address, master, col]
+    rw [mem, effective]
+    exact masterWrite
+  have input : RowMemoryInput s t (Guard.width r) := by
+    refine ⟨sameMemory.trans mem.symm, col', columnZext, layer', master', ?_,
+      layerLow, masterLow, below, slotApart, slotRead, readsLayer, readsMaster, writesMaster⟩
+    rw [rowLimit]
+    exact fits
+  have countRegister : t.readReg64 (.gpr 12#5) =
+      BitVec.ofNat 64 (Guard.count r).toNat := by
+    simpa only [BitVec.ofNat_toNat, BitVec.setWidth_eq] using visitCount
+  obtain ⟨finalMem, scalarPC, vectorPC⟩ :=
+    guardedRowPhase s t (Guard.width r) (Guard.count r).toNat bounds.1 bounds.2.1
+      rowLimit.symm zero countRegister input
+  rw [pc] at vectorPC
+  exact ⟨pc, finalMem, scalarPC, vectorPC, by omega, by omega⟩
+
+private def remainderIteration (s : State) : State :=
+  let beforeLayerBranch :=
+    ([0xf9408a86, 0x386148ca, 0x2a0103e8, 0x11000421, 0x7103fd5f] : List (BitVec 32)).foldl step s
+  let layerBranch := step beforeLayerBranch 0x540000c0
+  let merged :=
+    if beforeLayerBranch.pstate.z then layerBranch else
+      let beforeStoreBranch :=
+        ([0x38686a67, 0x7103fcff, 0x7a471142] : List (BitVec 32)).foldl step layerBranch
+      let storeBranch := step beforeStoreBranch 0x54000049
+      if ConditionHolds .LS beforeStoreBranch.pstate then storeBranch else step storeBranch 0x38286a6a
+  step (step merged 0x6b01013f) 0x54fffe81
+
+set_option maxHeartbeats 850000 in
+private theorem collapseRemainderMemory (s : State)
+    (tableReadable : s.mem.canRead (tableSlot s) 8 = true)
+    (layerReadable : s.mem.canRead (layerCell s) 1 = true)
+    (masterReadable : s.mem.canRead (masterCell s) 1 = true)
+    (masterWritable : s.mem.canWrite (masterCell s) 1 = true) :
+    (remainderIteration s).mem = scalarCell s.mem (layerCell s) (masterCell s) := by
+  have tableLoad (u : State) : step u 0xf9408a86 =
+      execInstWithSvc id (.ldr .W64 .X64 false (.gpr 6#5) (.Offset (.gpr 20#5) 272)) u := rfl
+  have copyCol (u : State) : step u 0x2a0103e8 =
+      execInstWithSvc id (.logicalShift .W32 .ORR (.gpr 8#5) .xzr (.gpr 1#5) .LSL 0) u := rfl
+  have layerLoad (u : State) : step u 0x386148ca =
+      execInstWithSvc id (.ldr .W32 .B8 false (.gpr 10#5) (.RegOffset (.gpr 6#5) (.gpr 1#5) .UXTW 0)) u := rfl
+  have increment (u : State) : step u 0x11000421 =
+      execInstWithSvc id (.addSubImm .W32 .ADD (.gpr 1#5) (.gpr 1#5) 1 false) u := rfl
+  have cmpLayer (u : State) : step u 0x7103fd5f =
+      execInstWithSvc id (.addSubImm .W32 .SUBS .xzr (.gpr 10#5) 255 false) u := rfl
+  have branchLayer (u : State) : step u 0x540000c0 =
+      execInstWithSvc id (.bCond .EQ 24) u := rfl
+  have masterLoad (u : State) : step u 0x38686a67 =
+      execInstWithSvc id (.ldr .W32 .B8 false (.gpr 7#5) (.RegOffset (.gpr 19#5) (.gpr 8#5) .UXTX 0)) u := rfl
+  have cmpMaster (u : State) : step u 0x7103fcff =
+      execInstWithSvc id (.addSubImm .W32 .SUBS .xzr (.gpr 7#5) 255 false) u := rfl
+  have compare (u : State) : step u 0x7a471142 =
+      execInstWithSvc id (.condCompareReg .W32 true (.gpr 10#5) (.gpr 7#5) 2 .NE) u := rfl
+  have branchStore (u : State) : step u 0x54000049 =
+      execInstWithSvc id (.bCond .LS 8) u := rfl
+  have masterStore (u : State) : step u 0x38286a6a =
+      execInstWithSvc id (.str .B8 (.gpr 10#5) (.RegOffset (.gpr 19#5) (.gpr 8#5) .UXTX 0)) u := rfl
+  have tail (u : State) : (step (step u 0x6b01013f) 0x54fffe81).mem = u.mem := by
+    change (execInstWithSvc id (.bCond .NE (-48))
+      (execInstWithSvc id (.addSubShift .W32 .SUBS .xzr (.gpr 9#5) (.gpr 1#5) .LSL 0) u)).mem = _
+    simp [execInstWithSvc, evalAddSub, State.advancePC, State.setPC,
+      State.setPState, State.writeReg, State.writeReg64]
+    split <;> rfl
+  unfold remainderIteration
+  rw [tail]
+  simp [tableSlot, layerCell, masterCell, column, State.readReg64, State.readReg, RegFile.read] at tableReadable layerReadable masterReadable masterWritable
+  simp only [List.foldl_cons, List.foldl_nil, tableLoad, copyCol, layerLoad, increment, cmpLayer,
+    branchLayer, masterLoad, cmpMaster, compare, branchStore, masterStore]
+  simp (config := { ground := true }) [execInstWithSvc, checkAddrSPAligned, checkRegSPAligned,
+    AddrMode.baseReg, evalAddrMode, extendVal, MemWidth.bytes, Memory.readSized,
+    State.readReg64, State.readReg32, State.readReg, State.writeReg, State.writeReg64, RegFile.read, RegFile.write,
+    State.setPState, State.advancePC, State.setPC, State.setMem, evalAddSub, evalLogical, shiftVal, shift32,
+    ConditionHolds, Memory.writeSized, scalarCell, layerCell, masterCell, tableSlot, column,
+    tableReadable, layerReadable, masterReadable, masterWritable]
+  let source := s.mem.read8 (s.mem.read64 (s.regs.regs 20#5 + 272#64) +
+      ((s.regs.regs 1#5).truncate 32).zeroExtend 64)
+  have sourceKnown := eqUnknown source
+  change (AddWithCarry32 (source.zeroExtend 32) 4294967040#32 true).snd.z = _ at sourceKnown
+  dsimp only [source] at sourceKnown
+  simp only [sourceKnown]
+  by_cases unknown : source = 255#8
+  · dsimp only [source] at unknown
+    simp [unknown, shiftVal, shift32, masterReadable, masterWritable]
+  · dsimp only [source] at unknown
+    simp [unknown, shiftVal, shift32, masterReadable, masterWritable]
+    let destination := s.mem.read8 (s.regs.regs 19#5 + ((s.regs.regs 1#5).truncate 32).zeroExtend 64)
+    have destKnown := eqUnknown destination
+    change (AddWithCarry32 (destination.zeroExtend 32) 4294967040#32 true).snd.z = _ at destKnown
+    dsimp only [destination] at destKnown
+    simp only [destKnown]
+    have skips := skipProp source destination
+    simp [source, destination, cmpByte] at skips
+    by_cases destUnknown : destination = 255#8
+    · dsimp only [destination] at destUnknown
+      simp [destUnknown, State.readReg32, RegFile.read, shiftVal, shift32,
+        masterReadable, masterWritable, unknown]
+    · dsimp only [destination] at destUnknown
+      simp [destUnknown, State.readReg32, RegFile.read, shiftVal, shift32,
+        masterReadable, masterWritable, unknown]
+      simp only [skips]
+      by_cases lt : destination.ult source = true <;> simp [source, destination] at lt <;> simp [lt, masterWritable, State.setMem, State.advancePC, State.setPC]
+
+
+private theorem remainderStoreLive (s : State) :
+    scalarLive (step s 0x38286a6a) = scalarLive s := by
+  change scalarLive (execInstWithSvc id
+    (.str .B8 (.gpr 10#5) (.RegOffset (.gpr 19#5) (.gpr 8#5) .UXTX 0)) s) = _
+  simp [execInstWithSvc, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, evalAddrMode,
+    scalarLive, State.setStatus, State.setMem, State.advancePC, State.setPC]
+  split <;> simp [State.readReg64, State.readReg]
+
+private theorem remainderCompareLive (s : State) :
+    scalarLive (step s 0x7a471142) = scalarLive s := by
+  change scalarLive (execInstWithSvc id
+    (.condCompareReg .W32 true (.gpr 10#5) (.gpr 7#5) 2 .NE) s) = _
+  simp [execInstWithSvc, evalAddSub, scalarLive, State.setPState, State.setPC, State.advancePC]
+  split <;> simp [State.readReg64, State.readReg]
+
+private theorem remainderIterationFrame (s : State) :
+    scalarLive (remainderIteration s) = bump (scalarLive s) := by
+  have prep1 (u : State) : scalarLive (step u 0xf9408a86) = scalarLive u := by
+    change scalarLive (execInstWithSvc id (.ldr .W64 .X64 false (.gpr 6#5) (.Offset (.gpr 20#5) 272)) u) = _
+    exact loadLive _ _ _ _ _ (by decide) (by decide) (by decide) (by decide) rfl
+  have prep2 (u : State) : scalarLive (step u 0x2a0103e8) = scalarLive u := by
+    change scalarLive (execInstWithSvc id (.logicalShift .W32 .ORR (.gpr 8#5) .xzr (.gpr 1#5) .LSL 0) u) = _
+    simp [execInstWithSvc, scalarLive, State.readReg64, State.readReg, State.writeReg,
+      State.writeReg64, RegFile.read, RegFile.write, State.advancePC, State.setPC,
+      State.setPState, evalLogical]
+  have prep3 (u : State) : scalarLive (step u 0x386148ca) = scalarLive u := by
+    change scalarLive (execInstWithSvc id (.ldr .W32 .B8 false (.gpr 10#5)
+      (.RegOffset (.gpr 6#5) (.gpr 1#5) .UXTW 0)) u) = _
+    exact loadLive _ _ _ _ _ (by decide) (by decide) (by decide) (by decide) rfl
+  have cmpL (u : State) : scalarLive (step u 0x7103fd5f) = scalarLive u := by
+    change scalarLive (execInstWithSvc id (.addSubImm .W32 .SUBS .xzr (.gpr 10#5) 255 false) u) = _
+    simp [execInstWithSvc, scalarLive, evalAddSub, State.writeReg, State.writeReg64,
+      State.advancePC, State.setPState, State.setPC, State.readReg64, State.readReg]
+  have branchL (u : State) : scalarLive (step u 0x540000c0) = scalarLive u := branchLive u .EQ 24
+  have getMaster (u : State) : scalarLive (step u 0x38686a67) = scalarLive u := by
+    change scalarLive (execInstWithSvc id (.ldr .W32 .B8 false (.gpr 7#5)
+      (.RegOffset (.gpr 19#5) (.gpr 8#5) .UXTX 0)) u) = _
+    exact loadLive _ _ _ _ _ (by decide) (by decide) (by decide) (by decide) rfl
+  have cmpM (u : State) : scalarLive (step u 0x7103fcff) = scalarLive u := by
+    change scalarLive (execInstWithSvc id (.addSubImm .W32 .SUBS .xzr (.gpr 7#5) 255 false) u) = _
+    simp [execInstWithSvc, scalarLive, evalAddSub, State.writeReg, State.writeReg64,
+      State.advancePC, State.setPState, State.setPC, State.readReg64, State.readReg]
+  have branchS (u : State) : scalarLive (step u 0x54000049) = scalarLive u := branchLive u .LS 8
+  have cmpEnd (u : State) : scalarLive (step u 0x6b01013f) = scalarLive u := by
+    change scalarLive (execInstWithSvc id (.addSubShift .W32 .SUBS .xzr (.gpr 9#5) (.gpr 1#5) .LSL 0) u) = _
+    simp [execInstWithSvc, scalarLive, evalAddSub, State.writeReg, State.writeReg64,
+      State.advancePC, State.setPState, State.setPC, State.readReg64, State.readReg]
+  have branchEnd (u : State) : scalarLive (step u 0x54fffe81) = scalarLive u := branchLive u .NE (-48)
+  let u := step (step (step (step (step s 0xf9408a86) 0x386148ca) 0x2a0103e8) 0x11000421) 0x7103fd5f
+  let b := step u 0x540000c0
+  let t := step (step (step b 0x38686a67) 0x7103fcff) 0x7a471142
+  unfold remainderIteration
+  simp only [branchEnd, cmpEnd, List.foldl_cons, List.foldl_nil]
+  by_cases z : u.pstate.z = true
+  · dsimp only [u] at z
+    simp only [z, ↓reduceIte, branchL, cmpL, scalarLiveBump, prep2, prep3, prep1]
+  · by_cases take : ConditionHolds .LS t.pstate = true <;>
+      dsimp only [t, b, u] at z take <;>
+      simp only [z, take, Bool.false_eq_true, ↓reduceIte, remainderStoreLive, branchS, remainderCompareLive, cmpM, getMaster,
+        branchL, cmpL, scalarLiveBump, prep2, prep3, prep1]
+
+
+set_option maxHeartbeats 850000 in
+theorem remainderIterationPC (s : State)
+    (tableReadable : s.mem.canRead (tableSlot s) 8 = true)
+    (layerReadable : s.mem.canRead (layerCell s) 1 = true)
+    (masterReadable : s.mem.canRead (masterCell s) 1 = true)
+    (masterWritable : s.mem.canWrite (masterCell s) 1 = true) :
+    (remainderIteration s).pc =
+      if s.readReg32 (.gpr 9#5) = s.readReg32 (.gpr 1#5) + 1 then s.pc + 52 else s.pc := by
+  have tableLoad (u : State) : step u 0xf9408a86 =
+      execInstWithSvc id (.ldr .W64 .X64 false (.gpr 6#5) (.Offset (.gpr 20#5) 272)) u := rfl
+  have copyCol (u : State) : step u 0x2a0103e8 =
+      execInstWithSvc id (.logicalShift .W32 .ORR (.gpr 8#5) .xzr (.gpr 1#5) .LSL 0) u := rfl
+  have layerLoad (u : State) : step u 0x386148ca =
+      execInstWithSvc id (.ldr .W32 .B8 false (.gpr 10#5) (.RegOffset (.gpr 6#5) (.gpr 1#5) .UXTW 0)) u := rfl
+  have increment (u : State) : step u 0x11000421 =
+      execInstWithSvc id (.addSubImm .W32 .ADD (.gpr 1#5) (.gpr 1#5) 1 false) u := rfl
+  have cmpLayer (u : State) : step u 0x7103fd5f =
+      execInstWithSvc id (.addSubImm .W32 .SUBS .xzr (.gpr 10#5) 255 false) u := rfl
+  have branchLayer (u : State) : step u 0x540000c0 =
+      execInstWithSvc id (.bCond .EQ 24) u := rfl
+  have masterLoad (u : State) : step u 0x38686a67 =
+      execInstWithSvc id (.ldr .W32 .B8 false (.gpr 7#5) (.RegOffset (.gpr 19#5) (.gpr 8#5) .UXTX 0)) u := rfl
+  have cmpMaster (u : State) : step u 0x7103fcff =
+      execInstWithSvc id (.addSubImm .W32 .SUBS .xzr (.gpr 7#5) 255 false) u := rfl
+  have compare (u : State) : step u 0x7a471142 =
+      execInstWithSvc id (.condCompareReg .W32 true (.gpr 10#5) (.gpr 7#5) 2 .NE) u := rfl
+  have branchStore (u : State) : step u 0x54000049 =
+      execInstWithSvc id (.bCond .LS 8) u := rfl
+  have masterStore (u : State) : step u 0x38286a6a =
+      execInstWithSvc id (.str .B8 (.gpr 10#5) (.RegOffset (.gpr 19#5) (.gpr 8#5) .UXTX 0)) u := rfl
+  have tail (u : State) : (step (step u 0x6b01013f) 0x54fffe81).pc =
+      if u.readReg32 (.gpr 9#5) = u.readReg32 (.gpr 1#5) then u.pc + 8 else u.pc - 44 := by
+    change (execInstWithSvc id (.bCond .NE (-48))
+      (execInstWithSvc id (.addSubShift .W32 .SUBS .xzr (.gpr 9#5) (.gpr 1#5) .LSL 0) u)).pc = _
+    have eqFlag (a b : BitVec 32) : (AddWithCarry32 a (~~~b) true).snd.z = (a == b) := by
+      simp only [AddWithCarry32]
+      bv_decide
+    simp [execInstWithSvc, evalAddSub, State.advancePC, State.setPC, State.setPState, State.writeReg,
+      State.readReg, State.writeReg64, State.readReg32, shiftVal, shift32, ConditionHolds, eqFlag,
+      BitVec.add_assoc]
+    split <;> simp_all [BitVec.sub_eq_add_neg]
+  have add32 (a b : BitVec 32) : (AddWithCarry32 a b false).fst = a + b := by
+    simp only [AddWithCarry32]
+    bv_decide
+  unfold remainderIteration
+  rw [tail]
+  simp [tableSlot, layerCell, masterCell, column, State.readReg64, State.readReg, RegFile.read] at tableReadable layerReadable masterReadable masterWritable
+  simp only [List.foldl_cons, List.foldl_nil, tableLoad, copyCol, layerLoad, increment, cmpLayer,
+    branchLayer, masterLoad, cmpMaster, compare, branchStore, masterStore]
+  simp (config := { ground := true }) [execInstWithSvc, checkAddrSPAligned, checkRegSPAligned,
+    AddrMode.baseReg, evalAddrMode, extendVal, MemWidth.bytes, Memory.readSized,
+    State.readReg64, State.readReg32, State.readReg, State.writeReg, State.writeReg64, RegFile.read, RegFile.write,
+    State.setPState, State.advancePC, State.setPC, State.setMem, evalAddSub, evalLogical, shiftVal, shift32,
+    ConditionHolds, Memory.writeSized, scalarCell, layerCell, masterCell, tableSlot, column,
+    tableReadable, layerReadable, masterReadable, masterWritable, add32, BitVec.add_assoc]
+  let source := s.mem.read8 (s.mem.read64 (s.regs.regs 20#5 + 272#64) +
+      ((s.regs.regs 1#5).truncate 32).zeroExtend 64)
+  have sourceKnown := eqUnknown source
+  change (AddWithCarry32 (source.zeroExtend 32) 4294967040#32 true).snd.z = _ at sourceKnown
+  dsimp only [source] at sourceKnown
+  simp only [sourceKnown]
+  by_cases unknown : source = 255#8
+  · dsimp only [source] at unknown
+    simp [unknown, shiftVal, shift32, masterReadable, masterWritable, add32, BitVec.add_assoc, BitVec.add_sub_cancel]
+  · dsimp only [source] at unknown
+    simp [unknown, shiftVal, shift32, masterReadable, masterWritable, add32, BitVec.add_assoc, BitVec.add_sub_cancel]
+    let destination := s.mem.read8 (s.regs.regs 19#5 + ((s.regs.regs 1#5).truncate 32).zeroExtend 64)
+    have destKnown := eqUnknown destination
+    change (AddWithCarry32 (destination.zeroExtend 32) 4294967040#32 true).snd.z = _ at destKnown
+    dsimp only [destination] at destKnown
+    simp only [destKnown]
+    have skips := skipProp source destination
+    simp [source, destination, cmpByte] at skips
+    by_cases destUnknown : destination = 255#8
+    · dsimp only [destination] at destUnknown
+      simp [destUnknown, State.readReg32, RegFile.read, shiftVal, shift32,
+        masterReadable, masterWritable, unknown, add32, BitVec.add_assoc, BitVec.add_sub_cancel]
+    · dsimp only [destination] at destUnknown
+      simp [destUnknown, State.readReg32, RegFile.read, shiftVal, shift32,
+        masterReadable, masterWritable, unknown, add32, BitVec.add_assoc, BitVec.add_sub_cancel]
+      simp only [skips]
+      by_cases lt : destination.ult source = true <;> simp [source, destination] at lt <;> simp [lt, masterWritable, State.setMem, State.advancePC, State.setPC, add32, BitVec.add_assoc, BitVec.add_sub_cancel]
+
+
+  all_goals simp only [BitVec.add_sub_cancel]
+
+
+
+
+
+set_option maxHeartbeats 1200000 in
+theorem scalarRemainderStep (s r : State)
+    (memory : s.mem = r.mem) (live : scalarLive s = scalarLive r)
+    (slotRead : s.mem.canRead (tableSlot s) 8 = true)
+    (layerRead : s.mem.canRead (layerCell s) 1 = true)
+    (masterRead : s.mem.canRead (masterCell s) 1 = true)
+    (masterWrite : s.mem.canWrite (masterCell s) 1 = true) :
+    let t := scalarIteration s
+    let u := remainderIteration r
+    t.mem = u.mem ∧ scalarLive t = scalarLive u ∧ t.pc - s.pc = u.pc - r.pc := by
+  have reg1 := congrArg Prod.fst live
+  change s.readReg64 (.gpr 1#5) = r.readReg64 (.gpr 1#5) at reg1
+  have reg9 := congrArg (fun (g : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64) => g.2.1) live
+  change s.readReg64 (.gpr 9#5) = r.readReg64 (.gpr 9#5) at reg9
+  have reg19 := congrArg (fun (g : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64) => g.2.2.1) live
+  change s.readReg64 (.gpr 19#5) = r.readReg64 (.gpr 19#5) at reg19
+  have reg20 := congrArg (fun (g : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64) => g.2.2.2) live
+  change s.readReg64 (.gpr 20#5) = r.readReg64 (.gpr 20#5) at reg20
+  have col : column s = column r := by simp only [column, reg1]
+  have slot : tableSlot s = tableSlot r := by simp only [tableSlot, reg20]
+  have layer : layerCell s = layerCell r := by simp only [layerCell, memory, slot, col]
+  have master : masterCell s = masterCell r := by simp only [masterCell, reg19, col]
+  have slotR := slotRead
+  have layerR := layerRead
+  have masterR := masterRead
+  have writeR := masterWrite
+  rw [memory, slot] at slotR
+  rw [memory, layer] at layerR
+  rw [memory, master] at masterR writeR
+  refine ⟨?_, ?_, ?_⟩
+  · rw [collapseScalarIterationMemory s slotRead layerRead masterRead masterWrite,
+      collapseRemainderMemory r slotR layerR masterR writeR, memory, layer, master]
+  · rw [scalarIterationFrame, remainderIterationFrame, live]
+  · rw [scalarIterationPC s slotRead layerRead masterRead masterWrite,
+      remainderIterationPC r slotR layerR masterR writeR]
+    have r1 : s.readReg32 (.gpr 1#5) = r.readReg32 (.gpr 1#5) := congrArg (BitVec.truncate 32) reg1
+    have r9 : s.readReg32 (.gpr 9#5) = r.readReg32 (.gpr 9#5) := congrArg (BitVec.truncate 32) reg9
+    rw [r1, r9]
+    split <;> simp_all <;> bv_omega
+
+
+private def remainderMachinePrefix (s : State) : Nat → State
+  | 0 => s
+  | n + 1 => remainderIteration (remainderMachinePrefix s n)
+
+/-- After any permitted number of scalar cells, both branches preserve the
+    common row registers and memory and have taken the same relative path. -/
+theorem scalarRemainderPrefix (s r : State) (n : Nat)
+    (memory : s.mem = r.mem) (live : scalarLive s = scalarLive r)
+    (access : ∀ i < n,
+      let u := scalarMachinePrefix s i
+      u.mem.canRead (tableSlot u) 8 = true ∧
+      u.mem.canRead (layerCell u) 1 = true ∧
+      u.mem.canRead (masterCell u) 1 = true ∧ u.mem.canWrite (masterCell u) 1 = true) :
+    let t := scalarMachinePrefix s n
+    let u := remainderMachinePrefix r n
+    t.mem = u.mem ∧ scalarLive t = scalarLive u ∧ t.pc - s.pc = u.pc - r.pc := by
+  induction n with
+  | zero => exact ⟨memory, live, by simp [scalarMachinePrefix, remainderMachinePrefix]⟩
+  | succ n ih =>
+    obtain ⟨mem, frame, pc⟩ := ih (fun i hi => access i (by omega))
+    obtain ⟨rp, rl, rm, wr⟩ := access n (by omega)
+    obtain ⟨nextMem, nextFrame, nextPC⟩ := scalarRemainderStep _ _ mem frame rp rl rm wr
+    refine ⟨nextMem, nextFrame, ?_⟩
+    simp only [scalarMachinePrefix, remainderMachinePrefix] at pc ⊢
+    bv_omega
+
+
+set_option maxHeartbeats 900000 in
+theorem scalarMachineBlockExit (s : State) (layer master : BitVec 64) (n : Nat)
+    (finish : (column s).toNat + (n + 1) = (s.readReg32 (.gpr 9#5)).toNat)
+    (frames : ∀ i < n + 1, scalarLive (scalarMachinePrefix s i) = entryFrame s i)
+    (facts : scalarAddressesAndPermissions s layer master (n + 1)) :
+    (scalarMachinePrefix s (n + 1)).pc = s.pc + 52 := by
+  let t := scalarMachinePrefix s n
+  have pc : t.pc = s.pc := scalarMachineBlockPC s layer master n (by omega)
+    (fun i hi => frames i (by omega)) (fun i hi => facts i (by omega))
+  have live := frames n (by omega)
+  have ix := congrArg Prod.fst live
+  change t.readReg64 (.gpr 1#5) = column s + BitVec.ofNat 64 n at ix
+  have limit := congrArg (fun (x : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64) => x.2.1) live
+  change t.readReg64 (.gpr 9#5) = s.readReg64 (.gpr 9#5) at limit
+  have col32 : t.readReg32 (.gpr 1#5) = (column s + BitVec.ofNat 64 n).truncate 32 := by
+    change (t.readReg64 (.gpr 1#5)).truncate 32 = _
+    rw [ix]
+  have limit32 : t.readReg32 (.gpr 9#5) = s.readReg32 (.gpr 9#5) := by
+    change (t.readReg64 (.gpr 9#5)).truncate 32 = (s.readReg64 (.gpr 9#5)).truncate 32
+    rw [limit]
+  have endHit : t.readReg32 (.gpr 9#5) = t.readReg32 (.gpr 1#5) + 1 := by
+    rw [col32, limit32]
+    apply BitVec.eq_of_toNat_eq
+    have fits := (s.readReg32 (.gpr 9#5)).isLt
+    simp [BitVec.toNat_add]
+    omega
+  obtain ⟨_, _, slot, rl, rm, wr⟩ := facts n (by omega)
+  change (scalarIteration t).pc = s.pc + 52
+  rw [scalarIterationPC t slot rl rm wr, if_pos endHit, pc]
+
+theorem scalarRemainderExit (s r : State) (layer master : BitVec 64) (n : Nat)
+    (memory : s.mem = r.mem) (live : scalarLive s = scalarLive r)
+    (finish : (column s).toNat + (n + 1) = (s.readReg32 (.gpr 9#5)).toNat)
+    (frames : ∀ i < n + 1, scalarLive (scalarMachinePrefix s i) = entryFrame s i)
+    (facts : scalarAddressesAndPermissions s layer master (n + 1)) :
+    let t := scalarMachinePrefix s (n + 1)
+    let u := remainderMachinePrefix r (n + 1)
+    t.mem = u.mem ∧ scalarLive t = scalarLive u ∧ t.pc = s.pc + 52 ∧ u.pc = r.pc + 52 := by
+  have access (i : Nat) (hi : i < n + 1) := (facts i hi).2.2
+  obtain ⟨mem, regs, relative⟩ := scalarRemainderPrefix s r (n + 1) memory live access
+  have pc := scalarMachineBlockExit s layer master n finish frames facts
+  refine ⟨mem, regs, pc, ?_⟩
+  rw [pc] at relative
+  bv_omega
+
+end Nav2.MergeEight
+
+namespace Nav2.MergeEight.RowPrelude
+open Arm64
+
+private def step (s : State) (w : BitVec 32) : State :=
+  match decode w with
+  | some i => execInstWithSvc id i s
+  | none => s.setStatus (.Exception "invalid instruction")
+
+private def branchWord (right : Bool) : BitVec 32 :=
+  if right then 0x540006aa else 0x540001ea
+
+private def enterRow (s : State) (right : Bool) : State :=
+  step (step (step s 0x0b090041) 0x6b16031f) (branchWord right)
+
+private theorem addCol (s : State) :
+    step s 0x0b090041 = execInstWithSvc id
+      (.addSubShift .W32 .ADD (.gpr 1#5) (.gpr 2#5) (.gpr 9#5) .LSL 0) s := rfl
+
+private theorem compareBounds (s : State) :
+    step s 0x6b16031f = execInstWithSvc id
+      (.addSubShift .W32 .SUBS .xzr (.gpr 24#5) (.gpr 22#5) .LSL 0) s := rfl
+
+private theorem branchEmpty (s : State) (right : Bool) :
+    step s (branchWord right) = execInstWithSvc id (.bCond .GE (if right then 212 else 60)) s := by
+  cases right <;> rfl
+
+private theorem add32 (a b : BitVec 32) :
+    (AddWithCarry32 a b false).fst = a + b := by
+  simp only [AddWithCarry32]
+  bv_decide
+
+private theorem signedGE (a b : BitVec 32) :
+    ConditionHolds .GE (AddWithCarry32 a (~~~b) true).snd = b.sle a := by
+  simp only [ConditionHolds, AddWithCarry32]
+  bv_decide
+
+theorem rowEntry (s : State) (right : Bool) :
+    let t := enterRow s right
+    let empty := (s.readReg32 (.gpr 22#5)).sle (s.readReg32 (.gpr 24#5))
+    t.readReg64 (.gpr 1#5) = ((s.readReg32 (.gpr 2#5)) + s.readReg32 (.gpr 9#5)).zeroExtend 64 ∧
+    t.readReg64 (.gpr 2#5) = s.readReg64 (.gpr 2#5) ∧
+    t.readReg64 (.gpr 6#5) = s.readReg64 (.gpr 6#5) ∧
+    t.readReg64 (.gpr 9#5) = s.readReg64 (.gpr 9#5) ∧
+    t.readReg64 (.gpr 19#5) = s.readReg64 (.gpr 19#5) ∧
+    t.readReg64 (.gpr 20#5) = s.readReg64 (.gpr 20#5) ∧
+    t.mem = s.mem ∧ t.status = s.status ∧
+    t.pc = s.pc + (if empty then if right then 220 else 68 else 12) := by
+  simp only [enterRow, addCol, compareBounds, branchEmpty]
+  simp (config := { ground := true }) [execInstWithSvc, evalAddSub, shiftVal, shift32, add32,
+    State.readReg64, State.readReg32, State.readReg, State.writeReg, State.writeReg64,
+    State.advancePC, State.setPC, State.setPState, RegFile.read, RegFile.write, signedGE]
+  split <;> cases right <;> simp [State.readReg64, State.readReg, BitVec.add_assoc] <;> rfl
+
+end Nav2.MergeEight.RowPrelude
+
+namespace Nav2.MergeEight.RowFooter
+open Arm64
+
+private def step (s : State) (w : BitVec 32) : State :=
+  match decode w with
+  | some i => execInstWithSvc id i s
+  | none => s.setStatus (.Exception "invalid instruction")
+
+private def footerOriginal (s : State) : State :=
+  ([0x110006b5, 0x0b000129, 0x6b1502ff, 0x54fffd81] : List (BitVec 32)).foldl step s
+
+private def footerCandidate (s : State) : State :=
+  let t := ([0x110006b5, 0x0b000129, 0x6b1502ff] : List (BitVec 32)).foldl step s
+  let b := step t 0x54fff8c1
+  if t.pstate.z then step b 0x17ffc0a1 else b
+
+private theorem advanceRow (s : State) : step s 0x110006b5 = execInstWithSvc id
+    (.addSubImm .W32 .ADD (.gpr 21#5) (.gpr 21#5) 1 false) s := rfl
+private theorem advanceIndex (s : State) : step s 0x0b000129 = execInstWithSvc id
+    (.addSubShift .W32 .ADD (.gpr 9#5) (.gpr 9#5) (.gpr 0#5) .LSL 0) s := rfl
+private theorem rowCompare (s : State) : step s 0x6b1502ff = execInstWithSvc id
+    (.addSubShift .W32 .SUBS .xzr (.gpr 23#5) (.gpr 21#5) .LSL 0) s := rfl
+private theorem oldBranch (s : State) :
+    step s 0x54fffd81 = execInstWithSvc id (.bCond .NE (-80)) s := rfl
+private theorem newBranch (s : State) :
+    step s 0x54fff8c1 = execInstWithSvc id (.bCond .NE (-232)) s := rfl
+private theorem exitBranch (s : State) :
+    step s 0x17ffc0a1 = execInstWithSvc id (.b (-64892)) s := rfl
+
+private theorem add32 (a b : BitVec 32) :
+    (AddWithCarry32 a b false).fst = a + b := by
+  simp only [AddWithCarry32]
+  bv_decide
+private theorem equal32 (a b : BitVec 32) :
+    (AddWithCarry32 a (~~~b) true).snd.z = (a == b) := by
+  simp only [AddWithCarry32]
+  bv_decide
+
+theorem originalFooter (s : State) :
+    let t := footerOriginal s
+    let row := s.readReg32 (.gpr 21#5) + 1
+    t.readReg64 (.gpr 21#5) = row.zeroExtend 64 ∧
+    t.readReg64 (.gpr 9#5) = (s.readReg32 (.gpr 9#5) + s.readReg32 (.gpr 0#5)).zeroExtend 64 ∧
+    t.mem = s.mem ∧ t.status = s.status ∧
+    t.pc = if s.readReg32 (.gpr 23#5) = row then s.pc + 16 else s.pc - 68 := by
+  simp only [footerOriginal, List.foldl_cons, List.foldl_nil, advanceRow, advanceIndex, rowCompare, oldBranch]
+  simp (config := { ground := true }) [execInstWithSvc, evalAddSub, add32, equal32, shiftVal, shift32,
+    State.readReg, State.readReg32, State.readReg64, State.writeReg, State.writeReg64,
+    RegFile.read, RegFile.write, State.advancePC, State.setPState, State.setPC, ConditionHolds]
+  split <;> simp_all [BitVec.sub_eq_add_neg, BitVec.add_assoc] <;> bv_omega
+
+theorem candidateFooter (s : State) :
+    let t := footerCandidate s
+    let row := s.readReg32 (.gpr 21#5) + 1
+    t.readReg64 (.gpr 21#5) = row.zeroExtend 64 ∧
+    t.readReg64 (.gpr 9#5) = (s.readReg32 (.gpr 9#5) + s.readReg32 (.gpr 0#5)).zeroExtend 64 ∧
+    t.mem = s.mem ∧ t.status = s.status ∧
+    t.pc = if s.readReg32 (.gpr 23#5) = row then s.pc - 64876 else s.pc - 220 := by
+  simp only [footerCandidate, List.foldl_cons, List.foldl_nil, advanceRow, advanceIndex, rowCompare,
+    newBranch, exitBranch]
+  simp (config := { ground := true }) [execInstWithSvc, evalAddSub, add32, equal32, shiftVal, shift32,
+    State.readReg, State.readReg32, State.readReg64, State.writeReg, State.writeReg64,
+    RegFile.read, RegFile.write, State.advancePC, State.setPState, State.setPC, ConditionHolds]
+  split <;> simp_all [BitVec.sub_eq_add_neg, BitVec.add_assoc] <;> bv_omega
+
+end Nav2.MergeEight.RowFooter

@@ -499,8 +499,13 @@ scalar block before the row limit returns to the scalar loop head.
 branch to the next visit or scalar tail. `guardedRowPhase` composes the
 visits under the vector-entry conditions, proving equal memory and the
 expected scalar-head and vector-tail PCs when the visits finish.
-The full proof still needs to connect the entry guard, scalar
-remainder, and outer row loop to this phase theorem.
+The decoded guard sends rejected rows to the scalar path and supplies
+the counter and width facts for `acceptedRowVectorPhase` on accepted
+rows. The original and patched scalar remainder instructions agree on
+memory, live row registers, and transfer to their respective row footers when the
+cell count reaches the row limit. The outer row footer effects are checked
+for both instruction sequences. The full proof still needs to compose these
+parts across the outer row loop and bind the finished-run theorem to the ELF.
 
 ```sh
 MERGE_PROFILE=1 sh harness/run_merge_neon_diff.sh candidates/updateWithMax_neon_guarded_count.s
