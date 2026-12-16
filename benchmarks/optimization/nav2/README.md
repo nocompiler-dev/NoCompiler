@@ -488,9 +488,11 @@ the decoded vector body and relates its byte reads after the store to
 eight scalar conditional stores. It also checks that the one-sided
 pointer guard separates the source reads from earlier destination
 writes and that disjoint pointer metadata stays unchanged. The
-original scalar CMP and CCMP instructions implement the sentinel skip
-and byte-store predicates. The full proof still needs to connect the
-scalar memory accesses and loop control to this block theorem.
+original scalar instruction sequence also matches the conditional
+byte-store model. Its eight iterations agree with the vector body
+when each scalar access has the specified address and permissions.
+The full proof still needs to derive these conditions from the entry
+guard and connect the block to the loop control.
 
 ```sh
 MERGE_PROFILE=1 sh harness/run_merge_neon_diff.sh candidates/updateWithMax_neon_guarded_count.s

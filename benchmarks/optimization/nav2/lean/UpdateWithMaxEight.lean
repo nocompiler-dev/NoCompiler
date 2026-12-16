@@ -341,4 +341,144 @@ theorem masterCompare (s : State) (l m : BitVec 8)
       intro notUnknown
       exact h.resolve_left notUnknown
 
+/-! Original scalar instructions and their memory effect over consecutive cells. -/
+
+private def tableSlot (s : State) := s.readReg64 (.gpr 20#5) + 272
+private def column (s : State) : BitVec 64 := (s.readReg64 (.gpr 1#5)).truncate 32 |>.zeroExtend 64
+private def layerCell (s : State) := s.mem.read64 (tableSlot s) + column s
+private def masterCell (s : State) := s.readReg64 (.gpr 19#5) + column s
+
+private def scalarIteration (s : State) : State :=
+  let beforeLayerBranch :=
+    ([0xf9408a86, 0x2a0103e8, 0x386148c6, 0x11000421, 0x7103fcdf] : List (BitVec 32)).foldl step s
+  let layerBranch := step beforeLayerBranch 0x540000c0
+  let merged :=
+    if beforeLayerBranch.pstate.z then layerBranch else
+      let beforeStoreBranch :=
+        ([0x38686a67, 0x7103fcff, 0x7a4710c2] : List (BitVec 32)).foldl step layerBranch
+      let storeBranch := step beforeStoreBranch 0x54000049
+      if ConditionHolds .LS beforeStoreBranch.pstate then storeBranch else step storeBranch 0x38286a66
+  step (step merged 0x6b01013f) 0x54fffe81
+
+private theorem skipKnown (layer master : BitVec 8) :
+    (!(cmpByte layer master).c || (cmpByte layer master).z) = !(master.ult layer) := by
+  simp only [cmpByte, AddWithCarry32]
+  bv_decide
+
+private theorem skipProp (layer master : BitVec 8) :
+    ((cmpByte layer master).c = false ∨ (cmpByte layer master).z = true) ↔
+      master.ult layer = false := by
+  have eq := skipKnown layer master
+  cases c : (cmpByte layer master).c <;>
+    cases z : (cmpByte layer master).z <;>
+    cases ult : master.ult layer <;> simp_all
+
+set_option maxHeartbeats 850000 in
+private theorem collapseScalarIterationMemory (s : State)
+    (tableReadable : s.mem.canRead (tableSlot s) 8 = true)
+    (layerReadable : s.mem.canRead (layerCell s) 1 = true)
+    (masterReadable : s.mem.canRead (masterCell s) 1 = true)
+    (masterWritable : s.mem.canWrite (masterCell s) 1 = true) :
+    (scalarIteration s).mem = scalarCell s.mem (layerCell s) (masterCell s) := by
+  have tableLoad (u : State) : step u 0xf9408a86 =
+      execInstWithSvc id (.ldr .W64 .X64 false (.gpr 6#5) (.Offset (.gpr 20#5) 272)) u := rfl
+  have copyCol (u : State) : step u 0x2a0103e8 =
+      execInstWithSvc id (.logicalShift .W32 .ORR (.gpr 8#5) .xzr (.gpr 1#5) .LSL 0) u := rfl
+  have layerLoad (u : State) : step u 0x386148c6 =
+      execInstWithSvc id (.ldr .W32 .B8 false (.gpr 6#5) (.RegOffset (.gpr 6#5) (.gpr 1#5) .UXTW 0)) u := rfl
+  have increment (u : State) : step u 0x11000421 =
+      execInstWithSvc id (.addSubImm .W32 .ADD (.gpr 1#5) (.gpr 1#5) 1 false) u := rfl
+  have cmpLayer (u : State) : step u 0x7103fcdf =
+      execInstWithSvc id (.addSubImm .W32 .SUBS .xzr (.gpr 6#5) 255 false) u := rfl
+  have branchLayer (u : State) : step u 0x540000c0 =
+      execInstWithSvc id (.bCond .EQ 24) u := rfl
+  have masterLoad (u : State) : step u 0x38686a67 =
+      execInstWithSvc id (.ldr .W32 .B8 false (.gpr 7#5) (.RegOffset (.gpr 19#5) (.gpr 8#5) .UXTX 0)) u := rfl
+  have cmpMaster (u : State) : step u 0x7103fcff =
+      execInstWithSvc id (.addSubImm .W32 .SUBS .xzr (.gpr 7#5) 255 false) u := rfl
+  have compare (u : State) : step u 0x7a4710c2 =
+      execInstWithSvc id (.condCompareReg .W32 true (.gpr 6#5) (.gpr 7#5) 2 .NE) u := rfl
+  have branchStore (u : State) : step u 0x54000049 =
+      execInstWithSvc id (.bCond .LS 8) u := rfl
+  have masterStore (u : State) : step u 0x38286a66 =
+      execInstWithSvc id (.str .B8 (.gpr 6#5) (.RegOffset (.gpr 19#5) (.gpr 8#5) .UXTX 0)) u := rfl
+  have tail (u : State) : (step (step u 0x6b01013f) 0x54fffe81).mem = u.mem := by
+    change (execInstWithSvc id (.bCond .NE (-48))
+      (execInstWithSvc id (.addSubShift .W32 .SUBS .xzr (.gpr 9#5) (.gpr 1#5) .LSL 0) u)).mem = _
+    simp [execInstWithSvc, evalAddSub, State.advancePC, State.setPC,
+      State.setPState, State.writeReg, State.writeReg64]
+    split <;> rfl
+  unfold scalarIteration
+  rw [tail]
+  simp [tableSlot, layerCell, masterCell, column, State.readReg64, State.readReg, RegFile.read] at tableReadable layerReadable masterReadable masterWritable
+  simp only [List.foldl_cons, List.foldl_nil, tableLoad, copyCol, layerLoad, increment, cmpLayer,
+    branchLayer, masterLoad, cmpMaster, compare, branchStore, masterStore]
+  simp (config := { ground := true }) [execInstWithSvc, checkAddrSPAligned, checkRegSPAligned,
+    AddrMode.baseReg, evalAddrMode, extendVal, MemWidth.bytes, Memory.readSized,
+    State.readReg64, State.readReg32, State.readReg, State.writeReg, State.writeReg64, RegFile.read, RegFile.write,
+    State.setPState, State.advancePC, State.setPC, State.setMem, evalAddSub, evalLogical, shiftVal, shift32,
+    ConditionHolds, Memory.writeSized, scalarCell, layerCell, masterCell, tableSlot, column,
+    tableReadable, layerReadable, masterReadable, masterWritable]
+  let source := s.mem.read8 (s.mem.read64 (s.regs.regs 20#5 + 272#64) +
+      ((s.regs.regs 1#5).truncate 32).zeroExtend 64)
+  have sourceKnown := eqUnknown source
+  change (AddWithCarry32 (source.zeroExtend 32) 4294967040#32 true).snd.z = _ at sourceKnown
+  dsimp only [source] at sourceKnown
+  simp only [sourceKnown]
+  by_cases unknown : source = 255#8
+  · dsimp only [source] at unknown
+    simp [unknown, shiftVal, shift32, masterReadable, masterWritable]
+  · dsimp only [source] at unknown
+    simp [unknown, shiftVal, shift32, masterReadable, masterWritable]
+    let destination := s.mem.read8 (s.regs.regs 19#5 + ((s.regs.regs 1#5).truncate 32).zeroExtend 64)
+    have destKnown := eqUnknown destination
+    change (AddWithCarry32 (destination.zeroExtend 32) 4294967040#32 true).snd.z = _ at destKnown
+    dsimp only [destination] at destKnown
+    simp only [destKnown]
+    have skips := skipProp source destination
+    simp [source, destination, cmpByte] at skips
+    by_cases destUnknown : destination = 255#8
+    · dsimp only [destination] at destUnknown
+      simp [destUnknown, State.readReg32, RegFile.read, shiftVal, shift32,
+        masterReadable, masterWritable, unknown]
+    · dsimp only [destination] at destUnknown
+      simp [destUnknown, State.readReg32, RegFile.read, shiftVal, shift32,
+        masterReadable, masterWritable, unknown]
+      simp only [skips]
+      by_cases lt : destination.ult source = true <;> simp [source, destination] at lt <;> simp [lt, masterWritable, State.setMem, State.advancePC, State.setPC]
+
+
+private def scalarMachinePrefix (s : State) : Nat → State
+  | 0 => s
+  | n + 1 => scalarIteration (scalarMachinePrefix s n)
+
+private def scalarAddressesAndPermissions (s : State) (layer master : BitVec 64) (n : Nat) : Prop :=
+  ∀ i < n,
+    let t := scalarMachinePrefix s i
+    layerCell t = cellAddress layer i ∧ masterCell t = cellAddress master i ∧
+    t.mem.canRead (tableSlot t) 8 = true ∧ t.mem.canRead (layerCell t) 1 = true ∧
+    t.mem.canRead (masterCell t) 1 = true ∧ t.mem.canWrite (masterCell t) 1 = true
+
+theorem scalarMachineMemory (s : State) (layer master : BitVec 64) (n : Nat)
+    (facts : scalarAddressesAndPermissions s layer master n) :
+    (scalarMachinePrefix s n).mem = scalarPrefix s.mem layer master n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    obtain ⟨al, am, table, rl, rm, wr⟩ := facts n (by omega)
+    have prev := ih (fun i hi => facts i (by omega))
+    simp only [scalarMachinePrefix, scalarPrefix]
+    rw [collapseScalarIterationMemory _ table rl rm wr, al, am, prev]
+
+theorem guardedBodyMatchesScalarRun (s r : State) (p : BitVec 64)
+    (sameMemory : s.mem = r.mem)
+    (rdLayer : r.mem.canRead (address r 6#5) 8 = true)
+    (rdMaster : r.mem.canRead (address r 19#5) 8 = true)
+    (wrMaster : r.mem.canWrite (address r 19#5) 8 = true)
+    (apart : independent (address r 6#5) (address r 19#5) 8)
+    (facts : scalarAddressesAndPermissions s (address r 6#5) (address r 19#5) 8) :
+    (mergeWords.foldl step r).mem.read8 p = (scalarMachinePrefix s 8).mem.read8 p := by
+  rw [guardedBodyMatchesPrefix r p rdLayer rdMaster wrMaster apart, scalarMachineMemory s _ _ 8 facts,
+    sameMemory]
+
 end Nav2.MergeEight
