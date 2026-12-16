@@ -505,6 +505,8 @@ with equal memory and live registers. The accepted path covers the guard,
 vector visits, and scalar remainder in one theorem. The paired row entry
 checks the initial column and handles the original alignment NOP. The row footer
 checks the next row indices and transfer to the next row or common epilogue.
+`UpdateWithMaxOuterEntry.lean` checks the entry branch, initial row index,
+column offset, and the candidate’s initial layer pointer load.
 The complete in-place proof still needs to establish the row premises across
 the outer loop and connect the resulting execution theorem to the ELF.
 
