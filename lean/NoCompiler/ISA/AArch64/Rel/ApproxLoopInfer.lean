@@ -75,6 +75,7 @@ def stepPins (X : Cert) (C : Cut) (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) 
     difference's (`lanesStep`). -/
 def growth (S : AFull) (L : ALoop) (C : Cut) (θ : Nat → Option Tm) : Option (Rat × Rat × Rat) := do
   let R := loopRng S L C
+  let θ := zθ decInfer S L C [] θ
   let lA ← lanesOf S.dbl θ L.as
   let lB ← lanesOf S.dbl θ L.bs
   let (A, gA, gB, e) ← lanesStep32 R S.dbl lA lB
@@ -110,6 +111,7 @@ def arrivalNeed (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C :
   if xo && !xn then none
   let merge := !xo && xn
   let lanes : Option (Rat × Rat × Rat × Rat) := do
+    let θ := zθ dec S L C P θ
     let lA ← lanesOf S.dbl θ L.as
     let lB ← lanesOf S.dbl θ L.bs
     lanesStep32 R S.dbl lA lB
@@ -120,8 +122,8 @@ def arrivalNeed (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C :
     else pure (.inl ((A * L.M0 + g - L.M0) / uR, (A * L.D0 + e - L.D0) / uR))
   | none =>
     let zs := L.zOld dec P
-    let (oA, tA) ← soleOf S.dbl θ zs L.as
-    let (oB, tB) ← soleOf S.dbl θ zs L.bs
+    let (oA, tA) ← soleOf S.dbl (zθ dec S L C P θ) zs L.as
+    let (oB, tB) ← soleOf S.dbl (zθ dec S L C P θ) zs L.bs
     let (rA, xA, eA) ← soleB R S.dbl oA (L.l0 S.dbl tA)
     let (rB, xB, eB) ← soleB R S.dbl oB (L.l0 S.dbl tB)
     if !rA.isPerm rB then none
@@ -342,6 +344,26 @@ def approxLoop (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) (X : Cert) (S : ASp
       if t != .var k && !(tmVars t).isEmpty && (tmVars t).all inputs.contains &&
           entR.all (fun σ' => σ'.regs k == t) then some (k, t) else none
     | none => none
+  -- a vector register set to a constant before a reduction's loop and not written by it (`movi
+  -- d0, #0`, the result on a branch after it): bound to the constant on both sides at the cut
+  let entL : List Side := ((segEnds X cL DL cR DR (entrySide eL) (X.rightEntry eR) (factsPath X.pre)
+      (entry := true)).getD []).filterMap fun e =>
+    if e.1.pc == some C.pcL && e.2.1.pc == some C.pcR then some e.1 else none
+  let cstOf := fun (σs : List Side) (k : Nat) => match σs.head? with
+    | some σ => match σ.regs k with
+      | .lit w => if σs.all (fun σ' => σ'.regs k == Tm.lit w) then some (k, Tm.lit w) else none
+      | _ => none
+    | none => none
+  let cslots : List Nat := (List.range 32).flatMap fun j => [64 + 17 * j + 1, 64 + 17 * j + 2]
+  -- (a cut variable each, `xregOk` takes no literal, with the fact that it is the constant)
+  let cst0 : List (Nat × Tm) := if isMap then [] else cslots.filterMap fun k =>
+    if (keep ++ xl ++ xlB).any (·.1 == k) then none else
+    match cstOf entL k, cstOf entR k with
+    | some p, some q => if p.2 == q.2 then some p else none
+    | _, _ => none
+  let zs := fresh (C.vars ++ as ++ bs) cst0.length
+  let cstL : List (Nat × Tm) := (cst0.zip zs).map fun (p, z) => (p.1, Tm.var z)
+  let cstF : List Tm := (cst0.zip zs).map fun (p, z) => .br .beq (.var z) p.2
   let live : Tm := .br .bne (.var c) (.lit 0)
   let par : List Tm :=
     if u = 1 then []
@@ -386,8 +408,11 @@ def approxLoop (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) (X : Cert) (S : ASp
     (if (unrel || !isMap) && rem then [.bnot (.br .beq sp.n (.lit 0))] else [])
   let C' : Cut := if isMap then mapCut C (par ++ cle ++ ufs ++ pfs) dupR
     else { C with
-      vars := C.vars ++ as ++ bs, xregsL := xl ++ keep, xregsR := xr ++ keep,
-      facts := C.facts ++ [live] ++ par ++ cle ++ ufs ++ pfs }
+      vars := C.vars ++ as ++ bs ++ zs, xregsL := xl ++ keep ++ cstL, xregsR := xr ++ keep ++ cstL,
+      facts := C.facts ++ [live] ++ par ++ cle ++ ufs ++ pfs ++ cstF,
+      -- a stack frame's slots (`stp x29, x30`) over the memory: the memory variable is the
+      -- memory under them (`zoneLd` reads the elements through them)
+      baseC := !C.slotsL.isEmpty }
   -- with `unrel`: each right register bound to a variable of its own (the right's element
   -- counter, a pointer copy) bound instead to the first left term at the cut equal to it at every
   -- arrival (from the entry and from the cut, under its facts); facts over the variables left

@@ -877,8 +877,19 @@ pub fn run(
     assumptions.extend(a.rom_zero.iter().map(|x| {
         format!("read-only word [{x:#x}] holds the image's +-0 (from the linked .rodata)")
     }));
+    // a stack frame (`zone` bytes below the entry sp): the arrays a loop reads lie outside it
+    let framed = zone > 0 && a.trip.is_some();
+    if framed {
+        assumptions.push(format!(
+            "arrays read lie outside the {zone} bytes below the entry sp (the stack frame)"
+        ));
+    }
     res.insert("assumptions".into(), json!(assumptions));
     let spec = match spec(a) {
+        Ok(s) if framed => format!(
+            "{}, zone := {zone}, sp := Tm.var 31 }}",
+            s.trim_end().trim_end_matches('}').trim_end()
+        ),
         Ok(s) => s,
         Err(e) => {
             res.insert("verdict".into(), json!("cert-error"));
@@ -913,6 +924,13 @@ pub fn run(
                 }
             }
         }
+    }
+    // the count as binary32 assumed in [1 - 2^-20, ..] (`cvt_trip`): the count is not 0, an
+    // entry fact (the path skipping the loop, `cbz w1`, then has a contradiction)
+    if let Some((rn, _)) = a.cvt_trip {
+        pre.push(format!(
+            "(Tm.bnot (Tm.br .beq (Tm.rop .and (Tm.var {rn}) (Tm.lit 0xffffffff)) (Tm.lit 0)))"
+        ));
     }
     let (kl, kr) = (lr.max(ll) / ll, lr.max(ll) / lr);
     let kl = kl * a.unroll.unwrap_or(1);

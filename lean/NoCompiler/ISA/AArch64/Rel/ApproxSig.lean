@@ -150,7 +150,9 @@ def ASpec.PreFP (S : ASpec) (s : Arm64.State) : Prop :=
   (RangesOk (NoCompiler.Rel.Gen.entryEnv (M := mach) s) S.dbl S.rng ∧
     ProxOk (NoCompiler.Rel.Gen.entryEnv (M := mach) s) S.dbl S.prox) ∧
     (∀ L, S.loop = some L → ∀ q ∈ L.arrs, ∀ i, i < (L.n.W (NoCompiler.Rel.Gen.entryEnv (M := mach) s)).toNat →
-      finAt S.dbl S.w (mach.mem s) (q.1.W (NoCompiler.Rel.Gen.entryEnv (M := mach) s) + BitVec.ofNat 64 (S.w * i)) q.2)
+      finAt S.dbl S.w (mach.mem s) (q.1.W (NoCompiler.Rel.Gen.entryEnv (M := mach) s) + BitVec.ofNat 64 (S.w * i)) q.2) ∧
+    (∀ L, S.loop = some L →
+      zoneE S.toAOut S.w (L.arrs.map (·.1)) L.n (NoCompiler.Rel.Gen.entryEnv (M := mach) s))
 
 theorem and_low_mod (x : Word) (k : Nat) (hk : k < 64) :
     (x &&& BitVec.ofNat 64 (2 ^ k - 1)).toNat = x.toNat % 2 ^ k := by
@@ -178,7 +180,7 @@ theorem pre_of_facts {S : ASpec} {s : Arm64.State} (hok : intOk S = true)
         show (BitVec.ofNat 64 L.N).toNat = L.N
         rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hN]
       rw [e] at h1; exact h1
-    refine ⟨⟨hnN, ?_, fun q hq i hi => hp.2 L hL q hq i hi⟩,
+    refine ⟨⟨hnN, ?_, fun q hq i hi => hp.2.1 L hL q hq i hi⟩,
       Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ hnN) hwN⟩
     rcases hm with hm | ⟨hm, hk⟩
     · rw [hm]; exact Nat.mod_one _
@@ -190,7 +192,7 @@ theorem pre_of_facts {S : ASpec} {s : Arm64.State} (hok : intOk S = true)
         rw [hm] at h3 ⊢
         have := and_low_mod (L.n.W (NoCompiler.Rel.Gen.entryEnv (M := mach) s)) _ hk
         rw [h3] at this; simp at this; omega
-  refine ⟨hp.1, fun L hL => (hloop L hL).1, ?_⟩
+  refine ⟨hp.1, fun L hL => ⟨(hloop L hL).1, hp.2.2 L hL⟩, ?_⟩
   intro A L hA hL q hq
   have hd := hf (disjT S.w L.n A q.1) (by
     simp only [intFacts, hL, hA]

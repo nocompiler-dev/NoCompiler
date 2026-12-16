@@ -113,7 +113,8 @@ def _root_.NoCompiler.Rel.Approx.ALoop.Pre (L : ALoop) (dbl : Bool) (w : Nat) (s
 
 /-- The input precondition, on the entry state. -/
 def _root_.NoCompiler.Rel.Approx.AFull.Pre (S : AFull) (s : Arm64.State) : Prop :=
-  (RangesOk (entryEnv (M := mach) s) S.dbl S.rng ∧ ProxOk (entryEnv (M := mach) s) S.dbl S.prox) ∧ (∀ L, S.loop = some L → L.Pre S.dbl S.w s) ∧
+  (RangesOk (entryEnv (M := mach) s) S.dbl S.rng ∧ ProxOk (entryEnv (M := mach) s) S.dbl S.prox) ∧ (∀ L, S.loop = some L → L.Pre S.dbl S.w s ∧
+    zoneE S.toAOut S.w (L.arrs.map (·.1)) L.n (entryEnv (M := mach) s)) ∧
     ∀ p L, S.aout = some p → S.loop = some L → ∀ q ∈ L.arrs,
       disjOk S.w (p.2.W (entryEnv (M := mach) s)).toNat (p.1.W (entryEnv (M := mach) s))
         (q.1.W (entryEnv (M := mach) s))
@@ -168,7 +169,7 @@ def approxFinal (dec : Path → Tm → Option Bool) (X : Cert) (S : AFull) : Seg
     the entry registers. -/
 def checkWithF (dec : Path → Tm → Option Bool) (cL : Code) (DL : Dom) (eL : Word) (cR : Code)
     (DR : Dom) (eR : Word) (X : Cert) (S : AFull) : Bool :=
-  cutsOk X S && X.entryMemR == 0 && S.outs.all regOnly &&
+  cutsOk X S && regOnly S.sp && X.entryMemR == 0 && S.outs.all regOnly &&
     (match S.aout with | none => true | some p => regOnly p.1 && regOnly p.2) &&
     checkWithChecks isa (decLem X.lemmas dec) (approxFinal (decLem X.lemmas dec) X S.normed) (fun _ _ p => p)
       cL DL cR DR X (entrySide eL) (X.rightEntry eR)
@@ -178,7 +179,8 @@ def AInv (X : Cert) (S : AFull) (s : Arm64.State) (env : Env) : Prop :=
   env.u = fpU ∧ RangesOk env S.dbl S.normed.rng ∧ (∀ i, i < 32 → env.w i = mach.reg s i) ∧
     env.m 0 = mach.mem s ∧ (∀ L C, S.loop = some L → C ∈ X.cuts → LInv S L C env) ∧
     (∀ L C, S.loop = some L → C ∈ X.cuts → MInv S L C env) ∧
-    (X.cuts = [] → ProxOk env S.dbl S.normed.prox)
+    (X.cuts = [] → ProxOk env S.dbl S.normed.prox) ∧
+    (∀ L C, S.loop = some L → C ∈ X.cuts → ZInv S L env)
 
 theorem checkWithF_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {cL cR : Code}
     {DL DR : Dom} {eL eR : Word} {X : Cert} {S : AFull}
@@ -187,7 +189,7 @@ theorem checkWithF_sound {dec : Path → Tm → Option Bool} (hdec : DecSound de
   intro s sL sR ⟨hpc, hent, hpre, hrng⟩ hrL hrR
   unfold checkWithF at h
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨hcuts, hmemR⟩, hreg⟩, hao⟩, hck⟩ := h
+  obtain ⟨⟨⟨⟨⟨hcuts, hsp⟩, hmemR⟩, hreg⟩, hao⟩, hck⟩ := h
   have haoP : ∀ p, S.aout = some p → regOnly p.1 = true ∧ regOnly p.2 = true := by
     intro p hp; rw [hp] at hao; simpa using hao
   have hdec' := decLem_sound (ls := X.lemmas) hdec
@@ -239,21 +241,26 @@ theorem checkWithF_sound {dec : Path → Tm → Option Bool} (hdec : DecSound de
     · cases hcuts
   have hentry : AInv X S s (entryEnv (M := mach) s) := by
     refine ⟨rfl, AFull.normed_ok hrng.1.1, fun i hi => by simp [entryEnv, Gen.regN, hi], rfl,
-      fun L C hl hx => ?_, fun L C hl hx => ?_, fun _ => AFull.normed_prox hrng.1.2⟩
+      fun L C hl hx => ?_, fun L C hl hx => ?_, fun _ => AFull.normed_prox hrng.1.2,
+      fun L C hl hx => ?_⟩
     · obtain ⟨L', hl', hs, -⟩ := hloop C hx
       rw [hl] at hl'; cases hl'
-      exact LInv_entry hs (hrng.2.1 L hl) (entry_zero s)
+      exact LInv_entry hs (hrng.2.1 L hl).1 (entry_zero s)
     · obtain ⟨L', hl', hs, -⟩ := hloop C hx
       rw [hl] at hl'; cases hl'
       exact MInv_entry hs (entry_zero s)
+    · obtain ⟨L', hl', hs, -⟩ := hloop C hx
+      rw [hl] at hl'; cases hl'
+      exact ZInv_entry hs (entry_zero s)
   -- the invariant at an arrival at the cut
   have hLM : ∀ L C {cr a b path ρ}, S.loop = some L → C ∈ X.cuts → loopStatic S L C = true →
       (approxFinal (decLem X.lemmas dec) X S.normed).cut C cr a b path = true →
       checkCut isa (decLem X.lemmas dec) C cr a b path = true → AInv X S s ρ → path.Holds ρ →
-      LInv S L C (ρ.cutUsing (pin C cr a b) (C.memories a b)) ∧
-        MInv S L C (ρ.cutUsing (pin C cr a b) (C.memories a b)) := by
+      (LInv S L C (ρ.cutUsing (pin C cr a b) (C.memories a b)) ∧
+        MInv S L C (ρ.cutUsing (pin C cr a b) (C.memories a b))) ∧
+        ZInv S L (ρ.cutUsing (pin C cr a b) (C.memories a b)) := by
     intro L C cr a b path ρ hl hx hs hcut hcheck inv hpath
-    obtain ⟨hu, hr0, hw, hm0, hI, hJ, -⟩ := inv
+    obtain ⟨hu, hr0, hw, hm0, hI, hJ, -, hZ⟩ := inv
     have hcc := hcheck
     unfold checkCut at hcc
     simp only [Bool.and_eq_true] at hcc
@@ -279,26 +286,31 @@ theorem checkWithF_sound {dec : Path → Tm → Option Bool} (hdec : DecSound de
     have hwE : ∀ i, i < 32 → ρ.w i = (entryEnv (M := mach) s).w i := fun i hi => by
       rw [hw i hi]; simp [entryEnv, Gen.regN, hi]
     rcases Bool.or_eq_true _ _ ▸ hcut3 with hcut' | hone
-    · exact loop_preserve (S := S.normed) hdec' hsN (hI L C hl hx)
-        (hJ L C hl hx) (ufSpec_of hu) hr0 hwE
-        hm0 (hrng.2.1 L hl)
-        (fun p hp => hrng.2.2 p L hp hl) hpath (pin_isW hvarsC) (cutMemories_isM hMb hMR) hF hcut'
+    · exact ⟨loop_preserve (S := S.normed) hdec' hsN (hI L C hl hx)
+        (hJ L C hl hx) (hZ L C hl hx) (ufSpec_of hu) hr0 hwE
+        hm0 (hrng.2.1 L hl).1
+        (fun p hp => hrng.2.2 p L hp hl) hpath (pin_isW hvarsC) (cutMemories_isM hMb hMR) hF hcut',
+        zone_preserve (S := S.normed) hdec' hsN (hI L C hl hx) (hZ L C hl hx) hsp hwE
+          (hrng.2.1 L hl).2 hpath (pin_isW hvarsC) (cutMemories_isM hMb hMR) hcut'⟩
     · -- a segment of one element (a scalar remainder's)
       simp only [Bool.and_eq_true] at hone
       obtain ⟨hrem, hst⟩ := hone
       have h1 := loop_preserve (S := S.normed) (L := L.one) hdec' (loopStatic_one hsN)
-        (LInv_one (hI L C hl hx)) (MInv_one.2 (hJ L C hl hx)) (ufSpec_of hu) hr0 hwE
-        hm0 (PreE_one (hrng.2.1 L hl))
+        (LInv_one (hI L C hl hx)) (MInv_one.2 (hJ L C hl hx)) (hZ L C hl hx) (ufSpec_of hu) hr0 hwE
+        hm0 (PreE_one (hrng.2.1 L hl).1)
         (fun p hp => hrng.2.2 p L hp hl) hpath (pin_isW hvarsC) (cutMemories_isM hMb hMR) hF
         (by rw [hst]; simp)
-      exact ⟨LInv_of_one hrem h1.1, MInv_one.1 h1.2⟩
+      have h2 := zone_preserve (S := S.normed) (L := L.one) hdec' (loopStatic_one hsN)
+        (LInv_one (hI L C hl hx)) (hZ L C hl hx) hsp hwE (hrng.2.1 L hl).2 hpath (pin_isW hvarsC)
+        (cutMemories_isM hMb hMR) (by rw [hst]; simp)
+      exact ⟨⟨LInv_of_one hrem h1.1, MInv_one.1 h1.2⟩, h2⟩
   exact checkWith_sound_with (M := mach) (Inv := AInv X S s)
     (Observation := ObsEq (obsOf X) S s) sym_sound hdec' hck
     (fun _ _ _ _ _ h => h)
     (fun C cr a b path ρ uL uR hC inv hpath hcheck hcut => by
       obtain ⟨L, hl, hs, hsame⟩ := hloop C hC
       have hLM' := hLM L C hl hC hs hcut hcheck inv hpath
-      obtain ⟨hu, hr0, hw, hm0, -, -, -⟩ := inv
+      obtain ⟨hu, hr0, hw, hm0, -, -, -, -⟩ := inv
       have hcc := hcheck
       unfold checkCut at hcc
       simp only [Bool.and_eq_true] at hcc
@@ -312,7 +324,7 @@ theorem checkWithF_sound {dec : Path → Tm → Option Bool} (hdec : DecSound de
         (vs := C.vars) (fun i hi => by simp only [Gen.startEnv, Env.cutUsing, pin_none hi])
         (by simp only [Gen.startEnv, Env.cutUsing, memories_zero (mapStatic_ne hms).2 hmem]) rfl
         (hfix L C hl hC) hr0
-      refine ⟨hu, hR0, fun i hi => ?_, ?_, ?_, ?_, fun h0 => absurd hC (by rw [h0]; simp)⟩
+      refine ⟨hu, hR0, fun i hi => ?_, ?_, ?_, ?_, fun h0 => absurd hC (by rw [h0]; simp), ?_⟩
       · show (ρ.cutUsing (pin C cr a b) (C.memories a b)).w i = _
         simp only [Env.cutUsing, pin_none (hn32 i hi)]; exact hw i hi
       · show (ρ.cutUsing (pin C cr a b) (C.memories a b)).m 0 = _
@@ -320,13 +332,16 @@ theorem checkWithF_sound {dec : Path → Tm → Option Bool} (hdec : DecSound de
       · intro L' C' hl' hx'
         rw [hl] at hl'; cases hl'
         exact LInv_mem (hsame C' hx').1 (LInv_h _ (loopStatic_parts hs).2.2.2.2.2.2.2.2.2.1
-          (loopStatic_parts hs).2.2.2.2.2.2.2.2.2.2.2 hLM'.1)
+          (loopStatic_parts hs).2.2.2.2.2.2.2.2.2.2.2 hLM'.1.1)
       · intro L' C' hl' hx'
         rw [hl] at hl'; cases hl'
-        exact MInv_mem (hsame C' hx').1 (hsame C' hx').2 (MInv_h _ hs hLM'.2))
+        exact MInv_mem (hsame C' hx').1 (hsame C' hx').2 (MInv_h _ hs hLM'.1.2)
+      · intro L' C' hl' hx'
+        rw [hl] at hl'; cases hl'
+        exact ZInv_h _ hsp (loopStatic_parts hs).2.2.2.2.2.2.2.2.2.2.2 hLM'.2)
     hctx hL hR rfl rfl (factsPath_holds hpre) hentry
     (fun env a b path u v inv hpath checked ctx left right hpcab _ => by
-      obtain ⟨hu, hr, -, -, hI, hJ, hP⟩ := inv
+      obtain ⟨hu, hr, -, -, hI, hJ, hP, hZ⟩ := inv
       simp only [approxFinal, Bool.and_eq_true, List.all_eq_true] at checked
       obtain ⟨_, hregs, ⟨⟨hmem, hout⟩, hvout⟩, hcs⟩ := checked
       have eqs (x y : Tm) (h : eqUnder (decLem X.lemmas dec) 4 path x y = true) :=
@@ -349,7 +364,8 @@ theorem checkWithF_sound {dec : Path → Tm → Option Bool} (hdec : DecSound de
             obtain ⟨L', hl2, hs, -⟩ := hloop C hC
             rw [hl'] at hl2; cases hl2
             obtain ⟨vL, vR, h1, h2, h3⟩ := ApproxRms.rmsOut_sound hdec' (S := S.normed)
-              (by rw [loopStatic_normed]; exact hs) (hI L C hl' hC) (ufSpec_of hu) hu hr hpath ho
+              (by rw [loopStatic_normed]; exact hs) (hI L C hl' hC) (hZ L C hl' hC) (ufSpec_of hu)
+              hu hr hpath ho
             exact ⟨vL, vR, h1, h2, Tol.ok_of_abs hrel (Rat.le_trans h3 heps)⟩
           · cases ho
         simp only [outOk, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at ho
@@ -396,7 +412,7 @@ theorem checkWithF_sound {dec : Path → Tm → Option Bool} (hdec : DecSound de
               have := hrng.2.2 p L hpa hl' q hq
               rw [hp2] at this
               rwa [hE _ hn, hE _ hp1, hE _ (harr q hq)]
-            have hnN : (L.n.W env).toNat ≤ L.N := by rw [hE _ hn]; exact (hrng.2.1 L hl').1
+            have hnN : (L.n.W env).toNat ≤ L.N := by rw [hE _ hn]; exact (hrng.2.1 L hl').1.1
             obtain ⟨m1, m2⟩ := lastOk_sound hdec' (S := S.normed) (by rw [loopStatic_normed]; exact hs)
               (hI L C hl' hx) (hJ L C hl' hx) (ufSpec_of hu) hr hpath hpa hdisE hnN hl0
             rw [hp2, hE _ hn, hE _ hp1] at m1 m2
@@ -528,7 +544,8 @@ def ALoopSpec.Pre (L : ALoopSpec) (dbl : Bool) (w : Nat) (s : Arm64.State) : Pro
 
 /-- The input precondition, on the entry state: specification fields only. -/
 def ASpec.Pre (S : ASpec) (s : Arm64.State) : Prop :=
-  (RangesOk (entryEnv (M := mach) s) S.dbl S.rng ∧ ProxOk (entryEnv (M := mach) s) S.dbl S.prox) ∧ (∀ L, S.loop = some L → L.Pre S.dbl S.w s) ∧
+  (RangesOk (entryEnv (M := mach) s) S.dbl S.rng ∧ ProxOk (entryEnv (M := mach) s) S.dbl S.prox) ∧ (∀ L, S.loop = some L → L.Pre S.dbl S.w s ∧
+    zoneE S.toAOut S.w (L.arrs.map (·.1)) L.n (entryEnv (M := mach) s)) ∧
     ∀ A L, S.aout = some A → S.loop = some L → ∀ q ∈ L.arrs,
       disjOk S.w (L.n.W (entryEnv (M := mach) s)).toNat (A.W (entryEnv (M := mach) s))
         (q.1.W (entryEnv (M := mach) s))
@@ -584,9 +601,9 @@ theorem combine_pre {S : ASpec} {H : Option AHint} {F : AFull} (hc : combine S H
       refine ⟨h.1, fun L hl => ?_, fun p L hp hl q hq => ?_⟩
       · simp only [Option.some.injEq] at hl
         subst hl
-        obtain ⟨h1, h2, h3⟩ := h.2.1 sp hs
+        obtain ⟨⟨h1, h2, h3⟩, hz⟩ := h.2.1 sp hs
         simp only [Bool.or_eq_true, beq_iff_eq] at hu
-        refine ⟨h1, fun hr => ?_, fun q hq i hi => ?_⟩
+        refine ⟨⟨h1, fun hr => ?_, fun q hq i hi => ?_⟩, fun b0 hb0 => ?_⟩
         · show (sp.n.W (entryEnv (M := mach) s)).toNat % hd.u = 0
           have hr' : hd.rem = false := hr
           rcases hu with hu | hu
@@ -594,6 +611,9 @@ theorem combine_pre {S : ASpec} {H : Option AHint} {F : AFull} (hc : combine S H
           · rw [hr'] at hu; cases hu
         · obtain ⟨a, ha, b, rfl⟩ := mem_zipWith' hq
           exact h3 a ha i hi
+        · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hb0
+          obtain ⟨a, ha, b, rfl⟩ := mem_zipWith' hq
+          exact hz a.1 (List.mem_map_of_mem ha)
       · simp only [Option.some.injEq] at hl
         subst hl
         cases hA : S.aout with
@@ -633,7 +653,7 @@ theorem loopFacts_holds {S : AFull} {s : Arm64.State} (h : S.Pre s) :
       simp only [List.mem_singleton] at hf
       subst hf
       rw [ule_B]
-      have h1 := (h.2.1 L hL).1
+      have h1 := (h.2.1 L hL).1.1
       rw [BitVec.le_def]
       show _ ≤ (BitVec.ofNat 64 L.N).toNat
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hN]

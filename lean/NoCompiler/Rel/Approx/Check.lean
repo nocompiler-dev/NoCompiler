@@ -99,6 +99,10 @@ structure AOut where
       argument and a perturbed one, the left reading `a`, the right `b`); used without a loop
       (`tolLip`). -/
   prox : List (Tm × Tm × Rat) := []
+  /-- A stack frame: the `zone` bytes below the entry stack pointer `sp` (a term over the entry
+      registers), which the arrays a loop reads lie outside (`ALoop.ZoneE`); `0`: none. -/
+  zone : Nat := 0
+  sp : Tm := .lit 0
 
 /-- A memory output's tolerance. -/
 def AOut.tolM (S : AOut) (A : Tm) : Tol :=
@@ -584,6 +588,53 @@ theorem lanesStep32_sound {ρ : Env} {dbl : Bool} {rng : List (Tm × Range)} (hr
     rw [prep32_valW hu hu1] at hv; exact ⟨v, hv, hb⟩
   · rw [← p32_sum hu hu1 dbl lA, ← p32_sum hu hu1 dbl lB, ← h1s lA, ← h1s lB]; exact sAB
 
+/-- `x` is a byte of the `z` bytes below `sp`. -/
+def inZ (z : Nat) (sp x : Word) : Prop := 1 ≤ (sp - x).toNat ∧ (sp - x).toNat ≤ z
+
+/-- The precondition of a loop in a function with a stack frame: each array's elements (from
+    the bases `bs`, `n` of them) lie outside the frame (`zone` bytes below the entry `sp`). -/
+def zoneE (S : AOut) (w : Nat) (bs : List Tm) (n : Tm) (ρ0 : Env) : Prop :=
+  ∀ b0 ∈ bs, ∀ i, i < (n.W ρ0).toNat → ∀ b, b < w →
+    ¬ inZ S.zone (S.sp.W ρ0) (b0.W ρ0 + BitVec.ofNat 64 (w * i) + BitVec.ofNat 64 b)
+
+def ALoop.ZoneE (L : ALoop) (S : AOut) (w : Nat) (ρ0 : Env) : Prop :=
+  zoneE S w (L.arrs.map (·.1)) L.n ρ0
+
+/-- At the loop's cut: the elements left of each array outside the frame. -/
+def ZInv (S : AFull) (L : ALoop) (env : Env) : Prop :=
+  ∀ q ∈ L.arrs, ∀ i, i < (env.w L.c).toNat → ∀ b, b < S.w →
+    ¬ inZ S.zone (S.sp.W env) (q.2.2.1.W env + BitVec.ofNat 64 (S.w * i) + BitVec.ofNat 64 b) ∧
+    ¬ inZ S.zone (S.sp.W env) (q.2.2.2.W env + BitVec.ofNat 64 (S.w * i) + BitVec.ofNat 64 b)
+
+/-- A store of `w` bytes in the frame: at `sp - d`, `w ≤ d ≤ zone`. -/
+def zoneSt (S : AFull) (w : Nat) : Tm → Bool
+  | .rop .add s (.lit k) =>
+    s == S.sp && decide (w ≤ 2 ^ 64 - k.toNat) && decide (2 ^ 64 - k.toNat ≤ S.zone) &&
+      decide (S.zone < 2 ^ 64)
+  | _ => false
+
+/-- Stores in the frame (a stack slot the cut keeps, `cutMem`) over the cut's memory. -/
+def zoneChain (S : AFull) (C : Cut) : Tm → Bool
+  | .mvar j => j == C.mem
+  | .st w m a _ => zoneSt S w a && zoneChain S C m
+  | _ => false
+
+/-- An element loaded through stack slots in the frame: the element of the cut's memory. -/
+def zoneLd (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C : Cut) (P : Path)
+    (op : LdOp) (m x : Tm) : Option Tm :=
+  if op == ldOfWidth S.w && zoneChain S C m then
+    L.arrs.findSome? fun q =>
+      match (List.range L.u).find? (fun i => eqUnder dec 4 P x (addrAt S q.2.2.1 i)) with
+      | some i => some (elemAt S C q.2.2.1 i)
+      | none => ((List.range L.u).find? fun i => eqUnder dec 4 P x (addrAt S q.2.2.2 i)).map
+          (elemAt S C q.2.2.2 ·)
+  else none
+
+/-- The cut's next values with elements loaded through stack slots read from the cut's memory. -/
+def zθ (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C : Cut) (P : Path)
+    (θ : Nat → Option Tm) : Nat → Option Tm :=
+  fun v => (θ v).map (ldRw (zoneLd dec S L C P))
+
 /-- One iteration from the cut back to it: the counter down by `u` (from a nonzero value), the
     pointers up by `u` elements, the memory unchanged, each accumulator's magnitude up by at most
     `u · m` and the sums' difference by at most `u · d`: an additive update or one with a factor of
@@ -603,7 +654,7 @@ def stepOk (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C : Cut)
           eqUnder dec 4 P (substUsing θ μ q.2.2.2)
             (.rop .add q.2.2.2 (.lit (BitVec.ofNat 64 (S.w * L.u))))) &&
       L.zlNew dec C S.dbl θ &&
-      ((match lanesOf S.dbl θ L.as, lanesOf S.dbl θ L.bs with
+      ((match lanesOf S.dbl (zθ dec S L C P θ) L.as, lanesOf S.dbl (zθ dec S L C P θ) L.bs with
         | some lA, some lB =>
           match lanesStep32 R S.dbl lA lB with
           | some (A, gA, gB, e) =>
@@ -612,7 +663,7 @@ def stepOk (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C : Cut)
               decide (A * (L.D0 + L.xOld dec P L.DX) + e ≤ L.D0 + L.xNew dec C L.DX + (L.u : Rat) * L.d)
           | none => false
         | _, _ => false) ||
-        soleStep dec S L C θ P)
+        soleStep dec S L C (zθ dec S L C P θ) P)
   | none => false
 
 /-- The approximate cut check. -/
@@ -1120,6 +1171,24 @@ theorem LInv_h {S : AFull} {L : ALoop} {C : Cut} {ρ : Env} (h' : Bool → Nat �
   have e2 : q.2.2.2.W { ρ with h := h' } = q.2.2.2.W ρ := by
     unfold Tm.W; rw [noHv_eval _ _ (hn q hq).2]
   rw [e1, e2]; exact h4 q hq i hi
+
+theorem ZInv_entry {S : AFull} {L : ALoop} {C : Cut} (h : loopStatic S L C = true) {ρ0 : Env}
+    (hz : ∀ v, 32 ≤ v → v < 64 → ρ0.w v = 0) : ZInv S L ρ0 := by
+  obtain ⟨-, -, -, -, hc, -⟩ := loopStatic_parts h
+  intro q _ i hi
+  rw [hz _ hc.1 hc.2.1] at hi; simp at hi
+
+theorem ZInv_h {S : AFull} {L : ALoop} {ρ : Env} (h' : Bool → Nat → Word) (hsp : regOnly S.sp = true)
+    (hn : ∀ q ∈ L.arrs, noHv q.2.2.1 = true ∧ noHv q.2.2.2 = true) (hZ : ZInv S L ρ) :
+    ZInv S L { ρ with h := h' } := by
+  intro q hq i hi b hb
+  have e1 : q.2.2.1.W { ρ with h := h' } = q.2.2.1.W ρ := by
+    unfold Tm.W; rw [noHv_eval _ _ (hn q hq).1]
+  have e2 : q.2.2.2.W { ρ with h := h' } = q.2.2.2.W ρ := by
+    unfold Tm.W; rw [noHv_eval _ _ (hn q hq).2]
+  have e3 : S.sp.W { ρ with h := h' } = S.sp.W ρ :=
+    regOnly_W (ρ := { ρ with h := h' }) (ρ' := ρ) (fun _ _ => rfl) _ hsp
+  rw [e1, e2, e3]; exact hZ q hq i hi b hb
 
 theorem MInv_entry {S : AFull} {L : ALoop} {C : Cut} (h : loopStatic S L C = true) {ρ0 : Env}
     (hz : ∀ v, 32 ≤ v → v < 64 → ρ0.w v = 0) : MInv S L C ρ0 := by
@@ -1835,10 +1904,99 @@ theorem lastOk_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {
   exact ⟨m1, m2⟩
 
 set_option maxHeartbeats 1000000 in
+/-- A store in the frame leaves a byte outside it alone. -/
+theorem zoneSt_miss {S : AFull} {w : Nat} {a : Tm} (h : zoneSt S w a = true) (ρ : Env) (m : Mem)
+    (v : Nat) {y : Word} (hy : ¬ inZ S.zone (S.sp.W ρ) y) : writeLE m (a.W ρ) v w y = m y := by
+  unfold zoneSt at h
+  split at h
+  · rename_i s k
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+    obtain ⟨⟨⟨rfl, h1⟩, h2⟩, h3⟩ := h
+    apply writeLE_other
+    apply Nat.le_of_not_lt
+    intro ht
+    apply hy
+    have ha : (Tm.rop .add S.sp (.lit k)).W ρ = S.sp.W ρ + k := rfl
+    rw [ha] at ht
+    generalize S.sp.W ρ = sp at ht ⊢
+    unfold inZ
+    bv_omega
+  · cases h
+
+/-- Stack slots in the frame over the cut's memory agree with it outside the frame. -/
+theorem zoneChain_agree {S : AFull} {C : Cut} (ρ : Env) {y : Word}
+    (hy : ¬ inZ S.zone (S.sp.W ρ) y) : ∀ m : Tm, zoneChain S C m = true → (m.eval ρ).M y = ρ.m C.mem y
+  | .mvar j, h => by
+    simp only [zoneChain, beq_iff_eq] at h; subst h; rfl
+  | .st w m a v, h => by
+    simp only [zoneChain, Bool.and_eq_true] at h
+    show writeLE (m.eval ρ).M (a.eval ρ).W (v.eval ρ).W.toNat w y = _
+    rw [show (a.eval ρ).W = a.W ρ from rfl, zoneSt_miss h.1 ρ _ _ hy]
+    exact zoneChain_agree ρ hy m h.2
+  | .var _, h | .hv _ _, h | .lit _, h | .rop .., h | .rwop .., h | .uop .., h | .sh .., h
+  | .shw .., h | .ld .., h | .b2w _, h | .blit _, h | .br .., h | .bnot _, h | .ite .., h
+  | .uf .., h => by simp [zoneChain] at h
+
+/-- A load `zoneLd` replaces reads what its replacement reads. -/
+theorem zoneLd_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {S : AFull} {L : ALoop}
+    {C : Cut} {P : Path} {ρ : Env} (hP : P.Holds ρ) (hZ : ZInv S L ρ)
+    (hcu : L.u ≤ (ρ.w L.c).toNat) :
+    ∀ op m x t, zoneLd dec S L C P op m x = some t → t.eval ρ = (Tm.ld op m x).eval ρ := by
+  intro op m x t h
+  unfold zoneLd at h
+  split at h
+  · rename_i hop
+    simp only [Bool.and_eq_true, beq_iff_eq] at hop
+    obtain ⟨rfl, hch⟩ := hop
+    obtain ⟨q, hq, hfs⟩ := List.exists_of_findSome?_eq_some h
+    have hwv : (S.w == 2 || S.w == 4 || S.w == 8) = true := by
+      unfold AFull.w AOut.w; split <;> rfl
+    -- the replacement reads element `i` from pointer `p`, whose bytes lie outside the frame
+    have key : ∀ (p : Tm) (i : Nat), i < L.u → eqUnder dec 4 P x (addrAt S p i) = true →
+        (∀ b, b < S.w → ¬ inZ S.zone (S.sp.W ρ) (p.W ρ + BitVec.ofNat 64 (S.w * i) + BitVec.ofNat 64 b)) →
+        (elemAt S C p i).eval ρ = (Tm.ld (ldOfWidth S.w) m x).eval ρ := by
+      intro p i hi hx hb
+      have hx' := eqUnder_sound hdec 4 P _ _ hx hP
+      rw [elemAt_eval, elemAt_W]
+      show V.w _ = V.w ((Tm.ld (ldOfWidth S.w) m x).W ρ)
+      rw [ld_width_W ρ m x hwv, hx', addrAt_W]
+      congr 2
+      symm
+      apply readLE_congr
+      intro j hj
+      exact zoneChain_agree ρ (hb j hj) m hch
+    split at hfs
+    · rename_i i hi
+      cases hfs
+      have hir := List.mem_range.1 (List.mem_of_find?_eq_some hi)
+      have hx0 := List.find?_some hi
+      exact key _ i hir (by simpa using hx0) fun b hb => (hZ q hq i (by omega) b hb).1
+    · cases hf : (List.range L.u).find? (fun i => eqUnder dec 4 P x (addrAt S q.2.2.2 i)) with
+      | none => rw [hf] at hfs; cases hfs
+      | some i =>
+        rw [hf] at hfs; cases hfs
+        have hir := List.mem_range.1 (List.mem_of_find?_eq_some hf)
+        have hx0 := List.find?_some hf
+        exact key _ i hir (by simpa using hx0) fun b hb => (hZ q hq i (by omega) b hb).2
+  · cases h
+
+theorem zθ_w {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {S : AFull} {L : ALoop}
+    {C : Cut} {P : Path} {ρ ρ' : Env} {θ : Nat → Option Tm} (hP : P.Holds ρ) (hZ : ZInv S L ρ)
+    (hcu : L.u ≤ (ρ.w L.c).toNat) (hθ : ∀ v t, θ v = some t → ρ'.w v = t.W ρ) :
+    ∀ v t, zθ dec S L C P θ v = some t → ρ'.w v = t.W ρ := by
+  intro v t h
+  unfold zθ at h
+  cases ht : θ v with
+  | none => rw [ht] at h; cases h
+  | some t0 =>
+    rw [ht] at h; simp only [Option.map_some, Option.some.injEq] at h; subst h
+    rw [hθ v t0 ht, ldRw_W ρ _ (zoneLd_sound hdec hP hZ hcu)]
+
 /-- The invariant at an arrival at the loop's cut. -/
 theorem loop_preserve {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {S : AFull}
     {L : ALoop} {C : Cut} {cr : List (Nat × Tm)} {σL σR : Side} {P : Path} {ρ : Env}
     {ρ0 : Env} (hs : loopStatic S L C = true) (hI : LInv S L C ρ) (hJ : MInv S L C ρ)
+    (hZ : ZInv S L ρ)
     (hu : UfSpec ρ.u) (h0 : RangesOk ρ S.dbl S.rng) (hw : ∀ i, i < 32 → ρ.w i = ρ0.w i)
     (hm0 : ρ.m 0 = ρ0.m 0) (hpre : L.PreE S.dbl S.w ρ0)
     (hdis : ∀ p, S.aout = some p → ∀ q ∈ L.arrs, disjOk S.w (p.2.W ρ0).toNat (p.1.W ρ0) (q.1.W ρ0))
@@ -1950,6 +2108,7 @@ theorem loop_preserve {dec : Path → Tm → Option Bool} (hdec : DecSound dec) 
         cases hr : L.rem
         · have := left_ge hmod hr hu0 hc (remLive_sound hr hmod hc); omega
         · exact remLive_le hdec hrl hP hr
+      have hwz := zθ_w (C := C) hdec hP hZ hcu hwv
       have hcW : (tc.W ρ).toNat + L.u = (ρ.w L.c).toNat := by
         have e : tc.W ρ + BitVec.ofNat 64 L.u = ρ.w L.c := eqs _ _ hcdec
         have e' := congrArg BitVec.toNat e
@@ -2035,8 +2194,8 @@ theorem loop_preserve {dec : Path → Tm → Option Bool} (hdec : DecSound dec) 
                 simp only [Bool.and_eq_true, decide_eq_true_eq] at hacc
                 obtain ⟨⟨h1, h2⟩, h3⟩ := hacc
                 obtain ⟨hA0, hA1, sA1, sB1, sAB⟩ := lanesStep32_sound hR (hu.1) hu.2.2 hS
-                obtain ⟨lA1, lA2, lA3⟩ := lanesOf_spec (dbl := S.dbl) hu hwv L.as hlA
-                obtain ⟨lB1, lB2, lB3⟩ := lanesOf_spec (dbl := S.dbl) hu hwv L.bs hlB
+                obtain ⟨lA1, lA2, lA3⟩ := lanesOf_spec (dbl := S.dbl) hu hwz L.as hlA
+                obtain ⟨lB1, lB2, lB3⟩ := lanesOf_spec (dbl := S.dbl) hu hwz L.bs hlB
                 refine ⟨fun a ha => ?_, ?_⟩
                 · obtain ⟨A, hA0', hA', -⟩ := hacc0 a ha
                   have key : ∃ (t : Tm) (g : Rat), valW S.dbl ((accT a).W ρ') =
@@ -2095,10 +2254,10 @@ theorem loop_preserve {dec : Path → Tm → Option Bool} (hdec : DecSound dec) 
                 have hB0 : 0 ≤ L.M0 + L.ext (ρ.w L.c).toNat L.MX +
                     ((L.N - (ρ.w L.c).toNat : Nat) : Rat) * L.m :=
                   add_nn (add_nn L.M0_nonneg (L.ext_nonneg _ L.MX_nonneg)) hk0
-                obtain ⟨dA, vA⟩ := sole_side hu hwv hR (L.l0_valW hu.1 hu.2.2 S.dbl) hoA hbA
+                obtain ⟨dA, vA⟩ := sole_side hu hwz hR (L.l0_valW hu.1 hu.2.2 S.dbl) hoA hbA
                   (fun q hq => hzl' q (List.mem_append_left _ hq)) hB0
                   (fun q hq => hBnd q (List.mem_append_left _ hq))
-                obtain ⟨dB, vB⟩ := sole_side hu hwv hR (L.l0_valW hu.1 hu.2.2 S.dbl) hoB hbB
+                obtain ⟨dB, vB⟩ := sole_side hu hwz hR (L.l0_valW hu.1 hu.2.2 S.dbl) hoB hbB
                   (fun q hq => hzl' q (List.mem_append_right _ hq)) hB0
                   (fun q hq => hBnd q (List.mem_append_right _ hq))
                 have hpe : polyV ρ S.dbl rA = polyV ρ S.dbl rB :=
@@ -2167,6 +2326,84 @@ theorem loop_preserve {dec : Path → Tm → Option Bool} (hdec : DecSound dec) 
               po.2.W ρ + BitVec.ofNat 64 (S.w * L.u) from rfl, hpo2, BitVec.add_assoc, ← BitVec.ofNat_add,
               ← Nat.mul_add, hlen]
         · cases hst'
+    · cases hst
+
+/-- The elements left at an arrival at the cut lie outside the frame. -/
+theorem zone_preserve {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {S : AFull}
+    {L : ALoop} {C : Cut} {cr : List (Nat × Tm)} {σL σR : Side} {P : Path} {ρ : Env}
+    {ρ0 : Env} (hs : loopStatic S L C = true) (hI : LInv S L C ρ) (hZ : ZInv S L ρ)
+    (hsp : regOnly S.sp = true)
+    (hw : ∀ i, i < 32 → ρ.w i = ρ0.w i) (hZE : L.ZoneE S.toAOut S.w ρ0) (hP : P.Holds ρ)
+    (hθ : ∀ i t, pin C cr σL σR i = some t → isWT t = true)
+    (hμ : ∀ j t, C.memories σL σR j = some t → t.isM = true)
+    (h : ((initOk dec S.rng L (pin C cr σL σR) (C.memories σL σR) (C.base σL σR) P &&
+        memInitOk dec S L C (pin C cr σL σR) (C.memories σL σR) P) ||
+      stepOk dec S L C (pin C cr σL σR) (C.memories σL σR) (C.base σL σR) P) = true) :
+    ZInv S L (ρ.cutUsing (pin C cr σL σR) (C.memories σL σR)) := by
+  obtain ⟨hwf, -, -, -, -, -, -, -, hu0, hn, harr, -⟩ := loopStatic_parts hs
+  have hθ32 : ∀ i, i < 32 → pin C cr σL σR i = none := fun i hi => pin_none fun hm' => by
+    simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hwf
+    have := hwf.1.1.1.1.1.1.1 i hm'; omega
+  generalize pin C cr σL σR = θ at hθ hθ32 h ⊢
+  generalize C.memories σL σR = μ at hμ h ⊢
+  have hE : ∀ t, regOnly t = true → t.W ρ = t.W ρ0 := fun t ht =>
+    regOnly_W (fun i hi => hw i hi) t ht
+  have hreg : ∀ i, i < 32 → (ρ.cutUsing θ μ).w i = ρ.w i := fun i hi => by
+    simp only [Env.cutUsing, hθ32 i hi]
+  have hE' : ∀ t, regOnly t = true → t.W (ρ.cutUsing θ μ) = t.W ρ0 :=
+    fun t ht => regOnly_W (fun i hi => by rw [hreg i hi, hw i hi]) t ht
+  have hsub : ∀ e, (substUsing θ μ e).W ρ = e.W (ρ.cutUsing θ μ) := subst_W hθ hμ
+  have hwv : ∀ v t, θ v = some t → (ρ.cutUsing θ μ).w v = t.W ρ := fun v t h => cutUsing_w_some h
+  have eqs (x y : Tm) (h : eqUnder dec 4 P x y = true) := eqUnder_sound hdec 4 P x y h hP
+  have hnE := hE _ hn
+  have hspE : S.sp.W (ρ.cutUsing θ μ) = S.sp.W ρ := by rw [hE' _ hsp, hE _ hsp]
+  generalize ρ.cutUsing θ μ = ρ' at hreg hE' hsub hwv hspE ⊢
+  rcases Bool.or_eq_true _ _ ▸ h with hi | hst
+  · simp only [Bool.and_eq_true] at hi
+    obtain ⟨hi, -⟩ := hi
+    unfold initOk at hi
+    split at hi
+    · rename_i tc htc
+      simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hi
+      obtain ⟨⟨⟨hcn, -⟩, -⟩, hptr⟩ := hi
+      have wc : ρ'.w L.c = L.n.W ρ0 := by rw [hwv _ _ htc, eqs _ _ hcn, hnE]
+      intro q hq i hi' b hb
+      rw [wc] at hi'
+      have hq' := hptr q hq
+      rw [hspE, hE _ hsp, ← hsub, ← hsub, eqs _ _ hq'.1, eqs _ _ hq'.2, hE _ (harr q hq)]
+      exact ⟨hZE q.1 (List.mem_map_of_mem hq) i hi' b hb, hZE q.1 (List.mem_map_of_mem hq) i hi' b hb⟩
+    · cases hi
+  · unfold stepOk at hst
+    split at hst
+    · rename_i tc htc
+      simp only [Bool.and_eq_true, List.all_eq_true] at hst
+      obtain ⟨⟨⟨⟨⟨⟨hlive, hrl⟩, hcdec⟩, -⟩, hptr⟩, -⟩, -⟩ := hst
+      have hc := live_ne hdec hlive hP
+      obtain ⟨-, hmod, -⟩ := hI
+      have hcu : L.u ≤ (ρ.w L.c).toNat := by
+        cases hr : L.rem
+        · have := left_ge hmod hr hu0 hc (remLive_sound hr hmod hc); omega
+        · exact remLive_le hdec hrl hP hr
+      have hcW : (tc.W ρ).toNat + L.u = (ρ.w L.c).toNat := by
+        have e : tc.W ρ + BitVec.ofNat 64 L.u = ρ.w L.c := eqs _ _ hcdec
+        have e' := congrArg BitVec.toNat e
+        rw [BitVec.toNat_add, BitVec.toNat_ofNat] at e'
+        have := (tc.W ρ).isLt
+        have := (ρ.w L.c).isLt
+        omega
+      have wc : ρ'.w L.c = tc.W ρ := hwv _ _ htc
+      intro q hq i hi' b hb
+      rw [wc] at hi'
+      obtain ⟨h1, h2⟩ := hptr q hq
+      have step : ∀ p : Tm, (substUsing θ μ p).W ρ = (Tm.rop .add p (.lit (BitVec.ofNat 64 (S.w * L.u)))).W ρ →
+          p.W ρ' + BitVec.ofNat 64 (S.w * i) = p.W ρ + BitVec.ofNat 64 (S.w * (L.u + i)) := by
+        intro p hp
+        rw [← hsub, hp]
+        show p.W ρ + BitVec.ofNat 64 (S.w * L.u) + _ = _
+        rw [BitVec.add_assoc, ← BitVec.ofNat_add, ← Nat.mul_add]
+      have hZo := hZ q hq (L.u + i) (by omega) b hb
+      rw [hspE, step _ (eqs _ _ h1), step _ (eqs _ _ h2)]
+      exact hZo
     · cases hst
 
 /-- The loop one element at a time has the same static checks. -/

@@ -109,6 +109,27 @@ def pairWhy (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C : Cut
     s!"{(restOfL S.dbl ((L.bs.filter (fun q => !zs.contains q)).map accT) (L.l0 S.dbl tR)).isSome}, errors " ++
     s!"{(infer R S.dbl (L.l0 S.dbl tL)).map (·.2)}/{(infer R S.dbl (L.l0 S.dbl tR)).map (·.2)}, need {pairNeed1 dec S L C P tL tR}"
 
+/-- Why `rmsOut` fails (the square roots' arguments, their signs on the path, the means' pair). -/
+def rmsWhy (dec : Path → Tm → Option Bool) (S : AFull) (L : ALoop) (C : Cut) (P : Path)
+    (tL tR : Tm) : String :=
+  let zr := ldRw (zoneLd dec S L C P)
+  let pair := fun (mL mR : Tm) (z zR : Bool) =>
+    s!"pair need {pairNeedD dec S L C P (zr mL) (zr mR)}, mags " ++
+      s!"{(magK (loopRng S L C) S.dbl (zr mL)).isSome}/{(magK (loopRng S L C) S.dbl (zr mR)).isSome}, " ++
+      s!"sqrtPair {ApproxRms.sqrtPair dec S L C P (zr mL) (zr mR) z zR}"
+  match sqrtArgs S.dbl tL, sqrtArgs S.dbl tR with
+  | some (_, mL, _, _), some (_, mR, _, _) =>
+    s!"rms: both roots, nonneg {ApproxRms.nonnegIn S.dbl P mL}/{ApproxRms.nonnegIn S.dbl P mR}, {pair mL mR false false}"
+  | none, some (_, mR, _, _) =>
+    s!"rms: left 0 {eqUnder dec 4 P tL (.lit 0)}, nonneg {ApproxRms.nonnegIn S.dbl P mR}, " ++
+      s!"negatives {(ApproxRms.negIn S.dbl P).length}" ++
+      ((ApproxRms.negIn S.dbl P).head?.map (fun mL => s!", {pair mL mR true false}")).getD ""
+  | some (_, mL, _, _), none =>
+    s!"rms: right 0 {eqUnder dec 4 P tR (.lit 0)}, nonneg {ApproxRms.nonnegIn S.dbl P mL}, " ++
+      s!"negatives {(ApproxRms.negIn S.dbl P).length}" ++
+      ((ApproxRms.negIn S.dbl P).head?.map (fun mR => s!", {pair mL mR false true}")).getD ""
+  | _, _ => s!"rms: zeros {eqUnder dec 4 P tL (.lit 0)}/{eqUnder dec 4 P tR (.lit 0)}"
+
 /-- Why `approxFinal` fails at two returns. -/
 def finalWhy (dec : Path → Tm → Option Bool) (X : Cert) (S : AFull) (σL σR : Side) (P : Path) :
     String :=
@@ -118,7 +139,7 @@ def finalWhy (dec : Path → Tm → Option Bool) (X : Cert) (S : AFull) (σL σR
     if outOk dec X S P (S.tolM A) tL tR then none else
     some (s!"output {tmLean A}: {tmLean (norm tL)} vs {tmLean (norm tR)}" ++
       match S.loop, X.cuts with
-      | some L, C :: _ => s!"; {pairWhy dec S L C P tL tR}" ++
+      | some L, C :: _ => s!"; {pairWhy dec S L C P tL tR}; {rmsWhy dec S L C P tL tR}" ++
           (if L.rem then s!"; one element: {pairWhy dec S L.one C P tL tR}" else "")
       | _, _ => "")
   let mem := if memOk dec X S P σL.mem σR.mem then [] else ["memories (memOk)"]

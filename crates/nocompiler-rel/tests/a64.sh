@@ -399,6 +399,13 @@ run accept fp_mean_l.s:meanf fp_mean_u.s:meanu2 --approx 0.13 "${MEAN[@]}" --fp-
 run accept fp_mean_l.s:meanf fp_mean_u.s:meanv2 --approx 0.25 "${MEAN[@]}" --fp-lanes 1:2
 run reject fp_mean_l.s:meanf fp_mean_u.s:meanv2 --approx 0.2 "${MEAN[@]}" --fp-lanes 1:2
 run reject fp_mean_l.s:meanf fp_mean_u.s:meanu2bad --approx 1 "${MEAN[@]}" --fp-unroll 2
+# the root mean square (CMSIS's arm_rms_f32: a stack frame, `sqrtf` inlined with its NaN check):
+# the elements read through the frame's slots (arrays outside it, assumed), |√x − √y| ≤ √|x − y|
+# at a mean on either side of 0 (rmsOut); the elements summed unsquared rejected
+RMS=("${MEAN[@]}" --fp-acc 1)
+run accept fp_rms_l.s:rmsf fp_rms_r.s:rmsfma --approx 0.5 "${RMS[@]}"
+run reject fp_rms_l.s:rmsf fp_rms_r.s:rmsfma --approx 0.3 "${RMS[@]}"
+run reject fp_rms_l.s:rmsf fp_rms_r.s:rmsbad --approx 1 "${RMS[@]}"
 # two .4s accumulators (clang -O3): eight lanes merged before the remainder
 run accept fp_vdot_l.s:dotf fp_vrdot_r.s:dotrem8 --approx 1 "${VRDOT[@]/1:2/1:8}"
 run accept fp_map_off.s:axpy fp_map_fast.s:axpy --outs "" --approx 1e-15 --fp-aout x0 --fp-in d0:1 "${INF[@]}"
