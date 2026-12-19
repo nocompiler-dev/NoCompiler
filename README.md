@@ -69,6 +69,19 @@ cargo install nocompiler-cli
 curl -fsSL https://nocompiler.dev/install.sh | sh -s -- --lean-only
 ```
 
+Via Nix:
+
+```sh
+nix develop
+
+```
+
+or 
+
+```sh
+nix run .#nocompiler
+```
+
 From source:
 
 ```sh
