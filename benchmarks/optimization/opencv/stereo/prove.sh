@@ -12,6 +12,22 @@ for name in bounds control general left_schedule right_schedule reproject_scalar
 done
 lean "+$toolchain" "$here/LaneIdentities.lean"
 
+# Local modules for the actual short-SAD arithmetic and writeback windows.
+# Keep their generated objects outside the checkout and OpenCV build root.
+proof_cache=$(mktemp -d)
+trap 'rm -rf "$proof_cache"' EXIT
+export LEAN_PATH="$proof_cache:$LEAN_PATH"
+for module in BMSadArithmetic BMSadState BMSadStore BMSadControl; do
+    (cd "$root" && lean "+$toolchain" -o "$proof_cache/$module.olean" "$here/$module.lean")
+done
+for name in bm_short_a bm_short_b; do
+    lean "+$toolchain" "$here/certs/$name.lean"
+done
+if [ -f "$work/aarch64/lib/libopencv_calib3d.so.4.12.0" ] && [ -f "$work/bm/libopencv_calib3d.so.412" ]; then
+    python3 "$here/verify_bytes.py" "$work/aarch64/lib/libopencv_calib3d.so.4.12.0" \
+        "$work/bm/libopencv_calib3d.so.412" --certs bm_short_a bm_short_b
+fi
+
 if [ "${ATTEMPT_LOOPS:-0}" = 1 ]; then
     mkdir -p "$work/proofs"
     for name in bt_shift bt_loop left_top right bm_short_a; do

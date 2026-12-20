@@ -285,19 +285,48 @@ The two short-SAD steady loops at 0x165cc8–0x165d10 and
 The candidate computes the incoming-outgoing delta with USUBL/USUBL2
 and adds it to the old short SAD in four instructions. The bound ensures
 no saturation in the original; outgoing differences are nonnegative
-signed bytes. The 32-bit SAD path is untouched. The scratch SIMD outputs
-and their liveness are part of the remaining machine-level proof.
+signed bytes. The 32-bit SAD path is untouched. The arithmetic proof uses the actual decoded words of both clones, the trusted
+instruction evaluator, and conditional bounds on the loaded vectors. Before the
+common STP, v16 and v18 agree, both FPSRs agree (all baseline saturation tests
+are false), and the entire state agrees after normalizing PC and v17/v19/v20.
+The common STP produces the same entire memory, including aliasing cases.
+The two backedges and four fallthrough NOPs have equal successor PCs given equal
+flags at their respective branch PCs. These theorems are replayed by `prove.sh`
+and `verify_bytes.py` audits both full code arrays against the linked ELF files.
+
+The proof boundary begins after the common UABD, ring store and SAD load, at
+0x165cdc or 0x166ffc. The baseline exits the arithmetic slice at 0x165cfc or
+0x16701c, the replacement at 0x165cec or 0x16700c. The incoming UABD lane range
+is established from prefiltered byte values in [0,62]. The mathematical
+window-content invariant is `h = rest + outgoing`, where `0 <= rest <=
+(window-1)*62` and `0 <= incoming,outgoing <= 2*preFilterCap`. It yields
+`h <= 1302`, `h+incoming <= 1364` and `rest+incoming <= 1302`. Merely bounding
+`h`, `incoming`, `outgoing` independently is insufficient to establish the
+next sliding-window invariant. The actual short-SAD implementation must supply
+that content invariant through the ring initialization and iteration.
+
+A full loop-level `Step`/`Reach` equivalence remains open. Its remaining
+obligations are the actual prefix/load/store permission and non-overlap
+conditions, relating the pointers and compare through each entire iteration,
+induction over the content invariant, and proving that v17/v19/v20 have no
+observable reads before being overwritten on every exit continuation. In
+particular, the arithmetic frame masks these registers explicitly and does
+not certify their surrounding-function liveness. The common prefix loads the
+incoming and outgoing vectors before the ring store, then loads SAD after the
+ring store; the usual disjoint ring/SAD regions are required to infer arithmetic
+entry ranges from the caller's arrays. No unconditional machine or deployment
+claim is made.
+
 
 The Cortex-A76 model changes 18 →14 instructions/iteration and
 11.010 →10.009 cycles/iteration (block throughput 10.0 →8.7).
 Small 96×32 BM trace exercised the first clone with 8448 entries,
 152064 →126720 guest slots (−16.7% including padding). The second clone
 was not entered in that trace. The lane identity `bmShortDelta` is proved
-by bitvector decision under the stated range constraints. The NoCompiler
+by bitvector decision under the stated range constraints. The earlier automatic NoCompiler
 loop check rejects on unsupported integer lift at the original UABD
 (offset 4 in the isolated loop). See
-[BM check](results/bm_short_a-check.json). No full machine-level equivalence
-or redistribution proof exists for the BM patch.
+[BM check](results/bm_short_a-check.json). The direct evaluator proofs above avoid changing the relational lifter.
 
 A first paired 5MP QEMU run (four threads, one timed iteration) measured
 disparity 901.9→811.2, 1555.1→1367.6, 2776.8→2421.6 ms for D=64/128/256
