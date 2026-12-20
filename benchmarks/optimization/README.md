@@ -131,6 +131,11 @@ installed ELF files and the scope of each proved region.
 
 ## Hot-path candidates
 
+The [OpenCV stereo vision pilot](opencv/stereo/README.md) records native and
+emulated full-resolution stereo matching and point-cloud measurements,
+AArch64 NEON binary edits, and the exact slice and experimental loop proof
+status. No consistent full-frame speedup has been established.
+
 The [AArch64 Rust crate examples](rust-crates/README.md) measure and prove
 error-bounded rewrites of floating-point functions from public Rust crates.
 

@@ -1,0 +1,3 @@
+width,height,disparities,mode,threads,channels,seed,rep,disparity_ms,reproject_ms,total_ms,disp_fnv1a64,xyz_fnv1a64
+2592,1944,64,2,4,1,123,0,2235.834,1364.558,3600.392,32fc55be68c720a5,bc1c4f26f0d41a15
+2592,1944,64,2,4,1,123,1,2116.457,1411.713,3528.171,32fc55be68c720a5,bc1c4f26f0d41a15

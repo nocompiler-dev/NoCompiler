@@ -1,5 +1,5 @@
 //! The vector floating-point instructions added to the vendored Arm model (error-bounded
-//! equivalence, docs/specification/equivalence.md): `FADD`/`FSUB`/`FMUL`/`FMLA`/`FMLS`/`FADDP`
+//! equivalence, docs/specification/equivalence.md): `FADD`/`FSUB`/`FMUL`/`FDIV`/`FMLA`/`FMLS`/`FADDP`
 //! (`.2s`/`.4s`/`.2d`), `FCVTN{2}`/`FCVTL{2}` (binary32/binary64),
 //! `FMLA`/`FMLS`/`FMUL` by element, scalar `FADDP`, against QEMU.
 //!
@@ -129,7 +129,7 @@ type Form = Box<dyn Fn(u8, u8, u8) -> String>;
 /// and random.
 fn variants(rng: &mut Rng) -> Vec<String> {
     let mut forms: Vec<Form> = Vec::new();
-    for op in ["fadd", "fsub", "fmul", "fmla", "fmls", "faddp"] {
+    for op in ["fadd", "fsub", "fmul", "fdiv", "fmla", "fmls", "faddp"] {
         for t in ["2s", "4s", "2d"] {
             forms.push(Box::new(move |d, n, m| {
                 format!("{op} v{d}.{t}, v{n}.{t}, v{m}.{t}")

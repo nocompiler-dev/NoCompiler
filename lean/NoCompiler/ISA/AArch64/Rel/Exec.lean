@@ -465,7 +465,7 @@ one that reorders or contracts them is not (docs/specification/equivalence.md, "
 def fpK (tag : Nat) (dbl : Bool) (f : Nat) : Nat := tag + 16 * ((if dbl then 1 else 0) + 2 * f)
 
 /-- Vector floating point (`simdThreeSame`, the encodings of upstream's `simdFpThreeSameOk`:
-    `fadd`, `fsub`, `faddp`, `fmul`, `fmla`, `fmls` on `.2s`/`.4s`/`.2d`): each lane the scalar
+    `fadd`, `fsub`, `faddp`, `fmul`, `fdiv`, `fmla`, `fmls` on `.2s`/`.4s`/`.2d`): each lane the scalar
     operation's uninterpreted function of the lanes (`fmla`/`fmls` the `fmadd`/`fmsub` of addend
     `vd`), `faddp`'s lane `i` of pair `i` of `Vm:Vn`. -/
 def vFp3 (σ : Side) (q u : Bool) (size : BitVec 2) (rm : VReg) (opc : BitVec 5) (rn rd : VReg) : Side :=
@@ -477,6 +477,7 @@ def vFp3 (σ : Side) (q u : Bool) (size : BitVec 2) (rm : VReg) (opc : BitVec 5)
   let g (i : Nat) : Tm :=
     if opc = 0b11001#5 then .uf (fpK 2 dbl (2 * (if a then 1 else 0))) (L rn i) (L rm i) (L rd i)
     else if opc = 0b11011#5 then .uf (fpK 1 dbl 0) (L rn i) (L rm i) (.lit 0)
+    else if opc = 0b11111#5 then .uf (fpK 1 dbl 1) (L rn i) (L rm i) (.lit 0)
     else if u = false then .uf (fpK 1 dbl (if a then 3 else 2)) (L rn i) (L rm i) (.lit 0)
     else if i < n / 2 then .uf (fpK 1 dbl 2) (L rn (2 * i)) (L rn (2 * i + 1)) (.lit 0)
     else .uf (fpK 1 dbl 2) (L rm (2 * (i - n / 2))) (L rm (2 * (i - n / 2) + 1)) (.lit 0)

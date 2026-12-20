@@ -1,0 +1,4 @@
+/tmp/nc-stereo-1000/reproject_vector-kernel.lean:19:93: error: Tactic `decide` proved that the proposition
+  ISA.AArch64.Rel.ExactVec.checkFixed codeL DL eL codeR DR eR cert = true
+is false
+NOCOMPILER_AXIOMS {"axioms":["propext","sorryAx","Classical.choice","Quot.sound"],"theorem":"RelCheck.full_observations"}

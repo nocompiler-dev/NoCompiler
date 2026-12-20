@@ -47,16 +47,18 @@ theorem exec_vfp (q u : Bool) (size : BitVec 2) (rm opc rn rd : BitVec 5) (s : A
           (s.readVReg128 rm)).1).orFpsr
         (simdFpThreeSame q u size opc (s.readVReg128 rd) (s.readVReg128 rn)
           (s.readVReg128 rm)).2).advancePC := by
-  have ho : opc = 0b11010#5 ∨ opc = 0b11011#5 ∨ opc = 0b11001#5 := by
+  have ho : opc = 0b11010#5 ∨ opc = 0b11011#5 ∨ opc = 0b11001#5 ∨ opc = 0b11111#5 := by
     unfold simdFpThreeSameOk at h
     by_cases h1 : opc = 0b11010#5
     · exact .inl h1
     by_cases h2 : opc = 0b11011#5
     · exact .inr (.inl h2)
     by_cases h3 : opc = 0b11001#5
-    · exact .inr (.inr h3)
-    simp [h1, h2, h3] at h
-  rcases ho with rfl | rfl | rfl <;> rcases bv2_cases size with rfl | rfl | rfl | rfl <;>
+    · exact .inr (.inr (.inl h3))
+    by_cases h4 : opc = 0b11111#5
+    · exact .inr (.inr (.inr h4))
+    simp [h1, h2, h3, h4] at h
+  rcases ho with rfl | rfl | rfl | rfl <;> rcases bv2_cases size with rfl | rfl | rfl | rfl <;>
     cases q <;> cases u <;> first | rfl | (exfalso; revert h; decide)
 
 section
@@ -112,15 +114,17 @@ theorem cov_vFp3 (C : Ctx ld ρ σ s p) (q u : Bool) (size : BitVec 2) (rm opc r
   have he := okE_fp (size.getLsbD 0)
   have hq : size.getLsbD 0 = true → q = true := by
     intro hd; cases q <;> simp_all [simdFpThreeSameOk]
-  have ho : opc = 0b11010#5 ∨ opc = 0b11011#5 ∨ opc = 0b11001#5 := by
+  have ho : opc = 0b11010#5 ∨ opc = 0b11011#5 ∨ opc = 0b11001#5 ∨ opc = 0b11111#5 := by
     unfold simdFpThreeSameOk at h
     by_cases h1 : opc = 0b11010#5
     · exact .inl h1
     by_cases h2 : opc = 0b11011#5
     · exact .inr (.inl h2)
     by_cases h3 : opc = 0b11001#5
-    · exact .inr (.inr h3)
-    simp [h1, h2, h3] at h
+    · exact .inr (.inr (.inl h3))
+    by_cases h4 : opc = 0b11111#5
+    · exact .inr (.inr (.inr h4))
+    simp [h1, h2, h3, h4] at h
   refine cov_wrV C rd he (V := (simdFpThreeSame q u size opc (s.readVReg128 rd) (s.readVReg128 rn)
     (s.readVReg128 rm)).1) ?_
   intro i hi
@@ -139,7 +143,7 @@ theorem cov_vFp3 (C : Ctx ld ρ σ s p) (q u : Bool) (size : BitVec 2) (rm opc r
     first
       | rw [if_pos hi]
       | (refine ite_congr ?_ (fun hin => ?_) (fun _ => rfl); · simp)
-    rcases ho with rfl | rfl | rfl
+    rcases ho with rfl | rfl | rfl | rfl
     · cases u
       · simp (config := { decide := true }) only [ite_true, ite_false, Bool.not_false]
         refine fp2_lane C _ _ _ ?_ ?_ _ ?_ (hL _ _ ?_) (hL _ _ ?_) <;> first | decide | omega
@@ -150,6 +154,8 @@ theorem cov_vFp3 (C : Ctx ld ρ σ s p) (q u : Bool) (size : BitVec 2) (rm opc r
       refine fp2_lane C _ _ _ ?_ ?_ _ ?_ (hL _ _ ?_) (hL _ _ ?_) <;> first | decide | omega
     · simp (config := { decide := true }) only [ite_true, ite_false]
       refine fp3_lane C _ _ _ ?_ _ ?_ (hL _ _ ?_) (hL _ _ ?_) (hL _ _ ?_) <;> first | decide | omega
+    · simp (config := { decide := true }) only [ite_true, ite_false]
+      refine fp2_lane C _ _ _ ?_ ?_ _ ?_ (hL _ _ ?_) (hL _ _ ?_) <;> first | decide | omega
 
 theorem exec_vfpElem (q sz : Bool) (idx op : BitVec 2) (rm rn rd : BitVec 5) (s : Arm64.State)
     (h : simdFpElemOk q sz idx op = true) :

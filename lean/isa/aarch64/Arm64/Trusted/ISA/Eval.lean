@@ -1459,13 +1459,14 @@ def simdFp3Lane (dbl sub : Bool) (d n m : BitVec 128) : BitVec 128 × BitVec 32 
 
 /-- The vector floating-point `simdThreeSame` encodings modeled (`size = a:sz`, `sz = 1` double;
     `sz = 1, q = 0` is reserved): `FADD`/`FSUB` (`u = 0`, opcode `11010`), `FADDP` (`u = 1`,
-    `11010`, `a = 0`), `FMUL` (`u = 1`, `11011`, `a = 0`), `FMLA`/`FMLS` (`u = 0`, `11001`). -/
+    `11010`, `a = 0`), `FMUL` (`u = 1`, `11011`, `a = 0`), `FDIV` (`u = 1`, `11111`, `a = 0`),
+    `FMLA`/`FMLS` (`u = 0`, `11001`). -/
 def simdFpThreeSameOk (q u : Bool) (size : BitVec 2) (opcode : BitVec 5) : Bool :=
   let dbl := size.getLsbD 0
   let a := size.getLsbD 1
   !(dbl && !q) &&
     ((opcode == 0b11010#5 && (!u || !a)) || (opcode == 0b11011#5 && u && !a) ||
-      (opcode == 0b11001#5 && !u))
+      (opcode == 0b11001#5 && !u) || (opcode == 0b11111#5 && u && !a))
 
 /-- Vector floating-point `simdThreeSame` (the encodings of `simdFpThreeSameOk`; `a` = sub for
     `FSUB`/`FMLS`): each lane the scalar operation, `FADDP`'s lane `i` the sum of pair `i` of the
@@ -1481,6 +1482,7 @@ def simdFpThreeSame (q u : Bool) (size : BitVec 2) (opcode : BitVec 5) (vd vn vm
   let g (i : Nat) : BitVec 128 × BitVec 32 :=
     if opcode == 0b11001#5 then simdFp3Lane dbl a (lane i vd) (lane i vn) (lane i vm)
     else if opcode == 0b11011#5 then simdFp2Lane dbl 0#4 (lane i vn) (lane i vm)
+    else if opcode == 0b11111#5 then simdFp2Lane dbl 1#4 (lane i vn) (lane i vm)
     else if !u then simdFp2Lane dbl (if a then 3#4 else 2#4) (lane i vn) (lane i vm)
     else
       let src := if i < half then vn else vm

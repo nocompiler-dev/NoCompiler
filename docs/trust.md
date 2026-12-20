@@ -77,7 +77,7 @@ whoever controls the pin and the build environment.
 | Lean kernel | ✓ | ✓ | ✓ | — |
 | Lean compiler (native mode) | ✓ | ✓ | ✓ | — |
 | Instruction decoding | own decoder | vendored DeepMind Arm model, unmodified | own decoder | RV64: `decode_encode` proved, compared with llvm-mc over a word sweep. AArch64: upstream's proofs and differential tests (LLVM, Unicorn, Sail). Thumb-2: compared with llvm-mc and an independent audit ([audit](audit/thumb2-isa.md)) |
-| Instruction semantics | own model (RV64IM + Zba + Zbb, compressed) | vendored model; local extensions for dot product, integer multiply by element and binary32/binary64 SIMD conversion | own model | tested, not proved: random programs against QEMU and the Sail emulator (RV64), QEMU and LLVM (AArch64 extension, Thumb-2) |
+| Instruction semantics | own model (RV64IM + Zba + Zbb, compressed) | vendored model; local extensions for dot product, integer multiply by element, binary32/binary64 SIMD conversion and vector floating-point operations including FDIV | own model | tested, not proved: random programs against QEMU and the Sail emulator (RV64), QEMU and LLVM (AArch64 extension, Thumb-2) |
 | The machine step | fetch, decode, execute or system call | `HwStepUp` = upstream's `Arm64.Step` without hooks (proved equal against a pinned upstream) | `ISA.Armv7EM.Step` | by reading |
 | System-call model | Linux `read`/`write`/`exit` with a trace | `SysContract`, Linux an instance | none | by reading ([memory-safety.md](specification/memory-safety.md)) |
 | Result definitions | `Reach`, `Exec`, `Spec`, `VerifiedImg`, ⟦σ⟧ (`Meets`), `PartialEquiv`, `TotalRefine` | same shape | same shape | by reading ([specification/](specification/memory-safety.md)) |
@@ -95,7 +95,7 @@ definitions named here are trusted; the lemmas in the same files are checked by 
 | `lean/isa/shared/NoCompiler/Machine/Word64.lean` | 64-bit `Word`/`Byte`/`Reg`, the operation vocabulary and its meaning (`evalR` … `loadVal`; also the vocabulary of the relational checker's terms), 64-bit `Region`/`Perm`/`Dom`/`Code`, `fetchMem` |
 | `lean/isa/rv64/NoCompiler/ISA/RV64/{Isa,Machine}.lean` | RV64 instructions, decoder, state and `exec` |
 | `lean/isa/armv7em/NoCompiler/ISA/Armv7EM/Isa.lean` | Thumb-2 instructions and decoder |
-| `lean/isa/aarch64/Arm64/Trusted/ISA/*` | vendored Arm model (unmodified, pinned commit) |
+| `lean/isa/aarch64/Arm64/Trusted/ISA/*` | vendored Arm model (pinned commit with local evaluator extensions) |
 | `lean/isa/aarch64/NoCompiler/ISA/AArch64/Ext/{Dot,Instr}.lean` | the AArch64 extension layer |
 | `lean/NoCompiler/ISA/RV64/{Step,Env}.lean` | `Code.instr`, `Step`, `Final`, `Exec`; the system calls (`Sys`) |
 | `lean/NoCompiler/ISA/AArch64/Model/{Machine,Adequacy,Env}.lean` | `Step`, `Exec`, `HwStep`, `SysContract`, and the lane and FPSR semantics of `simdFpCvt64` |
