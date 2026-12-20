@@ -67,6 +67,50 @@ pub struct FnExport {
     /// The widths `k` at which an `or` was found to have disjoint operands:
     /// `2^k ∣ a` and `0 ≤ b < 2^k`, so `a or b = a + b`. The Lean or rule tries them.
     pub or_add_bits: Vec<u32>,
+    /// The region of each load and store (instruction index), for the memory-region
+    /// metadata (docs/typed/mem-disambig.md); `None` when the checked visits disagree.
+    pub mem: BTreeMap<usize, MemAccess>,
+    /// Where each capability identity came from (`new_cap`).
+    pub cap_origins: BTreeMap<u32, CapOrigin>,
+}
+
+/// Where a held capability identity was created. Entry, static and frame capabilities
+/// have one footprint per activation (their root); a capability a callee gives back may
+/// be created afresh on every visit of its call, so it names no fixed region.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CapOrigin {
+    pub kind: CapOriginKind,
+    /// A `rw` byte capability (Lean `Cap.exclusive`): no other capability shares its bytes.
+    pub exclusive: bool,
+    /// The capability as written (`base`, `len`), for the reader.
+    pub text: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CapOriginKind {
+    /// A `borrow`/`take` clause of the signature (index among `borrow` then `take`).
+    Entry(usize),
+    Static,
+    /// An address-taken range of the frame, created by the prologue.
+    Frame,
+    /// Given by a callee's postcondition.
+    Call,
+}
+
+/// Where one load or store goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemRegion {
+    /// Inside the held capability with this identity.
+    Cap(u32),
+    /// A save slot of the frame (`sp`-relative, not a capability).
+    Slot,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MemAccess {
+    pub store: bool,
+    pub width: u8,
+    pub region: Option<MemRegion>,
 }
 
 /// What the checker did for one function (the ledger's "判断の記録").
@@ -421,6 +465,10 @@ struct FnCheck<'a> {
     dead: BTreeSet<(usize, usize)>,
     loop_bodies: Vec<(usize, BTreeSet<usize>)>,
     line: usize,
+    /// The instruction `step` is at.
+    cur_ix: usize,
+    mem: BTreeMap<usize, MemAccess>,
+    cap_origins: BTreeMap<u32, CapOrigin>,
 }
 
 fn ovf(line: usize) -> CheckError {
@@ -501,6 +549,9 @@ impl<'a> FnCheck<'a> {
             dead: BTreeSet::new(),
             loop_bodies: vec![],
             line: f.line,
+            cur_ix: 0,
+            mem: BTreeMap::new(),
+            cap_origins: BTreeMap::new(),
         }
     }
 
@@ -575,7 +626,52 @@ impl<'a> FnCheck<'a> {
             reachable_calls: self.reachable_calls.clone(),
             thetas: self.thetas.clone(),
             fresh: self.ck.names.len() as u32,
+            mem: self.mem.clone(),
+            cap_origins: self.cap_origins.clone(),
         }
+    }
+
+    /// Records where the access of the current instruction goes; a second visit that
+    /// disagrees leaves it without a region.
+    fn note_access(&mut self, store: bool, width: i128, region: MemRegion) {
+        let a = MemAccess {
+            store,
+            width: width as u8,
+            region: Some(region),
+        };
+        self.mem
+            .entry(self.cur_ix)
+            .and_modify(|old| {
+                if old.region != a.region {
+                    old.region = None;
+                }
+            })
+            .or_insert(a);
+    }
+
+    fn note_origin(&mut self, c: &Cap, kind: CapOriginKind) {
+        let (exclusive, text) = match &c.kind {
+            CapKind::Bytes {
+                base, len, mode, ..
+            } => (
+                *mode == Mode::Rw,
+                format!(
+                    "{} |-> bytes[{}] {}",
+                    self.show(base),
+                    self.show(len),
+                    if *mode == Mode::Rw { "rw" } else { "ro" }
+                ),
+            ),
+            CapKind::Token(t) => (true, format!("token {t}")),
+        };
+        self.cap_origins.insert(
+            c.id,
+            CapOrigin {
+                kind,
+                exclusive,
+                text,
+            },
+        );
     }
 
     fn lo_var(&mut self, auipc_ix: usize) -> Var {
@@ -1276,6 +1372,7 @@ impl<'a> FnCheck<'a> {
         }
         for (i, clause) in me.entry_caps().enumerate() {
             let cap = self.new_cap(clause.guard.clone(), clause.kind.clone());
+            self.note_origin(&cap, CapOriginKind::Entry(i));
             if i < me.borrow.len() {
                 self.borrow_ids.push(cap.id);
             }
@@ -1302,6 +1399,7 @@ impl<'a> FnCheck<'a> {
                     i32s: BTreeMap::new(),
                 },
             );
+            self.note_origin(&c, CapOriginKind::Static);
             self.static_ids.push(c.id);
             st.caps.push(c);
         }
@@ -2310,6 +2408,7 @@ impl<'a> FnCheck<'a> {
     // ------------------------------------------------------------------ one instruction
 
     fn step(&mut self, ix: usize, mut st: State) -> F<Vec<(usize, State)>> {
+        self.cur_ix = ix;
         let pi: &PInstr = &self.f.instrs[ix];
         let ins = pi.instr.clone();
         let next = ix + 1;
@@ -3072,6 +3171,7 @@ impl<'a> FnCheck<'a> {
                         i32s: BTreeMap::new(),
                     },
                 );
+                self.note_origin(&c, CapOriginKind::Frame);
                 self.frame_ids.push(c.id);
                 st.caps.push(c);
             }
@@ -3222,6 +3322,7 @@ impl<'a> FnCheck<'a> {
                 Some(e) => e.clone(),
                 None => self.unknown_word(st, "x"),
             };
+            self.note_access(false, 8, MemRegion::Slot);
             return self.set(st, rd, v);
         }
         let w = op.width() as i128;
@@ -3232,6 +3333,7 @@ impl<'a> FnCheck<'a> {
             || Err(ovf(self.line)),
         )?;
         let (i, a) = self.find_cap(st, &a, w, false)?;
+        self.note_access(false, w, MemRegion::Cap(st.caps[i].id));
         if op == LdOp::Lbu
             && let Some(e) = Self::byte_field(st, &a)
         {
@@ -3376,6 +3478,7 @@ impl<'a> FnCheck<'a> {
                 return self.err(Rule::Frame, "a save slot is accessed only with ld/sd");
             }
             st.slots.wide.insert(k, val);
+            self.note_access(true, 8, MemRegion::Slot);
             return Ok(());
         }
         let w = op.width() as i128;
@@ -3386,6 +3489,7 @@ impl<'a> FnCheck<'a> {
             || Err(ovf(self.line)),
         )?;
         let (i, a) = self.find_cap(st, &a, w, true)?;
+        self.note_access(true, w, MemRegion::Cap(st.caps[i].id));
         // A store goes through a writable capability, which has no byte fields.
         let CapKind::Bytes {
             base,
@@ -3695,6 +3799,7 @@ impl<'a> FnCheck<'a> {
         for cap in crate::checker::program::given_capabilities(sg, &th2) {
             let cap = cap.ok_or_else(ovf_)?;
             let c = self.new_cap(cap.guard, cap.kind);
+            self.note_origin(&c, CapOriginKind::Call);
             st.caps.push(c);
         }
         for p in &sg.post {

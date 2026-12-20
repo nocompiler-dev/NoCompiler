@@ -1,0 +1,429 @@
+diff --git a/core/Flist.cva6 b/core/Flist.cva6
+index 9dd36fa..ae1c47d 100644
+--- a/core/Flist.cva6
++++ b/core/Flist.cva6
+@@ -170,6 +170,7 @@ ${CVA6_REPO_DIR}/core/decoder.sv
+ ${CVA6_REPO_DIR}/core/ex_stage.sv
+ ${CVA6_REPO_DIR}/core/instr_realign.sv
+ ${CVA6_REPO_DIR}/core/id_stage.sv
++${CVA6_REPO_DIR}/core/vmd_table.sv
+ ${CVA6_REPO_DIR}/core/issue_read_operands.sv
+ ${CVA6_REPO_DIR}/core/issue_stage.sv
+ ${CVA6_REPO_DIR}/core/load_unit.sv
+diff --git a/core/cva6_pipeline.sv b/core/cva6_pipeline.sv
+index bd21af7..f696c13 100644
+--- a/core/cva6_pipeline.sv
++++ b/core/cva6_pipeline.sv
+@@ -283,6 +283,8 @@ module cva6_pipeline
+     fu_t                              fu;
+     fu_op                             operation;
+     logic [CVA6Cfg.TRANS_ID_BITS-1:0] trans_id;
++    logic [ariane_pkg::VMD_TAG_W-1:0]   vmd_tag;
++    logic [ariane_pkg::VMD_EPOCH_W-1:0] vmd_epoch;
+   };
+ 
+   localparam type fu_data_t = struct packed {
+@@ -292,6 +294,8 @@ module cva6_pipeline
+     logic [CVA6Cfg.XLEN-1:0]          operand_b;
+     logic [CVA6Cfg.XLEN-1:0]          imm;
+     logic [CVA6Cfg.TRANS_ID_BITS-1:0] trans_id;
++    logic [ariane_pkg::VMD_TAG_W-1:0]   vmd_tag;
++    logic [ariane_pkg::VMD_EPOCH_W-1:0] vmd_epoch;
+   };
+ 
+ 
+@@ -361,6 +365,7 @@ module cva6_pipeline
+   logic [CVA6Cfg.NrIssuePorts-1:0][CVA6Cfg.XLEN-1:0] rvfi_rs2;
+ 
+   fu_data_t [CVA6Cfg.NrIssuePorts-1:0] fu_data_id_ex;
++  logic [ariane_pkg::VMD_EPOCH_W-1:0] vmd_epoch_id_ex;
+   alu_bypass_t alu_bypass_id_ex;
+   logic [CVA6Cfg.VLEN-1:0] pc_id_ex;
+   logic zcmt_id_ex;
+@@ -788,6 +793,7 @@ CVA6Cfg.NrCommitPorts
+       .rs1_forwarding_o      (rs1_forwarding_id_ex),
+       .rs2_forwarding_o      (rs2_forwarding_id_ex),
+       .fu_data_o             (fu_data_id_ex),
++      .vmd_epoch_o           (vmd_epoch_id_ex),
+       .alu_bypass_o          (alu_bypass_id_ex),
+       .pc_o                  (pc_id_ex),
+       .is_zcmt_o             (zcmt_id_ex),
+@@ -892,6 +898,7 @@ CVA6Cfg.NrCommitPorts
+       .rs1_forwarding_i(rs1_forwarding_id_ex),
+       .rs2_forwarding_i(rs2_forwarding_id_ex),
+       .fu_data_i(fu_data_id_ex),
++      .vmd_epoch_i(vmd_epoch_id_ex),
+       .alu_bypass_i(alu_bypass_id_ex),
+       .pc_i(pc_id_ex),
+       .is_zcmt_i(zcmt_id_ex),
+diff --git a/core/ex_stage.sv b/core/ex_stage.sv
+index bc07614..3322828 100644
+--- a/core/ex_stage.sv
++++ b/core/ex_stage.sv
+@@ -41,6 +41,8 @@ module ex_stage
+     input logic rst_ni,
+     // Fetch flush request - CONTROLLER
+     input logic flush_i,
++    // The current activation epoch (verified memory disambiguation) - ISSUE_STAGE
++    input logic [ariane_pkg::VMD_EPOCH_W-1:0] vmd_epoch_i,
+     // Debug mode is enabled - CSR_REGFILE
+     input logic debug_mode_i,
+     // rs1 forwarding - ISSUE_STAGE
+@@ -563,6 +565,7 @@ module ex_stage
+       .shared_tlb_flush_busy_o(shared_tlb_flush_busy_o),
+       .mbe_i,
+       .fu_data_i              (lsu_data),
++      .vmd_epoch_i,
+       .lsu_ready_o,
+       .lsu_valid_i            (|lsu_valid_i),
+       .load_trans_id_o,
+diff --git a/core/include/ariane_pkg.sv b/core/include/ariane_pkg.sv
+index 827c852..0317f9c 100644
+--- a/core/include/ariane_pkg.sv
++++ b/core/include/ariane_pkg.sv
+@@ -847,4 +847,9 @@ package ariane_pkg;
+     return (n < 0) ? 0 : n;
+   endfunction : avoid_neg
+ 
++  // Verified memory disambiguation (NoCompiler mem-regions): the region tag of a load or
++  // store and the activation epoch it was issued in. The epoch is wider than the number of
++  // instructions in flight (NrScoreboardEntries), so no in-flight access sees it wrap.
++  localparam int unsigned VMD_TAG_W = 4;
++  localparam int unsigned VMD_EPOCH_W = 5;
+ endpackage
+diff --git a/core/issue_read_operands.sv b/core/issue_read_operands.sv
+index c8f9d36..6a7ab2e 100644
+--- a/core/issue_read_operands.sv
++++ b/core/issue_read_operands.sv
+@@ -51,6 +51,8 @@ module issue_read_operands
+     input forwarding_t fwd_i,
+     // FU data useful to execute instruction - EX_STAGE
+     output fu_data_t [CVA6Cfg.NrIssuePorts-1:0] fu_data_o,
++    // The current activation epoch (verified memory disambiguation) - EX_STAGE
++    output logic [ariane_pkg::VMD_EPOCH_W-1:0] vmd_epoch_o,
+     // ALU to ALU bypass control - EX_STAGE
+     output alu_bypass_t alu_bypass_o,
+     // Unregistered version of fu_data_o.operanda - EX_STAGE
+@@ -677,6 +679,66 @@ module issue_read_operands
+     end
+   end
+ 
++  // ---------------------------------------------------------
++  // Verified memory disambiguation (NoCompiler mem-regions)
++  // ---------------------------------------------------------
++  // An activation of a verified function lasts while the issued instructions stay inside
++  // it without passing its entry again. The epoch counts activation changes in issue order:
++  // it changes whenever the function an issued instruction lies in (0 = none) differs from
++  // the previous issued instruction's, or the instruction is a function entry. Any boundary
++  // between two correct-path instructions lies between them in issue order, so two accesses
++  // with the same epoch belong to the same activation. Wrong-path instructions can only add
++  // changes, which only withhold tags.
++  logic [CVA6Cfg.NrIssuePorts-1:0][3:0] vmd_fn;
++  logic [CVA6Cfg.NrIssuePorts-1:0] vmd_entry;
++  logic [CVA6Cfg.NrIssuePorts-1:0][ariane_pkg::VMD_TAG_W-1:0] vmd_tag;
++  logic [CVA6Cfg.NrIssuePorts-1:0][CVA6Cfg.VLEN-1:0] vmd_pc;
++  logic [CVA6Cfg.NrIssuePorts-1:0][ariane_pkg::VMD_EPOCH_W-1:0] vmd_ep;
++  logic [ariane_pkg::VMD_EPOCH_W-1:0] vmd_epoch_q, vmd_epoch_d;
++  logic [3:0] vmd_fn_q, vmd_fn_d;
++
++  for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin : gen_vmd_pc
++    assign vmd_pc[i] = issue_instr_i[i].pc;
++  end
++
++  vmd_table #(
++      .VLEN (CVA6Cfg.VLEN),
++      .NPORT(CVA6Cfg.NrIssuePorts),
++      .TAG_W(ariane_pkg::VMD_TAG_W)
++  ) i_vmd_table (
++      .pc_i   (vmd_pc),
++      .fn_o   (vmd_fn),
++      .entry_o(vmd_entry),
++      .tag_o  (vmd_tag)
++  );
++
++  always_comb begin : vmd_epoch_update
++    automatic logic [ariane_pkg::VMD_EPOCH_W-1:0] e = vmd_epoch_q;
++    automatic logic [3:0] fn = vmd_fn_q;
++    vmd_epoch_d = vmd_epoch_q;
++    vmd_fn_d = vmd_fn_q;
++    for (int unsigned i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin
++      if (vmd_fn[i] != fn || vmd_entry[i]) e = e + 1'b1;
++      fn = vmd_fn[i];
++      vmd_ep[i] = e;
++      if (issue_ack_o[i] && issue_instr_valid_i[i]) begin
++        vmd_epoch_d = e;
++        vmd_fn_d = fn;
++      end
++    end
++  end
++
++  always_ff @(posedge clk_i or negedge rst_ni) begin
++    if (!rst_ni) begin
++      vmd_epoch_q <= '0;
++      vmd_fn_q <= '0;
++    end else begin
++      vmd_epoch_q <= vmd_epoch_d;
++      vmd_fn_q <= vmd_fn_d;
++    end
++  end
++  assign vmd_epoch_o = vmd_epoch_q;
++
+   // Forwarding/Output MUX
+   for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin
+     always_comb begin : forwarding_operand_select
+@@ -697,6 +759,8 @@ module issue_read_operands
+       fu_data_n[i].trans_id  = issue_instr_i[i].trans_id;
+       fu_data_n[i].fu        = issue_instr_i[i].fu;
+       fu_data_n[i].operation = issue_instr_i[i].op;
++      fu_data_n[i].vmd_tag   = vmd_tag[i];
++      fu_data_n[i].vmd_epoch = vmd_ep[i];
+       if (CVA6Cfg.RVH) begin
+         tinst_n[i] = issue_instr_i[i].ex.tinst;
+       end
+diff --git a/core/issue_stage.sv b/core/issue_stage.sv
+index 4afaa5a..ee7c8b2 100644
+--- a/core/issue_stage.sv
++++ b/core/issue_stage.sv
+@@ -57,6 +57,8 @@ module issue_stage
+     output [CVA6Cfg.NrIssuePorts-1:0][CVA6Cfg.VLEN-1:0] rs2_forwarding_o,
+     // FU data useful to execute instruction - EX_STAGE
+     output fu_data_t [CVA6Cfg.NrIssuePorts-1:0] fu_data_o,
++    // The current activation epoch (verified memory disambiguation) - EX_STAGE
++    output logic [ariane_pkg::VMD_EPOCH_W-1:0] vmd_epoch_o,
+     // ALU to ALU bypass control - EX_STAGE
+     output alu_bypass_t alu_bypass_o,
+     // Program Counter - EX_STAGE
+@@ -256,6 +258,7 @@ module issue_stage
+       .issue_ack_o             (issue_ack_iro_sb),
+       .fwd_i                   (fwd),
+       .fu_data_o               (fu_data_o),
++      .vmd_epoch_o             (vmd_epoch_o),
+       .alu_bypass_o            (alu_bypass_o),
+       .rs1_forwarding_o        (rs1_forwarding_o),
+       .rs2_forwarding_o        (rs2_forwarding_o),
+diff --git a/core/load_store_unit.sv b/core/load_store_unit.sv
+index 8c1b6ef..4be5e9e 100644
+--- a/core/load_store_unit.sv
++++ b/core/load_store_unit.sv
+@@ -37,6 +37,8 @@ module load_store_unit
+     input logic rst_ni,
+     // Flush - CONTROLLER
+     input logic flush_i,
++    // The current activation epoch (verified memory disambiguation) - ISSUE_STAGE
++    input logic [ariane_pkg::VMD_EPOCH_W-1:0] vmd_epoch_i,
+     // No store pending - COMMIT_STAGE
+     output logic no_st_pending_o,
+     // Shared TLB is busy processing a multi-cycle flush
+@@ -476,6 +478,10 @@ module load_store_unit
+       // Load Unit
+       .page_offset_i        (page_offset),
+       .page_offset_matches_o(page_offset_matches),
++      // the load being checked is the one the load unit has from lsu_ctrl
++      .load_vmd_tag_i       (lsu_ctrl.vmd_tag),
++      .load_vmd_epoch_i     (lsu_ctrl.vmd_epoch),
++      .vmd_epoch_i,
+       // to memory arbiter
+       .ypb_amo_req_o        (ypb_amo_req_o),
+       .ypb_amo_rsp_i        (ypb_amo_rsp_i),
+@@ -821,7 +827,9 @@ module load_store_unit
+     be_i,
+     fu_data_i.fu,
+     fu_data_i.operation,
+-    fu_data_i.trans_id
++    fu_data_i.trans_id,
++    fu_data_i.vmd_tag,
++    fu_data_i.vmd_epoch
+   };
+ 
+   lsu_bypass #(
+diff --git a/core/load_unit.sv b/core/load_unit.sv
+index 0cb6a81..d313169 100644
+--- a/core/load_unit.sv
++++ b/core/load_unit.sv
+@@ -229,6 +229,13 @@ module load_unit
+     end
+   end
+ 
++  //pragma translate_off
++  // Verified memory disambiguation experiment: cycles a load waited on the store buffer.
++  longint unsigned vmd_wait_cycles = 0;
++  always_ff @(posedge clk_i) if (rst_ni && valid_i && page_offset_matches_i) vmd_wait_cycles <= vmd_wait_cycles + 1;
++  final $display("[vmd] load cycles waiting on the store buffer: %0d", vmd_wait_cycles);
++  //pragma translate_on
++
+   // page offset is defined as the lower 12 bits, feed through for address checker
+   assign page_offset_o = lsu_ctrl_i.vaddr[11:0];
+   // feed-through the virtual address for VA translation
+diff --git a/core/store_buffer.sv b/core/store_buffer.sv
+index 932a572..1733838 100644
+--- a/core/store_buffer.sv
++++ b/core/store_buffer.sv
+@@ -31,6 +31,16 @@ module store_buffer
+ 
+     input  logic [11:0]  page_offset_i,         // check for the page offset (the last 12 bit if the current load matches them)
+     output logic         page_offset_matches_o, // the above input page offset matches -> let the store buffer drain
++    // Verified memory disambiguation (NoCompiler mem-regions): the region tag and epoch of
++    // the load being checked, the current epoch, and the tag and epoch of the store put now.
++    // Two accesses of one activation of a verified function with different nonzero tags
++    // share no byte (the function's proof); an entry keeps its tag only while the epoch it
++    // was put in is the current one.
++    input  logic [ariane_pkg::VMD_TAG_W-1:0]   load_vmd_tag_i,
++    input  logic [ariane_pkg::VMD_EPOCH_W-1:0] load_vmd_epoch_i,
++    input  logic [ariane_pkg::VMD_EPOCH_W-1:0] vmd_epoch_i,
++    input  logic [ariane_pkg::VMD_TAG_W-1:0]   st_vmd_tag_i,
++    input  logic [ariane_pkg::VMD_EPOCH_W-1:0] st_vmd_epoch_i,
+ 
+     input logic commit_i,  // commit the instruction which was placed there most recently
+     output logic commit_ready_o,  // commit queue is ready to accept another commit request
+@@ -62,6 +72,7 @@ module store_buffer
+     logic [(CVA6Cfg.XLEN/8)-1:0] be;
+     logic [1:0] data_size;
+     ariane_pkg::fu_op cbo_op;
++    logic [ariane_pkg::VMD_TAG_W-1:0] vmd_tag;  // the store's verified region, 0 = none
+     logic valid;  // this entry is valid, we need this for checking if the address offset matches
+   }
+       speculative_queue_n[DEPTH_SPEC-1:0],
+@@ -112,6 +123,21 @@ module store_buffer
+                                 ariane_pkg::CBO_INVAL});
+ 
+   assign store_buffer_empty_o = (speculative_status_cnt_q == 0) & !valid_i & no_st_pending_o;
++
++  // The epoch changed: every tag in the buffer belongs to an earlier activation.
++  logic [ariane_pkg::VMD_EPOCH_W-1:0] vmd_epoch_q;
++  logic vmd_clear;
++  assign vmd_clear = (vmd_epoch_i != vmd_epoch_q);
++  // The tag of the store put now: only if it was issued in the current epoch.
++  logic [ariane_pkg::VMD_TAG_W-1:0] st_vmd_tag;
++  assign st_vmd_tag = (st_vmd_epoch_i == vmd_epoch_i) ? st_vmd_tag_i : '0;
++  // The load's tag, under the same condition.
++  logic [ariane_pkg::VMD_TAG_W-1:0] ld_vmd_tag;
++  assign ld_vmd_tag = (load_vmd_epoch_i == vmd_epoch_i) ? load_vmd_tag_i : '0;
++  // The load and an entry with this tag provably share no byte.
++  function automatic logic vmd_disjoint(input logic [ariane_pkg::VMD_TAG_W-1:0] entry_tag);
++    return ld_vmd_tag != '0 && entry_tag != '0 && entry_tag != ld_vmd_tag;
++  endfunction
+   // ----------------------------------------
+   // Speculative Queue - Core Interface
+   // ----------------------------------------
+@@ -131,6 +157,7 @@ module store_buffer
+       speculative_queue_n[speculative_write_pointer_q].be = be_i;
+       speculative_queue_n[speculative_write_pointer_q].data_size = data_size_i;
+       speculative_queue_n[speculative_write_pointer_q].cbo_op = cbo_op_i;
++      speculative_queue_n[speculative_write_pointer_q].vmd_tag = st_vmd_tag;
+       speculative_queue_n[speculative_write_pointer_q].valid = 1'b1;
+       // advance the write pointer
+       speculative_write_pointer_n = speculative_write_pointer_q + 1'b1;
+@@ -149,6 +176,12 @@ module store_buffer
+ 
+     speculative_status_cnt_n = speculative_status_cnt;
+ 
++    if (vmd_clear) begin
++      for (int unsigned i = 0; i < DEPTH_SPEC; i++) begin
++        speculative_queue_n[i].vmd_tag = '0;
++      end
++    end
++
+     // when we flush evict the speculative stores
+     if (flush_i) begin
+       // reset all valid flags
+@@ -255,6 +288,10 @@ module store_buffer
+       commit_status_cnt++;
+     end
+ 
++    if (vmd_clear) begin
++      for (int unsigned i = 0; i < DEPTH_COMMIT; i++) commit_queue_n[i].vmd_tag = '0;
++    end
++
+     commit_status_cnt_n = commit_status_cnt;
+   end
+ 
+@@ -299,7 +336,7 @@ module store_buffer
+       // Check if the page offset matches and whether the entry is valid, for the commit queue
+       if (commit_queue_q[i].valid && load_matches_entry(
+               page_offset_i, commit_queue_q[i].address, commit_queue_q[i].cbo_op
+-          )) begin
++          ) && !(vmd_disjoint(commit_queue_q[i].vmd_tag) && !vmd_clear)) begin
+         page_offset_matches_o = 1'b1;
+         break;
+       end
+@@ -309,13 +346,14 @@ module store_buffer
+       // do the same for the speculative queue
+       if (speculative_queue_q[i].valid && load_matches_entry(
+               page_offset_i, speculative_queue_q[i].address, speculative_queue_q[i].cbo_op
+-          )) begin
++          ) && !(vmd_disjoint(speculative_queue_q[i].vmd_tag) && !vmd_clear)) begin
+         page_offset_matches_o = 1'b1;
+         break;
+       end
+     end
+     // or it matches with the entry we are currently putting into the queue
+-    if (valid_without_flush_i && load_matches_entry(page_offset_i, paddr_i, cbo_op_i)) begin
++    if (valid_without_flush_i && load_matches_entry(page_offset_i, paddr_i, cbo_op_i) &&
++        !vmd_disjoint(st_vmd_tag)) begin
+       page_offset_matches_o = 1'b1;
+     end
+     // or with a store that was granted but not acknowledged yet
+@@ -395,7 +433,9 @@ module store_buffer
+       speculative_write_pointer_q <= '0;
+       speculative_status_cnt_q    <= '0;
+       pending_rvalid_q            <= 1'b0;
++      vmd_epoch_q                 <= '0;
+     end else begin
++      vmd_epoch_q                 <= vmd_epoch_i;
+       speculative_queue_q         <= speculative_queue_n;
+       speculative_read_pointer_q  <= speculative_read_pointer_n;
+       speculative_write_pointer_q <= speculative_write_pointer_n;
+diff --git a/core/store_unit.sv b/core/store_unit.sv
+index 189bc12..635a7f2 100644
+--- a/core/store_unit.sv
++++ b/core/store_unit.sv
+@@ -76,6 +76,10 @@ module store_unit
+     input logic [11:0] page_offset_i,
+     // Address check result - load_unit
+     output logic page_offset_matches_o,
++    // Region tag and epoch of that load, and the current epoch (verified memory disambiguation)
++    input logic [ariane_pkg::VMD_TAG_W-1:0] load_vmd_tag_i,
++    input logic [ariane_pkg::VMD_EPOCH_W-1:0] load_vmd_epoch_i,
++    input logic [ariane_pkg::VMD_EPOCH_W-1:0] vmd_epoch_i,
+     // Store cache response - DCACHE
+     output ypb_store_req_t ypb_store_req_o,
+     // Store cache request - DCACHE
+@@ -164,6 +168,8 @@ module store_unit
+   logic [CVA6Cfg.XLEN-1:0] st_data, st_data_n, st_data_q;
+   logic [(CVA6Cfg.XLEN/8)-1:0] st_be, st_be_n, st_be_q;
+   logic [1:0] st_data_size, st_data_size_n, st_data_size_q;
++  logic [ariane_pkg::VMD_TAG_W-1:0] st_vmd_tag, st_vmd_tag_q;
++  logic [ariane_pkg::VMD_EPOCH_W-1:0] st_vmd_epoch, st_vmd_epoch_q;
+   amo_t amo_op, amo_op_d, amo_op_q;
+   fu_op cbo_op, cbo_op_d, cbo_op_q;
+ 
+@@ -302,6 +308,8 @@ module store_unit
+   assign st_be = CVA6Cfg.MmuPresent ? st_be_q : st_be_n;
+   assign st_data = CVA6Cfg.MmuPresent ? st_data_q : st_data_n;
+   assign st_data_size = CVA6Cfg.MmuPresent ? st_data_size_q : st_data_size_n;
++  assign st_vmd_tag = CVA6Cfg.MmuPresent ? st_vmd_tag_q : lsu_ctrl_i.vmd_tag;
++  assign st_vmd_epoch = CVA6Cfg.MmuPresent ? st_vmd_epoch_q : lsu_ctrl_i.vmd_epoch;
+   assign amo_op = CVA6Cfg.MmuPresent ? amo_op_q : amo_op_d;
+   assign cbo_op = CVA6Cfg.MmuPresent ? cbo_op_q : cbo_op_d;
+   assign store_buffer_valid = CVA6Cfg.MmuPresent ? store_buffer_valid_q && !ex_s1 : store_buffer_valid_d;
+@@ -323,6 +331,11 @@ module store_unit
+       .store_buffer_empty_o,
+       .page_offset_i,
+       .page_offset_matches_o,
++      .load_vmd_tag_i,
++      .load_vmd_epoch_i,
++      .vmd_epoch_i,
++      .st_vmd_tag_i         (st_vmd_tag),
++      .st_vmd_epoch_i       (st_vmd_epoch),
+       .commit_i,
+       .commit_ready_o,
+       .ready_o              (store_buffer_ready),
+@@ -386,6 +399,8 @@ module store_unit
+     end else begin
+       st_be_q                       <= st_be_n;
+       st_data_q                     <= st_data_n;
++      st_vmd_tag_q                  <= lsu_ctrl_i.vmd_tag;
++      st_vmd_epoch_q                <= lsu_ctrl_i.vmd_epoch;
+       trans_id_q                    <= trans_id_n;
+       st_data_size_q                <= st_data_size_n;
+       amo_op_q                      <= amo_op_d;

@@ -130,6 +130,10 @@ pub struct SingleFileOptions {
     /// Write the checker's facts as JSON to this file.
     #[arg(long, value_name = "FILE")]
     pub export_json: Option<String>,
+    /// RISC-V: write each load's and store's verified memory region, and the regions it
+    /// shares no byte with, as JSON (docs/typed/mem-disambig.md).
+    #[arg(long, value_name = "FILE")]
+    pub mem_regions: Option<String>,
 }
 
 #[derive(Args)]
@@ -202,6 +206,7 @@ impl SingleFileOptions {
         flag(argv, "states", self.states);
         opt(argv, "object", &self.object);
         opt(argv, "export-json", &self.export_json);
+        opt(argv, "mem-regions", &self.mem_regions);
     }
 
     /// The first option given, by name, for the error that says a group cannot take it.
@@ -211,6 +216,7 @@ impl SingleFileOptions {
             ("--states", self.states),
             ("--object", self.object.is_some()),
             ("--export-json", self.export_json.is_some()),
+            ("--mem-regions", self.mem_regions.is_some()),
         ]
         .into_iter()
         .find_map(|(n, on)| on.then_some(n))
@@ -295,6 +301,7 @@ impl ProveArgs {
             ("--states", self.single.states),
             ("--object", self.single.object.is_some()),
             ("--export-json", self.single.export_json.is_some()),
+            ("--mem-regions", self.single.mem_regions.is_some()),
         ];
         if let Some((name, _)) = linked_only.iter().find(|(_, on)| *on) {
             return Err(format!(

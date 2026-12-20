@@ -58,6 +58,11 @@ pub struct CheckArgs {
     pub(crate) export_lean: Option<String>,
     #[arg(long)]
     pub(crate) export_json: Option<String>,
+    /// Write the memory-region metadata of the accepted functions (RISC-V only): the
+    /// region of each load and store and the regions it provably shares no byte with
+    /// (docs/typed/mem-disambig.md).
+    #[arg(long)]
+    pub(crate) mem_regions: Option<String>,
     #[arg(long, requires_all = ["image", "export_lean"])]
     pub(crate) prove: bool,
     #[arg(long)]
@@ -181,6 +186,7 @@ pub fn link(args: LinkArgs) -> ExitCode {
             image: args.image,
             export_lean: args.export_lean,
             export_json: None,
+            mem_regions: None,
             prove: args.prove,
             certs: args.certs,
             lean_dir: args.lean_dir,
@@ -306,6 +312,9 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
         })
         .or_else(|| crate::target::Target::detect(&src))
         .unwrap_or(crate::target::Target::Riscv64);
+    if target != crate::target::Target::Riscv64 && args.mem_regions.is_some() {
+        return input_error("--mem-regions is RISC-V only");
+    }
     if target == crate::target::Target::Aarch64 {
         return crate::a64::cli::check_file(file, &src, &args);
     }
@@ -328,6 +337,7 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
         export_lean,
         export_json,
         export_rejected,
+        mem_regions,
         ..
     } = args;
     let image_bytes = match &image_file {
@@ -657,6 +667,13 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
             rep.ok(),
             proof_attempt,
         );
+        if let Err(e) = std::fs::write(&out, serde_json::to_string_pretty(&j).unwrap()) {
+            eprintln!("{out}: {e}");
+            return ExitCode::from(3);
+        }
+    }
+    if let Some(out) = mem_regions {
+        let j = crate::rv64::export::mem_regions(&prog, &rep, image.as_ref());
         if let Err(e) = std::fs::write(&out, serde_json::to_string_pretty(&j).unwrap()) {
             eprintln!("{out}: {e}");
             return ExitCode::from(3);

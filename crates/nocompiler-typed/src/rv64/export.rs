@@ -1557,6 +1557,99 @@ pub fn to_json_image(
     json!({"format": "nocompiler-typed export v0", "names": names, "sigs": sigs, "functions": fns})
 }
 
+/// The memory-region metadata of the accepted functions (docs/typed/mem-disambig.md).
+///
+/// A region is the root of a held capability identity: an entry clause, a static data
+/// symbol or an address-taken frame range (one footprint per activation, which every later
+/// capability with that identity refines), or the save slots. Within one activation two
+/// different regions share no byte when either is exclusive (`CapsSep` at the entry or at
+/// the prologue, the frame layout, and the stack rule). An access whose capability a callee
+/// gave, or whose visits found different capabilities, has no region (`null`): hardware
+/// treats it as it does any unverified access.
+pub fn mem_regions(prog: &Program, rep: &Report, image: Option<&BTreeMap<String, u64>>) -> Value {
+    use crate::rv64::check::{CapOriginKind, MemRegion};
+    let mut fns = Vec::new();
+    for f in &rep.funcs {
+        let Some(ex) = &f.export else { continue };
+        let Some(func) = prog.funcs.iter().find(|g| g.name == f.name) else {
+            continue;
+        };
+        let a0 = func.instrs.first().map(|p| p.addr).unwrap_or(0);
+        let entry = image.and_then(|img| img.get(&f.name)).copied();
+        // the regions, in order of first use; tag = position + 1 (0 = no region)
+        let mut regions: Vec<(MemRegion, bool, Value)> = Vec::new();
+        let mut tag_of = |r: MemRegion| -> Option<usize> {
+            if let Some(i) = regions.iter().position(|x| x.0 == r) {
+                return Some(i + 1);
+            }
+            let (exclusive, desc) = match r {
+                MemRegion::Slot => (true, json!({"origin": "slots"})),
+                MemRegion::Cap(id) => {
+                    let o = ex.cap_origins.get(&id)?;
+                    let origin = match o.kind {
+                        CapOriginKind::Entry(k) => json!({"origin": "entry", "clause": k}),
+                        CapOriginKind::Static => json!({"origin": "static"}),
+                        CapOriginKind::Frame => json!({"origin": "frame"}),
+                        CapOriginKind::Call => return None,
+                    };
+                    let mut d = origin;
+                    d["cap"] = json!(id);
+                    d["capability"] = json!(o.text);
+                    (o.exclusive, d)
+                }
+            };
+            regions.push((r, exclusive, desc));
+            Some(regions.len())
+        };
+        let accesses: Vec<(usize, &crate::rv64::check::MemAccess, Option<usize>)> = ex
+            .mem
+            .iter()
+            .map(|(ix, a)| (*ix, a, a.region.and_then(&mut tag_of)))
+            .collect();
+        let disjoint = |t: usize| -> Vec<usize> {
+            (1..=regions.len())
+                .filter(|u| *u != t && (regions[t - 1].1 || regions[u - 1].1))
+                .collect()
+        };
+        let accesses: Vec<Value> = accesses
+            .iter()
+            .map(|(ix, a, tag)| {
+                let off = func.instrs[*ix].addr - a0;
+                json!({
+                    "pc": entry.map(|e| format!("{:#x}", e + off)),
+                    "offset": off,
+                    "operation": if a.store { "store" } else { "load" },
+                    "width": a.width,
+                    "region": tag,
+                    "disjoint_regions": tag.map(disjoint).unwrap_or_default(),
+                })
+            })
+            .collect();
+        let size: u64 = func
+            .instrs
+            .last()
+            .map(|p| p.addr + 4 * p.instr.words() as u64 - a0)
+            .unwrap_or(0);
+        fns.push(json!({
+            "name": f.name,
+            "entry": entry.map(|e| format!("{e:#x}")),
+            "size": size,
+            "regions": regions.iter().enumerate().map(|(i, (_, x, d))| {
+                let mut d = d.clone();
+                d["region"] = json!(i + 1);
+                d["exclusive"] = json!(x);
+                d
+            }).collect::<Vec<_>>(),
+            "accesses": accesses,
+        }));
+    }
+    json!({
+        "format": "nocompiler mem-regions v0",
+        "valid_within": "one activation: from the entry to the return, the function entered at its entry with its precondition; no other hart or device writes its regions",
+        "functions": fns,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::hi_lo;
