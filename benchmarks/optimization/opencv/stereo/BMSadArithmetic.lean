@@ -171,6 +171,32 @@ theorem sad_vector_lane (q : Bool) (h incoming outgoing : BitVec 128)
   simp only [BitVec.toNat_ofNat, Int.natCast_add, BitVec.toNat_ofInt]
   omega
 
+/-- A concrete updated SAD lane satisfies the horizontal-window invariant
+when the outgoing byte and other-window sum form the old lane. This also
+establishes absence of unsigned underflow in the mathematical SAD. -/
+theorem sad_updated_range (q : Bool) (h incoming outgoing : BitVec 128)
+    (i : Nat) (hi : i < 8) (rest window cap : Nat) (hw : 1 ≤ window ∧ window ≤ 21)
+    (hc : cap ≤ 31) (hr : rest ≤ (window-1)*62)
+    (hin : (laneN incoming 8 (i + if q then 8 else 0)).toNat ≤ 2*cap)
+    (hout : (laneN outgoing 8 (i + if q then 8 else 0)).toNat ≤ 2*cap)
+    (hh : (laneN h 16 i).toNat = rest + (laneN outgoing 8 (i + if q then 8 else 0)).toNat) :
+    let result := laneN (sqsub (uqadd h (ushllRes q 8 0 incoming))
+      ((evalSimdImmShiftNonZeroExt q false 1#4 0#3 0b10100#5 0 outgoing).toOption.getD 0)) 16 i
+    result.toNat = rest + (laneN incoming 8 (i + if q then 8 else 0)).toNat ∧ result.toNat ≤ 1302 := by
+  have hbound : (laneN h 16 i).toNat ≤ 1302 := by omega
+  have hbIn : (laneN incoming 8 (i + if q then 8 else 0)).toNat ≤ 62 := by omega
+  have hbOut : (laneN outgoing 8 (i + if q then 8 else 0)).toNat ≤ 62 := by omega
+  have hwiden := laneN_ushll (e := 8) (shl := 0) (by decide) (by decide) (by decide) q incoming (i := i) hi
+  have hwu : (laneN (ushllRes q 8 0 incoming) 16 i).toNat =
+      (laneN incoming 8 (i + if q then 8 else 0)).toNat := by rw [hwiden]; simp
+  have hsum := uqadd_lane h (ushllRes q 8 0 incoming) i hi hbound (by rw [hwu]; exact hbIn)
+  rw [hwu] at hsum
+  have hs := sshll_lane q outgoing i hi hbOut
+  dsimp only
+  rw [sqsub_lane _ _ i hi (by omega) (by rw [hs]; exact hbOut), hsum, hs]
+  simp only [BitVec.toNat_ofNat, BitVec.toNat_ofInt, Int.natCast_add]
+  omega
+
 theorem sad_vector (q : Bool) (h incoming outgoing : BitVec 128)
     (hh : ∀ i, i < 8 → (laneN h 16 i).toNat ≤ 1302)
     (hin : ∀ i, i < 16 → (laneN incoming 8 i).toNat ≤ 62)

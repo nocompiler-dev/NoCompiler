@@ -17,7 +17,7 @@ lean "+$toolchain" "$here/LaneIdentities.lean"
 proof_cache=$(mktemp -d)
 trap 'rm -rf "$proof_cache"' EXIT
 export LEAN_PATH="$proof_cache:$LEAN_PATH"
-for module in BMSadArithmetic BMSadState BMSadStore BMSadControl; do
+for module in BMSadArithmetic BMSadState BMSadStore BMSadControl BMSadPrefix BMSadIteration BMSadLoop; do
     (cd "$root" && lean "+$toolchain" -o "$proof_cache/$module.olean" "$here/$module.lean")
 done
 for name in bm_short_a bm_short_b; do

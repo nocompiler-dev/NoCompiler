@@ -1,5 +1,4 @@
-import BMSadStore
-import BMSadControl
+import BMSadLoop
 
 namespace StereoApprox.bm_short_b
 open NoCompiler
@@ -13,6 +12,10 @@ theorem slice_words :
     codeL.words.toList.take 5 = codeR.words.toList.take 5 ∧
     (codeL.words.toList.drop 5).take 8 = originalArithmetic ∧
     (codeR.words.toList.drop 5).take 4 = optimizedArithmetic := by decide
+
+/-- Both actual byte arrays start with the common prefix proved in BMSadPrefix. -/
+theorem prefix_words : codeL.words.toList.take 5 = prefixB ∧
+    codeR.words.toList.take 5 = prefixB := by decide
 
 /-- Actual arithmetic window, from 0x166ffc to 0x16701c (baseline)
 or 0x16700c (replacement). Both STP source vectors and FPSR agree. -/
@@ -65,8 +68,47 @@ theorem branch_equiv (s t : Arm64.State) (hs : s.pc = 0x16702c#64)
   rw [branch_words.1]
   exact branch_b s t hs ht hp
 
+/-- Pair store, pointer increments and compare are identical in both clones. -/
+theorem tail_words :
+    (codeL.words.toList.drop 13).take 4 = tailB ∧
+    (codeR.words.toList.drop 9).take 4 = tailB := by decide
+
+/-- All words in the baseline, and the replacement's live body and padding,
+are accounted for by the instruction lists in the loop theorem. -/
+theorem complete_words :
+    codeL.words.toList = prefixB ++ originalArithmetic ++ tailB ++ [0x54fffded] ∧
+    codeR.words.toList = prefixB ++ optimizedArithmetic ++ tailB ++
+      [0x54fffe6d, 0xd503201f, 0xd503201f, 0xd503201f, 0xd503201f] := by decide
+
+def leftStep (s : Arm64.State) : Arm64.State := executeWords codeL.words.toList s
+
+def rightStep (s : Arm64.State) : Arm64.State :=
+  let t := executeWords (codeR.words.toList.take 14) s
+  if t.pc = 0x166fe8 then t else executeWords (codeR.words.toList.drop 14) t
+
+theorem leftStep_eq : leftStep = originalHeadB := by
+  funext s
+  simp only [leftStep, complete_words.1, execute_append, originalHeadB, originalIteration]
+
+theorem rightStep_eq : rightStep = optimizedHeadB := by
+  have hbody : codeR.words.toList.take 14 = prefixB ++ optimizedArithmetic ++ tailB ++ [0x54fffe6d] := by decide
+  have hpad : codeR.words.toList.drop 14 = [0xd503201f, 0xd503201f, 0xd503201f, 0xd503201f] := by decide
+  funext s
+  simp only [rightStep, hbody, hpad, optimizedHeadB, finishBranch, execute_append, optimizedArithmetic, execute_cons]
+
+/-- Machine-code loop equivalence over these two concrete linked code arrays,
+for all finite runs admitting the head data and permission invariant. -/
+theorem elf_loop_equiv (n : Nat) (s t : Arm64.State) (hr : norm s = norm t) (hp : s.pc = t.pc)
+    (hv : LoopValid leftStep 0x166fe8 HeadValidB n s) :
+    norm (runLoop leftStep 0x166fe8 n s) = norm (runLoop rightStep 0x166fe8 n t) ∧
+    (runLoop leftStep 0x166fe8 n s).pc = (runLoop rightStep 0x166fe8 n t).pc := by
+  rw [leftStep_eq] at hv
+  rw [leftStep_eq, rightStep_eq]
+  exact loopB_equiv n s t hr hp hv
+
 end StereoApprox.bm_short_b
 
 #print axioms StereoApprox.bm_short_b.arithmetic_frame_equiv
 #print axioms StereoApprox.bm_short_b.writeback_equiv
 #print axioms StereoApprox.bm_short_b.branch_equiv
+#print axioms StereoApprox.bm_short_b.elf_loop_equiv

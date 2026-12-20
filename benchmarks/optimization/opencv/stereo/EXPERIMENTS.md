@@ -285,38 +285,51 @@ The two short-SAD steady loops at 0x165cc8–0x165d10 and
 The candidate computes the incoming-outgoing delta with USUBL/USUBL2
 and adds it to the old short SAD in four instructions. The bound ensures
 no saturation in the original; outgoing differences are nonnegative
-signed bytes. The 32-bit SAD path is untouched. The arithmetic proof uses the actual decoded words of both clones, the trusted
-instruction evaluator, and conditional bounds on the loaded vectors. Before the
-common STP, v16 and v18 agree, both FPSRs agree (all baseline saturation tests
-are false), and the entire state agrees after normalizing PC and v17/v19/v20.
-The common STP produces the same entire memory, including aliasing cases.
-The two backedges and four fallthrough NOPs have equal successor PCs given equal
-flags at their respective branch PCs. These theorems are replayed by `prove.sh`
-and `verify_bytes.py` audits both full code arrays against the linked ELF files.
+signed bytes. The 32-bit SAD path is untouched.
 
-The proof boundary begins after the common UABD, ring store and SAD load, at
-0x165cdc or 0x166ffc. The baseline exits the arithmetic slice at 0x165cfc or
-0x16701c, the replacement at 0x165cec or 0x16700c. The incoming UABD lane range
-is established from prefiltered byte values in [0,62]. The mathematical
-window-content invariant is `h = rest + outgoing`, where `0 <= rest <=
-(window-1)*62` and `0 <= incoming,outgoing <= 2*preFilterCap`. It yields
-`h <= 1302`, `h+incoming <= 1364` and `rest+incoming <= 1302`. Merely bounding
-`h`, `incoming`, `outgoing` independently is insufficient to establish the
-next sliding-window invariant. The actual short-SAD implementation must supply
-that content invariant through the ring initialization and iteration.
+The Lean proof uses the actual decoded words of both clones and the trusted
+AArch64 evaluator. `prefixA_actual` and `prefixB_actual` execute the common five
+instructions, including the UABD, ring store and SAD pair load, subject to
+explicit read/write permissions. The ring store and subsequently loaded
+32-byte SAD region have disjoint modular byte addresses, and
+`ring_store_preserves_sad` proves the two loads are unchanged by that store.
+`prefix_ranges` derives bounds on the loaded vectors. Before the common STP,
+v16 and v18 agree, FPSR agrees (the baseline saturation predicates are false),
+and the complete state agrees after normalizing PC and v17/v19/v20. Both STP
+writes, pointer increments, comparison and actual backedges are composed,
+with four NOPs executed only on replacement fallthrough.
 
-A full loop-level `Step`/`Reach` equivalence remains open. Its remaining
-obligations are the actual prefix/load/store permission and non-overlap
-conditions, relating the pointers and compare through each entire iteration,
-induction over the content invariant, and proving that v17/v19/v20 have no
-observable reads before being overwritten on every exit continuation. In
-particular, the arithmetic frame masks these registers explicitly and does
-not certify their surrounding-function liveness. The common prefix loads the
-incoming and outgoing vectors before the ring store, then loads SAD after the
-ring store; the usual disjoint ring/SAD regions are required to infer arithmetic
-entry ranges from the caller's arrays. No unconditional machine or deployment
-claim is made.
+`loopA_equiv` and `loopB_equiv` in `BMSadLoop.lean` prove equivalence for any
+finite iteration fuel, conditional on `LoopValid` holding at each reached
+original loop head. The entry points are 0x165cc8 and 0x166fe8, and the common
+fallthroughs are 0x165d10 and 0x167030. `head_pcA`/`head_pcB` prove each valid
+iteration returns to the head or reaches that exit. `loopA_pc`/`loopB_pc`
+compose that fact for every finite run. Both sides stop together when leaving
+the head. The theorem compares the entire state (including memory, GPRs,
+FPSR, and condition flags), with only v17/v19/v20 masked and PC separately
+compared exactly. The replacement's common prefix plus its first USUBL
+overwrites all three scratch registers before reading them, which closes the
+backedge relation even when those values differ at the next entry.
 
+The mathematical window-content invariant is `h = rest + outgoing`, where
+`0 <= rest <= (window-1)*62` and `0 <= incoming,outgoing <= 2*preFilterCap`.
+`prefix_bounds_of_window` derives actual loaded lane bounds from this witness
+and the short-path parameter limits. `sad_updated_range` proves the actual
+arithmetic lane becomes `rest+incoming` and stays ≤1302; the intermediate
+unsigned addition is ≤1364. Bounding the old SAD and two deltas independently
+is insufficient to preserve the window-content invariant. `LoopValid` still
+requires the caller to establish the content and permission invariants at
+all reached heads, including the ring initialization, pointer bounds, and
+separation from code and future unread data. It is a conditional decoded
+execution theorem, with the `Step`/`Reach` trace linkage and the
+surrounding-function exit liveness of v17/v19/v20 remaining open. The theorem
+therefore does not discharge all OpenCV caller obligations or constitute a
+redistribution proof.
+
+`prove.sh` replays the Lean theorems and `verify_bytes.py` audits the complete
+word arrays against both linked ELF files. The kernel axiom reports contain
+only `propext`, `Classical.choice`, and `Quot.sound`. The automatic relational
+lifter is not needed for these direct evaluator proofs.
 
 The Cortex-A76 model changes 18 →14 instructions/iteration and
 11.010 →10.009 cycles/iteration (block throughput 10.0 →8.7).
@@ -326,7 +339,7 @@ was not entered in that trace. The lane identity `bmShortDelta` is proved
 by bitvector decision under the stated range constraints. The earlier automatic NoCompiler
 loop check rejects on unsupported integer lift at the original UABD
 (offset 4 in the isolated loop). See
-[BM check](results/bm_short_a-check.json). The direct evaluator proofs above avoid changing the relational lifter.
+[BM check](results/bm_short_a-check.json). The direct evaluator proof above establishes the conditional loop result.
 
 A first paired 5MP QEMU run (four threads, one timed iteration) measured
 disparity 901.9→811.2, 1555.1→1367.6, 2776.8→2421.6 ms for D=64/128/256
