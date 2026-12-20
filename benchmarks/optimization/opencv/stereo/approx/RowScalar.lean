@@ -354,4 +354,22 @@ theorem scalar32_body_frame (s : Arm64.State)
     read_reg_write, hw, hx, ite_false, BitVec.add_assoc, true_and, and_true]
   rfl
 
+theorem scalar64_body_live (s : Arm64.State) (j : BitVec 5) (hj : j = 0 ∨ j = 1 ∨ j = 2)
+    (hw : s.mem.canRead (s.regs.read 12) 4 = true) (hx : s.mem.canRead (s.regs.read 10) 4 = true) :
+    (execWords scalar64Body s).readVReg128 j = s.readVReg128 j := by
+  rcases hj with rfl | rfl | rfl <;>
+    simp (config := {decide := true}) only [scalar64Body, exec_cons, read_1e22c063, read_1e22c084, insert_read, read_1e631843, read_4fc39084, read_e616884, read_1e610863, read_1e624063,
+      read_load_bc404583, read_load_bc404544, (fun t => (frame_1e22c063 t).1), (fun t => (frame_1e22c063 t).2.1),
+      (fun t h => (frame_load_bc404583 t h).1), (fun t h => (frame_load_bc404583 t h).2.1),
+      read_reg_write, hw, hx, ite_false, ite_true]
+
+theorem scalar32_body_live (s : Arm64.State) (j : BitVec 5) (hj : j = 0 ∨ j = 1 ∨ j = 2)
+    (hw : s.mem.canRead (s.regs.read 10) 4 = true) (hx : s.mem.canRead (s.regs.read 8) 4 = true) :
+    (execWords scalar32Body s).readVReg128 j = s.readVReg128 j := by
+  rcases hj with rfl | rfl | rfl <;>
+    simp (config := {decide := true}) only [scalar32Body, exec_cons, read_1e231843, read_1e230884, read_1e230805, read_1e230823,
+      read_load_bc404543, read_load_bc404504,
+      (fun t h => (frame_load_bc404543 t h).1), (fun t h => (frame_load_bc404543 t h).2.1),
+      read_reg_write, hw, hx, ite_false, ite_true]
+
 end StereoApprox.Row

@@ -155,4 +155,42 @@ theorem read_stored32 (s : Arm64.State) (c : Nat) (hc : c < 3) :
   rw [ha]
   exact read_three _ _ _ _ _ c hc
 
+private theorem outside_scalar (a p : Word) (off : Nat) (h : 12 ≤ (p-a).toNat) (ho : off ≤ 8) :
+    4 ≤ (p - (a + BitVec.ofNat 64 off)).toNat := by
+  have he : p - (a + BitVec.ofNat 64 off) = (p-a) - BitVec.ofNat 64 off := by bv_omega
+  rw [he, BitVec.toNat_sub, BitVec.toNat_ofNat]
+  have := (p-a).isLt; omega
+
+theorem scalar64_other_byte (s : Arm64.State) (p : Word)
+    (h : 12 ≤ (p - (s.regs.read 11+(-8#64))).toNat) : (stored64 s).read8 p = s.mem.read8 p := by
+  have hmem : view (stored64 s) = writeLE (writeLE (view s.mem) (s.regs.read 11+(-8#64)) (s.readVReg64 4).toNat 8)
+      (s.regs.read 11) (s.readVReg32 3).toNat 4 := by unfold stored64; rw [view32, view_write64]
+  have H := congrFun hmem p
+  change (stored64 s).read8 p = _ at H
+  rw [H, Machine.Bytes.writeLE_apply _ _ _ (by decide)]
+  have ho : 4 ≤ (p-s.regs.read 11).toNat := by
+    have hh := outside_scalar (s.regs.read 11+(-8#64)) p 8 h (by decide)
+    change 4 ≤ (p-(s.regs.read 11+(-8#64)+8#64)).toNat at hh
+    rw [addr8] at hh; exact hh
+  rw [ite_eq_right (by omega), Machine.Bytes.writeLE_apply _ _ _ (by decide), ite_eq_right (by omega)]
+  rfl
+
+theorem scalar32_other_byte (s : Arm64.State) (p : Word)
+    (h : 12 ≤ (p - (s.regs.read 11+(-8#64))).toNat) : (stored32 s).read8 p = s.mem.read8 p := by
+  have hmem : view (stored32 s) = writeLE (writeLE (writeLE (view s.mem) (s.regs.read 11+(-8#64)) (s.readVReg32 4).toNat 4)
+      (s.regs.read 11+(-8#64)+4#64) (s.readVReg32 5).toNat 4) (s.regs.read 11) (s.readVReg32 3).toNat 4 := by
+    unfold stored32; rw [view32, view32, view32]
+  have H := congrFun hmem p
+  change (stored32 s).read8 p = _ at H
+  rw [H, Machine.Bytes.writeLE_apply _ _ _ (by decide)]
+  have ho : 4 ≤ (p-s.regs.read 11).toNat := by
+    have hh := outside_scalar (s.regs.read 11+(-8#64)) p 8 h (by decide)
+    change 4 ≤ (p-(s.regs.read 11+(-8#64)+8#64)).toNat at hh
+    rw [addr8] at hh; exact hh
+  have hm := outside_scalar (s.regs.read 11+(-8#64)) p 4 h (by decide)
+  rw [ite_eq_right (by omega), Machine.Bytes.writeLE_apply _ _ _ (by decide), ite_eq_right (by omega),
+    Machine.Bytes.writeLE_apply _ _ _ (by decide), ite_eq_right (by omega)]
+  rfl
+
 end StereoApprox.Row
+
