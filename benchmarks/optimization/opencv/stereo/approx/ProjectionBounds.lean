@@ -1,11 +1,10 @@
 import NoCompiler.Rel.Approx.Diff
 
-/-! Canonical-Q projection and depth contracts, using the existing rounding
-lemmas. Diff.recipCongr handles direct division versus reciprocal multiplication
-in one precision. This benchmark compares reciprocal multiplication across
-precisions explicitly; the elementary multiplication error bound below is a
-local proof helper. -/
-namespace Stereo.Projection
+/-!
+OpenCV canonical-Q projection and depth error contracts. The reciprocal
+arithmetic helpers are local to these range-specific proofs.
+-/
+namespace StereoApprox
 open NoCompiler.Rel.Approx NoCompiler.FP
 
 private theorem reciprocal_mul_error (n inv r out N eR eM : Rat)
@@ -42,9 +41,9 @@ theorem depth_error (B d d' m δ : Rat)
     (Rat.mul_nonneg (abs_nonneg' _) (abs_nonneg' _))
     (Rat.le_of_lt (Rat.inv_pos.2 (Rat.mul_pos hd0 hd0')))
 
-end Stereo.Projection
+end StereoApprox
 
-namespace Stereo.Projection
+namespace StereoApprox
 open NoCompiler.Rel.Approx NoCompiler.FP Arm64
 
 /-- Literal IEEE one, in the precision used by a scalar or a vector lane. -/
@@ -112,9 +111,9 @@ theorem reciprocalProduct_near (dbl : Bool) (n w : BitVec (fmtOf dbl).width)
   refine ⟨out, hout, Rat.le_trans hmul ?_⟩
   cases dbl <;> decide +kernel
 
-end Stereo.Projection
+end StereoApprox
 
-namespace Stereo.Projection
+namespace StereoApprox
 open NoCompiler.Rel.Approx NoCompiler.FP Arm64
 
 def project64to32 (n w : BitVec 32) : BitVec 32 :=
@@ -195,4 +194,4 @@ theorem projection_precision_bound (n w : BitVec 32) {N W : Rat}
   have hc : (1/100000 : Rat)+3/1000000000000+3/100000000000+3/100000 ≤ 1/10000 := by decide +kernel
   grind
 
-end Stereo.Projection
+end StereoApprox

@@ -1,7 +1,7 @@
 import NoCompiler.Rel.Approx.IntegerBounds
 
 /-! OpenCV-specific fixed-point interpolation and median-of-nine contracts. -/
-namespace Stereo.Subpixel
+namespace StereoApprox
 open NoCompiler.Rel.Approx.IntegerBounds
 
 /-- Truncation toward zero, as in the C++ subpixel interpolation. -/
@@ -80,4 +80,4 @@ theorem median9_within {E sentinel : Int} (hE : 0 ≤ E)
     Within (-E) E (orderStat sentinel xs 4) (orderStat sentinel ys 4) :=
   orderStat_within hE h 4
 
-end Stereo.Subpixel
+end StereoApprox

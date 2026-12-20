@@ -64,7 +64,7 @@ Specialized FP32 reprojection reduced a separate native 3WAY D=64 run from 151.4
 - Scalar and four-lane SIMD FP32 reciprocal multiplication have ELF-bound approximation certificates under the stated input contracts.
 - NoCompiler now supports AArch64 vector FDIV, with 2,120 floating-point oracle cases passing. New integer recurrence and IEEE rounding bounds are proved in Lean.
 - Integrated experiments replayed ten ELF-bound exact region proofs, two FP32 approximation proofs and new integer/actual instruction-lane bounds. The conditional winner audit found zero wrong certificates but certified fewer than 0.05% of candidates.
-- The [core proof review](approx/CORE_PROOF_REVIEW.md) proves both actual StereoBM arithmetic slices conditionally across all 16 SAD lanes, and adds sound UABD lifting with 192 focused QEMU oracle cases. Full suffix/loop proofs for BM and aggregation, and mixed-precision reprojection machine proofs remain open.
+- The [core proof review](approx/CORE_PROOF_REVIEW.md) proves conditional decoded-ELF loop equivalence for both StereoBM short-SAD clones, including writeback and branch control, and adds sound UABD lifting with 192 focused QEMU oracle cases. Caller invariant, exit scratch liveness and Step/Reach linkage remain open, as do aggregation and mixed-precision reprojection machine proofs.
 
 ## Details and reproduction
 

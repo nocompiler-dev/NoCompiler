@@ -47,4 +47,9 @@ This is a conservative rejection, not an assertion that every input violates it.
 theorem rejects_zero_tolerance : ISA.AArch64.Rel.Approx.checkA codeL DL eL codeR DR eR cert
     { spec with eps := 0 } hint = false := by nocompiler_kernel
 
+/-- The same certificate must reject a tolerance below the inferred rounding bound. -/
+theorem rejects_tight_tolerance :
+    ISA.AArch64.Rel.Approx.checkA codeL DL eL codeR DR eR cert
+      { spec with eps := 1/1000000000 } hint = false := by nocompiler_kernel
+
 end Tests.Rel.A64ApproxVectorDivision

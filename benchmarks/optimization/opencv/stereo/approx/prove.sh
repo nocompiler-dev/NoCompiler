@@ -7,7 +7,7 @@ nc=${NOCOMPILER:-nocompiler}
 export NOCOMPILER_LEAN_DIR="$root/lean"
 export LEAN_PATH="$root/lean/.lake/build/lib/lean"
 (cd "$root/lean" && lake build NoCompiler.ISA.AArch64.Rel.ApproxWitness NoCompiler.Rel.Approx.IntegerBounds Tests.Rel.A64ApproxVectorDivision Tests.Rel.A64Uabd)
-(cd "$root/lean" && lake env lean "$here/PathLanes.lean" && lake env lean "$here/StereoSubpixelBounds.lean" && lake env lean "$here/StereoProjectionBounds.lean" && lake env lean "$here/BMSadSlice.lean")
+(cd "$root/lean" && lake env lean "$here/PathLanes.lean" && lake env lean "$here/SubpixelBounds.lean" && lake env lean "$here/ProjectionBounds.lean" && lake env lean "$here/BMSadSlice.lean")
 python3 "$here/verify_bm_words.py" "$work/aarch64/lib/libopencv_calib3d.so.412" "$work/bm/libopencv_calib3d.so.412"
 lib="$work/approx/aarch64/project.so"
 proofs="$work/approx/proofs"

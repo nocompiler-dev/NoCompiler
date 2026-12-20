@@ -9,10 +9,11 @@ mkdir -p "$out"
 export NOCOMPILER_LEAN_DIR="$root/lean"
 # Build the existing sound evaluator/relational proof environment and model lemmas.
 (cd "$root/lean" && lake build NoCompiler.ISA.AArch64.Rel.SoundVecInterp NoCompiler.ISA.AArch64.Rel.ExactVec NoCompiler.Rel.Approx.IntegerBounds)
-(cd "$root/lean" && lake env lean --root="$here/../approx" -o "$out/StereoSubpixelBounds.olean" "$here/../approx/StereoSubpixelBounds.lean" && lake env bash -c 'export LEAN_PATH="$1:$LEAN_PATH"; lean "$2"' _ "$out" "$here/AggregationBounds.lean" && lake env bash -c 'export LEAN_PATH="$1:$LEAN_PATH"; lean "$2"' _ "$out" "$here/SelectionMargins.lean" && lake env lean "$here/MachineLanes.lean" && lake env lean "$here/LosslessNarrow.lean" && lake env lean "$here/../approx/BMSadSlice.lean") > "$out/lean.txt"
+(cd "$root/lean" && lake env lean --root="$here/../approx" -o "$out/SubpixelBounds.olean" "$here/../approx/SubpixelBounds.lean" && lake env bash -c 'export LEAN_PATH="$1:$LEAN_PATH"; lean "$2"' _ "$out" "$here/AggregationBounds.lean" && lake env bash -c 'export LEAN_PATH="$1:$LEAN_PATH"; lean "$2"' _ "$out" "$here/SelectionMargins.lean" && lake env lean "$here/MachineLanes.lean" && lake env lean "$here/LosslessNarrow.lean" && lake env lean "$here/../approx/BMSadSlice.lean") > "$out/lean.txt"
 for slice in bounds control left_schedule right_schedule; do
     (cd "$root/lean" && lake env lean "$here/../certs/$slice.lean")
 done > "$out/exact-slices-kernel.txt"
+"$here/../verify_bm.sh" "$work/integrated/bm/libopencv_calib3d.so.412" > "$out/bm-loop.txt"
 python3 "$here/../approx/verify_bm_words.py" "$work/aarch64/lib/libopencv_calib3d.so.412" "$work/integrated/bm/libopencv_calib3d.so.412" > "$out/bm-words.txt"
 # Check the exact encoded words referenced by MachineLanes.lean in the measured ELF.
 python3 - "$here/.." "$work/integrated/combined/libopencv_calib3d.so.412" <<'PY' > "$out/machine-words.txt"

@@ -13,6 +13,7 @@ for name in bounds control general left_schedule right_schedule reproject_scalar
 done
 lean "+$toolchain" "$here/LaneIdentities.lean"
 
+"$here/verify_bm.sh"
 mkdir -p "$work/proofs"
 if [ "${ATTEMPT_LOOPS:-0}" = 1 ]; then
     for name in bt_shift bt_loop left_top right bm_short_a; do

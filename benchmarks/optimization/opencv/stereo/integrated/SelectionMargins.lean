@@ -1,10 +1,10 @@
-import StereoSubpixelBounds
+import SubpixelBounds
 
 /-! Conditional OpenCV 3WAY final-selection contracts. Even a certified integer
 argmin does not imply a certified consistency mask: cost margins, subpixel
 sign/zero and right-map collision decisions all matter. -/
 namespace StereoIntegrated.Selection
-open NoCompiler.Rel.Approx.IntegerBounds Stereo.Subpixel
+open NoCompiler.Rel.Approx.IntegerBounds StereoApprox
 
 def curvature (l c r : Int) : Int := max (l+r-2*c) 1
 def numerator (l c r : Int) : Int := 16*(l-r)+curvature l c r

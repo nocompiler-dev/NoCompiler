@@ -1,0 +1,11 @@
+Merged branch replay:
+- Lean build: 2006 jobs completed; UABD and FDIV positive/zero/tight tolerance checks.
+- Parent prove.sh: succeeded (six ELF-region receipts plus decoded BM loop proofs and complete byte audit).
+- approx/prove.sh: succeeded (two FP32 function receipts, local bounds and relational SAD arithmetic).
+- integrated/verify.sh: succeeded (six exact-region receipts, two FP32 function receipts, decoded BM proofs linked to integrated ELF, local aggregation/selection and narrowing theorems).
+- integrated/verify_schedules.sh: succeeded (four relocated ELF-region receipts).
+- All 16 region and four function receipts accepted, with their actual ELF hashes rechecked.
+- approx/review_core_proofs.sh: exit 0; two decoder tests, 192 SAD SIMD, 2120 FP SIMD and 222 width-conversion QEMU cases. Mixed four-lane and row attempts explicitly rejected; integrated mixed scalar attempt also rejected.
+- review_regressions.sh: exit 0 with SYSROOT and OPENCV_SOURCE set; 12 mapped-ELF trials and injected error negatives passed. The chained invocation without SYSROOT stopped at the required environment variable, before any benchmark; the separately configured invocation passed.
+- differential.sh bm: exit 0, all 18 input configurations byte-identical.
+- Benchmark artifact recheck: 106 recorded trials, nine unchanged actual calib3d hashes, unchanged project.so hash. No full-frame performance rerun.

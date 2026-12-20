@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Approx.IntegerBounds
-import StereoSubpixelBounds
+import SubpixelBounds
 import Std.Tactic.BVDecide
 
 /-! Arithmetic contract for the actual opt-in 3WAY byte-state aggregation.
@@ -85,7 +85,7 @@ end StereoIntegrated
 #print axioms StereoIntegrated.three_direction_unary
 
 namespace StereoIntegrated
-open NoCompiler.Rel.Approx.IntegerBounds Stereo.Subpixel
+open NoCompiler.Rel.Approx.IntegerBounds StereoApprox
 
 /-- Removing a common factor of 16 preserves the integer SIMD uniqueness
 threshold. The denominator is positive for uniqueness ratios in [0,99]. -/

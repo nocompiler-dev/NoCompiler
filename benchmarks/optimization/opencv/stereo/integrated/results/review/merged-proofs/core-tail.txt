@@ -1,0 +1,35 @@
+      1e2e0484 upstream: nop_not_printed | llvm: fccmp s4, s14, #4, eq
+      1e601802 upstream: nop_not_printed | llvm: fdiv d2, d0, d0
+      1e611001 upstream: nop_not_printed | llvm: fmov d1, #3.00000000
+      1e611a00 upstream: nop_not_printed | llvm: fdiv d0, d16, d1
+  upstream decodes, LLVM does not (outside the printer): 73
+      0e20d808 upstream: nop_not_printed | llvm: -
+      0e20fa00 upstream: nop_not_printed | llvm: -
+      0ea05800 upstream: nop_not_printed | llvm: -
+      1e212004 upstream: nop_not_printed | llvm: -
+      1e216040 upstream: nop_not_printed | llvm: -
+      1e21aa01 upstream: nop_not_printed | llvm: -
+      1e252004 upstream: nop_not_printed | llvm: -
+      1e262001 upstream: nop_not_printed | llvm: -
+      1e286200 upstream: nop_not_printed | llvm: -
+      1e460800 upstream: nop_not_printed | llvm: -
+      1e659800 upstream: nop_not_printed | llvm: -
+      1ea40408 upstream: nop_not_printed | llvm: -
+test a64_decoders_agree_on_field_variants ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.91s
+
+     Running tests/a64_vfp.rs (/tmp/nocompiler-build/target/debug/build/nocompiler-typed/c73f0b27846b95cd/out/a64_vfp-c73f0b27846b95cd)
+
+running 3 tests
+AArch64 SAD integer SIMD: 192 QEMU cases
+test a64_sad_vector_instructions_match_qemu ... ok
+AArch64 FP width conversion: 222 QEMU cases
+test a64_fp_width_conversion_matches_qemu ... ok
+a64 vfp: 2120 cases (530 instructions × 4 random states), 0 disagree
+test a64_vfp_semantics_match_qemu ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.08s
+
+optional proof attempt project-mixed.json: exit 1, unknown/reject
+optional proof attempt project-row-mixed.json: exit 1, unknown/reject
