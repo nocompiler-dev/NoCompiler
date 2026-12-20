@@ -1,0 +1,1 @@
+Default/unsupported hashes equal; compact and padded supported hashes equal; 28 stripe audits in range

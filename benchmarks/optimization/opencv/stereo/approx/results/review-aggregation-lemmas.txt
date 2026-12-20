@@ -1,0 +1,23 @@
+'StereoIntegrated.byte_step' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ StereoIntegrated.byte_step._native.bv_decide.ax_1_5]
+'StereoIntegrated.scaled_sum' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ StereoIntegrated.scaled_sum._native.bv_decide.ax_1_5]
+'StereoIntegrated.scaled_path_error' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StereoIntegrated.three_direction_margin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StereoIntegrated.three_direction_unary' depends on axioms: [propext, Quot.sound]
+'StereoIntegrated.scale_threshold' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StereoIntegrated.scale_subpixel' depends on axioms: [propext, Quot.sound]
+'StereoIntegrated.scale_threshold_range' depends on axioms: [propext, Quot.sound]
+'StereoIntegrated.corrected_candidate_span' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StereoIntegrated.rounded_penalty' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StereoIntegrated.corrected_three_margin' depends on axioms: [propext, Quot.sound]
+'StereoIntegrated.spread_cap' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StereoIntegrated.bt_range' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StereoIntegrated.gray_bt_range' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StereoIntegrated.raw_5x5_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StereoIntegrated.uniqueness_margin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StereoIntegrated.collision_margin' depends on axioms: [propext, Quot.sound]

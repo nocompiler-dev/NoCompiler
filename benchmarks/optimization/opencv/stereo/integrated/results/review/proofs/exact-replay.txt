@@ -1,0 +1,6 @@
+NOCOMPILER_AXIOMS {"axioms":["propext","Classical.choice","Quot.sound"],"theorem":"RelCheck.full_observations"}
+NOCOMPILER_AXIOMS {"axioms":["propext","Classical.choice","Quot.sound"],"theorem":"RelCheck.full_observations"}
+NOCOMPILER_AXIOMS {"axioms":["propext","Classical.choice","Quot.sound"],"theorem":"RelCheck.full_observations"}
+NOCOMPILER_AXIOMS {"axioms":["propext","Classical.choice","Quot.sound"],"theorem":"RelCheck.full_observations"}
+NOCOMPILER_AXIOMS {"axioms":["propext","Classical.choice","Quot.sound"],"theorem":"RelCheck.full_observations"}
+NOCOMPILER_AXIOMS {"axioms":["propext","Classical.choice","Quot.sound"],"theorem":"RelCheck.full_observations"}

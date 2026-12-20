@@ -519,3 +519,37 @@ fn a64_fp_width_conversion_matches_qemu() {
     driver.quit();
     eprintln!("AArch64 FP width conversion: {} QEMU cases", words.len());
 }
+
+/// Integer NEON instructions in the StereoBM SAD patch, using the same
+/// register/FPSR differential oracle as the vector floating-point tests.
+#[test]
+fn a64_sad_vector_instructions_match_qemu() {
+    let Some(bin) = setup() else {
+        oracle::skipped("needs clang, ld.lld, llvm-mc, qemu-aarch64-static and a built lean/");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let mut rng = Rng(0x71ea_2f15_0fd5_b97a);
+    let mut words = Vec::new();
+    let mut states = Vec::new();
+    for word in [0x6e30_74f0, 0x2e31_2214, 0x6e31_2210] {
+        for i in 0..64 {
+            let mut regs = random_regs(&mut rng);
+            // Explicit unsigned boundary and lane ordering, including input/destination aliasing.
+            if i < 8 {
+                regs[7] = u128::from_le_bytes(std::array::from_fn(|lane| (lane * 17) as u8));
+                regs[16] = u128::from_le_bytes(std::array::from_fn(|lane| 255 - (lane * 17) as u8));
+                regs[17] = u128::from_le_bytes(std::array::from_fn(|lane| (lane * 13 + i) as u8));
+            }
+            words.push(word);
+            states.push(regs);
+        }
+    }
+    let expected = qemu_run(tmp.path(), &words, &states);
+    let mut driver = Driver::start(&bin);
+    for (k, (&word, state)) in words.iter().zip(&states).enumerate() {
+        assert_eq!(lean_run(&mut driver, word, state), expected[k], "case {k}, {word:08x}");
+    }
+    driver.quit();
+    eprintln!("AArch64 SAD integer SIMD: {} QEMU cases", words.len());
+}

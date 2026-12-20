@@ -1,0 +1,10 @@
+/tmp/nc-stereo-1000/review-core/BmNoSearch.lean:58:89: error: Tactic `native_decide` evaluated that the proposition
+  ExactVec.check (original false) (body false) (entry false) (patched false) (body false) (entry false)
+      (certificate false) observed =
+    true
+is false
+/tmp/nc-stereo-1000/review-core/BmNoSearch.lean:61:85: error: Tactic `native_decide` evaluated that the proposition
+  ExactVec.check (original true) (body true) (entry true) (patched true) (body true) (entry true) (certificate true)
+      observed =
+    true
+is false

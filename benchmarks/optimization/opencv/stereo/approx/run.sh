@@ -11,10 +11,16 @@ if [ "$arch" = aarch64 ] && [ "${NATIVE_AARCH64:-0}" != 1 ]; then
     runner=(qemu-aarch64-static -L "${SYSROOT:?set SYSROOT}")
 fi
 run() {
+    local -a check=()
+    if [[ "$mode" != path ]]; then
+        check=(python3 "$here/../loaded_calib3d.py" --expected "${lib_path%%:*}/libopencv_calib3d.so.412")
+        if [[ "$lib_path" != "$lib" ]]; then check+=(--baseline "$lib/libopencv_calib3d.so.412"); fi
+        check+=(--projection-frames "$(( ${REPS:-2} + 1 ))" --)
+    fi
     if [ "${#runner[@]}" -gt 0 ]; then
-        "${runner[@]}" -E "LD_LIBRARY_PATH=$lib_path" "$@"
+        "${check[@]}" "${runner[@]}" -E "LD_LIBRARY_PATH=$lib_path" "$@"
     else
-        LD_LIBRARY_PATH="$lib_path" "$@"
+        LD_LIBRARY_PATH="$lib_path" "${check[@]}" "$@"
     fi
 }
 lib_path=$lib

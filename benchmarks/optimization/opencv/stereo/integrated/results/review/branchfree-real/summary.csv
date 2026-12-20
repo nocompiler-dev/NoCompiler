@@ -1,0 +1,4 @@
+D,variant,repetitions,match_median_ms,projection_median_ms,total_median_ms,total_min_ms,total_max_ms,reference,reference_median_ms,ratio_of_medians,paired_ratio_min,paired_ratio_max,vs_sgbm_baseline_ratio
+128,agg8_fused_branchfree,1,709.7700,89.7210,799.4920,799.4920,799.4920,baseline,974.8150,1.2193,1.2193,1.2193,1.2193
+128,agg8_padded_plain_f32,1,631.4890,95.6610,727.1500,727.1500,727.1500,baseline,974.8150,1.3406,1.3406,1.3406,1.3406
+128,baseline,1,674.4350,300.3800,974.8150,974.8150,974.8150,baseline,974.8150,1.0000,1.0000,1.0000,1.0000

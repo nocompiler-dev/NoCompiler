@@ -1,14 +1,14 @@
 import NoCompiler.Rel.Approx.Diff
 
-/-!
-Reusable error contracts when a shared reciprocal is multiplied into several
-coordinates, and for propagating disparity error through a positive depth
-denominator. No independence of rounding errors is assumed.
--/
-namespace NoCompiler.Rel.Approx
-open NoCompiler.FP
+/-! Canonical-Q projection and depth contracts, using the existing rounding
+lemmas. Diff.recipCongr handles direct division versus reciprocal multiplication
+in one precision. This benchmark compares reciprocal multiplication across
+precisions explicitly; the elementary multiplication error bound below is a
+local proof helper. -/
+namespace Stereo.Projection
+open NoCompiler.Rel.Approx NoCompiler.FP
 
-theorem reciprocal_mul_error (n inv r out N eR eM : Rat)
+private theorem reciprocal_mul_error (n inv r out N eR eM : Rat)
     (hn : n.abs ≤ N) (hr : (r-inv).abs ≤ eR)
     (hm : (out-n*r).abs ≤ eM) :
     (out-n*inv).abs ≤ eM+N*eR := by
@@ -16,19 +16,6 @@ theorem reciprocal_mul_error (n inv r out N eR eM : Rat)
     rw [show n*r-n*inv = n*(r-inv) by grind, abs_mul']
     exact mul_le_mul' hn hr (abs_nonneg' _) (abs_nonneg' _)
   exact Rat.le_trans (abs_sub_tri out (n*r) (n*inv)) (by grind)
-
-theorem reciprocal_pair_error (n inv r1 r2 out1 out2 N e1 e2 f1 f2 : Rat)
-    (hn : n.abs ≤ N)
-    (hr1 : (r1-inv).abs ≤ e1) (hr2 : (r2-inv).abs ≤ e2)
-    (hm1 : (out1-n*r1).abs ≤ f1) (hm2 : (out2-n*r2).abs ≤ f2) :
-    (out1-out2).abs ≤ f1+N*e1+f2+N*e2 := by
-  have h1 := reciprocal_mul_error n inv r1 out1 N e1 f1 hn hr1 hm1
-  have h2 := reciprocal_mul_error n inv r2 out2 N e2 f2 hn hr2 hm2
-  have hs : (n*inv-out2).abs = (out2-n*inv).abs := by
-    rw [show n*inv-out2 = -(out2-n*inv) by grind, abs_neg']
-  have ht := abs_sub_tri out1 (n*inv) out2
-  rw [hs] at ht
-  grind
 
 /-- If both disparity denominators are at least m>0, the depth error caused
     by disparity error δ is at most |B| δ / m², independently of the
@@ -55,10 +42,10 @@ theorem depth_error (B d d' m δ : Rat)
     (Rat.mul_nonneg (abs_nonneg' _) (abs_nonneg' _))
     (Rat.le_of_lt (Rat.inv_pos.2 (Rat.mul_pos hd0 hd0')))
 
-end NoCompiler.Rel.Approx
+end Stereo.Projection
 
-namespace NoCompiler.Rel.Approx
-open NoCompiler.FP Arm64
+namespace Stereo.Projection
+open NoCompiler.Rel.Approx NoCompiler.FP Arm64
 
 /-- Literal IEEE one, in the precision used by a scalar or a vector lane. -/
 def fpOne (dbl : Bool) : BitVec (fmtOf dbl).width :=
@@ -125,10 +112,10 @@ theorem reciprocalProduct_near (dbl : Bool) (n w : BitVec (fmtOf dbl).width)
   refine ⟨out, hout, Rat.le_trans hmul ?_⟩
   cases dbl <;> decide +kernel
 
-end NoCompiler.Rel.Approx
+end Stereo.Projection
 
-namespace NoCompiler.Rel.Approx
-open NoCompiler.FP Arm64
+namespace Stereo.Projection
+open NoCompiler.Rel.Approx NoCompiler.FP Arm64
 
 def project64to32 (n w : BitVec 32) : BitVec 32 :=
   let n64 := (fpConvert fpFormat32 fpFormat64 .RNE n).1
@@ -208,4 +195,4 @@ theorem projection_precision_bound (n w : BitVec 32) {N W : Rat}
   have hc : (1/100000 : Rat)+3/1000000000000+3/100000000000+3/100000 ≤ 1/10000 := by decide +kernel
   grind
 
-end NoCompiler.Rel.Approx
+end Stereo.Projection

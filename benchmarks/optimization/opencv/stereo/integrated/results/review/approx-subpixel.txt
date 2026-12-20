@@ -1,0 +1,16 @@
+NC_CALIB3D_LOADED=/tmp/nc-stereo-1000/approx/aarch64/subpixel/libopencv_calib3d.so.412
+NC_CALIB3D_MAPPED=0:33:1009419
+projection-check,frame=-1,admitted-errors=0,exact-errors=0,invalid-errors=0,nonfinite-errors=0,fallback-errors=0,block-errors=0,expected-fallback=124865,count-match=1,max-finite-error=1.52587891e-05
+projection-check,frame=0,admitted-errors=0,exact-errors=0,invalid-errors=0,nonfinite-errors=0,fallback-errors=0,block-errors=0,expected-fallback=124865,count-match=1,max-finite-error=1.52587891e-05
+NC_CALIB3D_SHA256=a409f73c3bc2f738c2d75672772ac715cad945709b38bafecd77e30da5494a67
+slant,2592,1944,64,4,1,123,0,1862.093,1355.599,397.693,223.958,124865,0.000
+error,slant,2592,1944,64,124490,1.34471422e-07,1.90734863e-06,1.52587891e-05,1.19183346e-07,987,0,1.68961407e-07,3.81469727e-06,7.62939453e-06,1.19060276e-07,329,0,0,0,0,0,987,0
+NC_CALIB3D_LOADED=/tmp/nc-stereo-1000/approx/aarch64/subpixel/libopencv_calib3d.so.412
+NC_CALIB3D_MAPPED=0:33:1009419
+projection-check,frame=-1,admitted-errors=0,exact-errors=0,invalid-errors=0,nonfinite-errors=0,fallback-errors=0,block-errors=0,expected-fallback=124865,count-match=1,max-finite-error=1.52587891e-05
+projection-check,frame=0,admitted-errors=0,exact-errors=0,invalid-errors=0,nonfinite-errors=0,fallback-errors=0,block-errors=0,expected-fallback=124865,count-match=1,max-finite-error=1.52587891e-05
+NC_CALIB3D_SHA256=a409f73c3bc2f738c2d75672772ac715cad945709b38bafecd77e30da5494a67
+slant,2592,1944,64,4,1,123,0,2018.844,1354.351,397.860,226.133,124865,0.000
+error,slant,2592,1944,64,124490,1.33725845e-07,1.90734863e-06,1.52587891e-05,1.19105726e-07,987,0,1.67528157e-07,3.81469727e-06,3.81469727e-06,1.18017202e-07,329,0,0,0,0,0,987,0
+pixels,valid_pairs,invalid_mismatch,changed,disp_mean_px,disp_p99_px,disp_max_px,depth_pairs,ill_conditioned_pairs,depth_mean,depth_p99,depth_max
+5038848,4914358,0,472366,0.01337904920642737,0.1875,0.25,4913983,375,0.023616203536754997,0.24198427102238362,14.117647058823536

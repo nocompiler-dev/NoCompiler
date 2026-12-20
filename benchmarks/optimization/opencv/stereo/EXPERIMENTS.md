@@ -408,7 +408,8 @@ generated machine code, re-disassemble and rederive patches and proofs.
 
 ```sh
 # Profile native, single thread. Use stderr for raw PC samples.
-STEREO_PROFILE=1 "$STEREO_WORK/host/stereo-bench" 2592 1944 128 2 1 4 1 123 - \
+STEREO_PROFILE=1 python3 loaded_calib3d.py --expected "$STEREO_WORK/host/lib/libopencv_calib3d.so.412" -- \
+  "$STEREO_WORK/host/stereo-bench" 2592 1944 128 2 1 4 1 123 - \
   > "$STEREO_WORK/profile.csv" 2> "$STEREO_WORK/profile.samples"
 python3 profile_summary.py "$STEREO_WORK/host/lib/libopencv_calib3d.so" "$STEREO_WORK/profile.samples"
 
@@ -416,7 +417,8 @@ python3 profile_summary.py "$STEREO_WORK/host/lib/libopencv_calib3d.so" "$STEREO
 LLVM_MCA=llvm-mca python3 measure_mca.py "$STEREO_WORK/windows"
 
 # Small guest trace; do not use this run's wall time for performance.
-qemu-aarch64-static -d in_asm,exec,nochain -D "$STEREO_WORK/trace.log" \
+python3 loaded_calib3d.py --expected "$STEREO_WORK/aarch64/lib/libopencv_calib3d.so.412" -- \
+  qemu-aarch64-static -d in_asm,exec,nochain -D "$STEREO_WORK/trace.log" \
   -L "$SYSROOT" -E LD_LIBRARY_PATH="$STEREO_WORK/aarch64/lib" \
   "$STEREO_WORK/aarch64/stereo-bench" 96 32 64 2 1 1 1 123 -
 python3 trace_counts.py "$STEREO_WORK/trace.log" "$STEREO_WORK/windows" orig
@@ -424,7 +426,7 @@ python3 trace_counts.py "$STEREO_WORK/trace.log" "$STEREO_WORK/windows" orig
 # Build NoCompiler's Lean library in the repository or provide LEAN_CACHE.
 # Replay explicit-exit theorems and lane-level identities.
 ./prove.sh
-# Optional full-loop check attempts and actual ELF-binding proof replays.
+# Optional full-loop check attempts (the proven ELF replays above are mandatory by default).
 ATTEMPT_LOOPS=1 ./prove.sh
 ```
 
@@ -442,3 +444,5 @@ SHA-256 hashes identify the exact ELFs used in the measurements.
 ## Approximate optimization follow-up
 
 See [error-bounded stereo experiments](approx/README.md) for the measured reduced-precision path, subpixel and reprojection variants and proof scope.
+
+The reviewed runners require the requested `libopencv_calib3d.so.412`, reject a baseline copy mislabeled as a variant, and verify the actual loaded dynamic symbols, executable mapping device/inode and ELF SHA-256. Proven replay receipts are checked by `replay_proof.py`; a failed or non-proved receipt makes the replay fail. `ATTEMPT_LOOPS=1` adds explicitly optional attempts, and `REPLAY_ELF=0` selects kernel-slice-only replay. See [reviewed integration](integrated/REVIEW.md).

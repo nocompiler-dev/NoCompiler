@@ -1,0 +1,11 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running tests/a64_vfp.rs (/tmp/nc-stereo-1000/approx/cargo-target/debug/build/nocompiler-typed/c73f0b27846b95cd/out/a64_vfp-c73f0b27846b95cd)
+
+running 2 tests
+AArch64 FP width conversion: 222 QEMU cases
+test a64_fp_width_conversion_matches_qemu ... ok
+a64 vfp: 2120 cases (530 instructions × 4 random states), 0 disagree
+test a64_vfp_semantics_match_qemu ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 42.81s
+

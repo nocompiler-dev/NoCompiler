@@ -1,0 +1,6 @@
+'Stereo.BMSad.machineArithmetic' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ Stereo.BMSad.laneValues._native.bv_decide.ax_1_6,
+ Stereo.BMSad.sx_bounded._native.bv_decide.ax_1_6]
+'Stereo.BMSad.sadWindowUpdate' depends on axioms: [propext, Classical.choice, Quot.sound]

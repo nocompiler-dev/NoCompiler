@@ -1,0 +1,4 @@
+round,order,scene,width,height,D,variant,match_ms,projection_ms,total_ms,fallback_pixels,disp_hash,xyz_hash,loaded_calib3d_path,loaded_calib3d_sha256,loaded_calib3d_inode
+0,0,slant,2592,1944,64,agg8_narrow_coverage,6362.775,258.876,6621.651,124862,3f69a0aaf5d5a8b2,37e71ee57012b963,/tmp/nc-stereo-1000/integrated/narrow-coverage/libopencv_calib3d.so.412,94d6fdcbaa72012618b7f02346f4fef13aef2a34828c8b49e039d6c83c6c7ab9,0:33:1044882
+0,0,slant,2592,1944,128,agg8_narrow_coverage,11821.919,280.911,12102.830,249364,1e16311dac8ff1ce,92aebca39de5f82c,/tmp/nc-stereo-1000/integrated/narrow-coverage/libopencv_calib3d.so.412,94d6fdcbaa72012618b7f02346f4fef13aef2a34828c8b49e039d6c83c6c7ab9,0:33:1044882
+0,0,slant,2592,1944,256,agg8_narrow_coverage,22568.361,332.142,22900.503,498479,33ef76090577f9f2,8cbb97b5ee2a9e60,/tmp/nc-stereo-1000/integrated/narrow-coverage/libopencv_calib3d.so.412,94d6fdcbaa72012618b7f02346f4fef13aef2a34828c8b49e039d6c83c6c7ab9,0:33:1044882

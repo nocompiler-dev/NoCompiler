@@ -1,0 +1,6 @@
+warning: NoCompiler/ISA/AArch64/Rel/Main.lean:83:29: `if_pos` has been deprecated: Use `ite_eq_left` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵p̵o̵s̵i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
+Build completed successfully (374 jobs).
+optional proof attempt project-mixed-attempt.json: exit 1, unknown/reject

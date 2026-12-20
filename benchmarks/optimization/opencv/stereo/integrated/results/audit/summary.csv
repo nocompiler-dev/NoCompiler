@@ -1,0 +1,4 @@
+D,processed_with_overlap,certified,certified_fraction,coarse_margin_certified,spread_certified,uncertain,range_violations,wrong_certificates,integer_winner_changes,cost_bound_violations,max_cost_error,output_bytes_equal
+64,5308800,2508,0.00047242314647377937,0,2508,5306292,0,0,1534,0,151,1
+128,5174400,2236,0.0004321273964131107,0,2236,5172164,0,0,2682,0,155,1
+256,4905600,1167,0.0002378913894324853,0,1167,4904433,0,0,5211,0,252,1

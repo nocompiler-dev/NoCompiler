@@ -1,0 +1,7 @@
+NOCOMPILER_AXIOMS {"axioms":["propext","Classical.choice","Quot.sound"],"theorem":"RelCheck.full_observations"}
+NOCOMPILER_AXIOMS {"axioms":["propext","Classical.choice","Quot.sound"],"theorem":"RelCheck.full_observations"}
+NOCOMPILER_AXIOMS {"axioms":["propext","Classical.choice","Quot.sound"],"theorem":"RelCheck.full_observations"}
+NOCOMPILER_AXIOMS {"axioms":["propext","Classical.choice","Quot.sound"],"theorem":"RelCheck.full_observations"}
+NOCOMPILER_AXIOMS {"axioms":["propext","Classical.choice","Quot.sound"],"theorem":"RelCheck.full_observations"}
+NOCOMPILER_AXIOMS {"axioms":["propext","Classical.choice","Quot.sound"],"theorem":"RelCheck.full_observations"}
+proof replay failed: /tmp/nc-stereo-1000/proofs/general-linked.json: Command '['/home/ec2-user/Dev/NoCompiler/target/release/nocompiler', 'equiv', 'prove', '/tmp/nc-stereo-1000/aarch64/lib/libopencv_calib3d.so.4.12.0:0x16d070:0x16d080', '/tmp/nc-stereo-1000/schedules/libopencv_calib3d.so.412:0x16d070:0x16d080', '--full-observations', '--cert', '/tmp/nc-stereo-1000/proofs/general.rel', '--timeout', '180', '--keep', '/tmp/nc-stereo-1000/proofs/general-linked']' returned non-zero exit status 5.

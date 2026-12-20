@@ -13,6 +13,8 @@ for line in subprocess.check_output(["llvm-nm","-S","-C",sys.argv[1]],text=True)
 hist = collections.Counter()
 with open(sys.argv[2]) as stream:
     for line in stream:
+        if line.startswith(("NC_CALIB3D_LOADED=", "NC_CALIB3D_MAPPED=", "NC_CALIB3D_SHA256=")):
+            continue
         path,addr,count = line.strip().split(",")
         address = int(addr,16)
         name = path.rsplit("/",1)[-1]

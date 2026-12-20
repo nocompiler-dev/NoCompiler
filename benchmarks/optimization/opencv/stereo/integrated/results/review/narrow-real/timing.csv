@@ -1,0 +1,2 @@
+round,order,scene,width,height,D,variant,match_ms,projection_ms,total_ms,fallback_pixels,disp_hash,xyz_hash,loaded_calib3d_path,loaded_calib3d_sha256,loaded_calib3d_inode
+0,0,raw,1280,800,128,agg8_narrow_coverage,2272.424,89.072,2361.496,593120,0ff0cc60331d7606,1aab06ff486f0d8b,/tmp/nc-stereo-1000/integrated/narrow-coverage/libopencv_calib3d.so.412,94d6fdcbaa72012618b7f02346f4fef13aef2a34828c8b49e039d6c83c6c7ab9,0:33:1044882

@@ -12,6 +12,7 @@
 #include <ucontext.h>
 #include <dlfcn.h>
 #include <map>
+#include "loaded_calib3d.hpp"
 
 using Clock = std::chrono::steady_clock;
 static double ms(Clock::time_point a, Clock::time_point b) {
@@ -54,6 +55,7 @@ static void printSamples() {
 }
 
 int main(int argc, char** argv) {
+    if (!reportCalib3d()) return 2;
     if (argc != 10) {
         std::fprintf(stderr,"usage: bench width height D mode threads reps channels seed output-prefix\n");
         return 2;

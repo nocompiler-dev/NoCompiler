@@ -1,0 +1,15 @@
+NC_CALIB3D_LOADED=/tmp/nc-stereo-1000/integrated/padded/libopencv_calib3d.so.412
+NC_CALIB3D_MAPPED=0:33:1022818
+agg8-disabled
+agg8-disabled
+agg8-disabled
+agg8-disabled
+agg8-disabled
+agg8-disabled
+agg8-disabled
+agg8-disabled
+agg8-disabled
+agg8-disabled
+agg8-disabled
+agg8-disabled
+NC_CALIB3D_SHA256=543c42bc4ee14f26efb67e8449fe4a9ee595bb9e45518d14e620bb3db3c2196f

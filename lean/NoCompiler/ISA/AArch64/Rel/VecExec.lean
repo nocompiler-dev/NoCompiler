@@ -296,6 +296,7 @@ def vlaneR (op e sh : Nat) (A B : BitVec 128) : BitVec 128 :=
   | 20 => bestStep false true e A B
   | 21 => bestStep true false e A B
   | 22 => bestStep true true e A B
+  | 23 => BitVec.ofNat 128 (simdLaneUInt e A - simdLaneUInt e B).natAbs
   | _ => 0
 
 /-- The lane function `f = op + 32 * size + 128 * sh` of two words: the result lane
@@ -349,6 +350,10 @@ def vlaneMM (op size : Nat) (a b : Tm) : Option Tm :=
     else if op = 20 then some (mskT e (.ite (.br .bltu a b) b a))
     else if op = 21 then some (mskT e (.ite (.br .bltu (sFlipT e b) (sFlipT e a)) b a))
     else if op = 22 then some (mskT e (.ite (.br .bltu b a) b a))
+    else if op = 23 then
+      let x := mskT e a
+      let y := mskT e b
+      some (.ite (.br .bltu x y) (.rop .sub y x) (.rop .sub x y))
     else none
   else none
 
@@ -419,7 +424,7 @@ def vNarrowShift (σ : Side) (q op : Bool) (immh : BitVec 4) (immb : BitVec 3) (
   some (narrowV σ q e rn.toNat rd.toNat fun t => vlaneT (narrowShOp op opc) size shr t (.lit 0))
 
 /-- Three-same saturating `sqadd`/`uqadd` (`00001`), `sqsub`/`uqsub` (`00101`), and
-    `smax`/`umax` (`01100`), `smin`/`umin` (`01101`). -/
+    `smax`/`umax` (`01100`), `smin`/`umin` (`01101`), and `uabd` (`01110`, u=1). -/
 def vSatSame (σ : Side) (q u : Bool) (size : BitVec 2) (rm : VReg) (opc : BitVec 5) (rn rd : VReg) :
     Option Side :=
   let e := 8 <<< size.toNat
@@ -428,6 +433,7 @@ def vSatSame (σ : Side) (q u : Bool) (size : BitVec 2) (rm : VReg) (opc : BitVe
     else if opc = 0b00101#5 ∧ ¬ (size = 3#2 ∧ q = false) then some (if u then 14 else 13)
     else if opc = 0b01100#5 ∧ size ≠ 3#2 then some (if u then 16 else 15)
     else if opc = 0b01101#5 ∧ size ≠ 3#2 then some (if u then 18 else 17)
+    else if opc = 0b01110#5 ∧ u = true ∧ size ≠ 3#2 then some 23
     else none
   sop.map fun o => wrV σ rd.toNat e (lowQ q e fun i =>
     vlaneT o size.toNat 0 (rdL σ rn.toNat e i) (rdL σ rm.toNat e i))

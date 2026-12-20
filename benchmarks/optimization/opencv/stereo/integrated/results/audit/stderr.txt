@@ -1,0 +1,15 @@
+round=0 D=64 variant=agg8_reference_audit
+agg8-reference-audit,0,1228608,769,0,769,0,0,339,0,114
+agg8-reference-audit,2,1360064,709,0,709,0,0,414,0,117
+agg8-reference-audit,3,1360064,629,0,629,0,0,399,0,127
+agg8-reference-audit,1,1360064,401,0,401,0,0,382,0,151
+round=0 D=128 variant=agg8_reference_audit
+agg8-reference-audit,0,1197504,604,0,604,0,0,618,0,155
+agg8-reference-audit,2,1325632,500,0,500,0,0,680,0,130
+agg8-reference-audit,3,1325632,618,0,618,0,0,680,0,133
+agg8-reference-audit,1,1325632,514,0,514,0,0,704,0,148
+round=0 D=256 variant=agg8_reference_audit
+agg8-reference-audit,0,1135296,339,0,339,0,0,1202,0,127
+agg8-reference-audit,2,1256768,341,0,341,0,0,1315,0,252
+agg8-reference-audit,1,1256768,227,0,227,0,0,1331,0,128
+agg8-reference-audit,3,1256768,260,0,260,0,0,1363,0,135

@@ -256,6 +256,33 @@ theorem best_eq (A B : BitVec 64) {e : Nat} (he : 1 ≤ e ∧ e ≤ 64) (isMin u
   simp only [hk]
   cases isMin <;> cases u <;> simp only [ite_true, ite_false, Bool.false_eq_true, apply_ite BitVec.toNat, zext128_toNat]
 
+/-- Unsigned absolute difference can be interpreted with a comparison and
+ordinary subtraction, avoiding an opaque lane function. -/
+theorem uabsdiff_eq (A B : BitVec 64) {e : Nat} (he : e ≤ 64) :
+    (if BitVec.ult (BitVec.ofNat 64 (A.toNat % 2 ^ e)) (BitVec.ofNat 64 (B.toNat % 2 ^ e))
+      then BitVec.ofNat 64 (B.toNat % 2 ^ e) - BitVec.ofNat 64 (A.toNat % 2 ^ e)
+      else BitVec.ofNat 64 (A.toNat % 2 ^ e) - BitVec.ofNat 64 (B.toNat % 2 ^ e)) =
+    BitVec.ofNat 64 ((BitVec.ofNat 128 (simdLaneUInt e (A.zeroExtend 128) -
+      simdLaneUInt e (B.zeroExtend 128)).natAbs).toNat % 2 ^ e) := by
+  have hpe : 2 ^ e ≤ 2 ^ 64 := Nat.pow_le_pow_right (by omega) he
+  have hx : A.toNat % 2 ^ e < 2 ^ e := Nat.mod_lt _ (Nat.two_pow_pos _)
+  have hy : B.toNat % 2 ^ e < 2 ^ e := Nat.mod_lt _ (Nat.two_pow_pos _)
+  rw [uint_zext A he, uint_zext B he, ult_ofNat (by omega) (by omega)]
+  generalize A.toNat % 2 ^ e = x at *
+  generalize B.toNat % 2 ^ e = y at *
+  apply BitVec.eq_of_toNat_eq
+  by_cases h : x < y
+  · simp only [h, decide_true, ite_true, BitVec.toNat_sub, BitVec.toNat_ofNat]
+    rw [Nat.mod_eq_of_lt (show y < 2^64 by omega), Nat.mod_eq_of_lt (show x < 2^64 by omega)]
+    have habs : (Int.ofNat x - Int.ofNat y).natAbs = y - x := by simp only [Int.ofNat_eq_natCast]; omega
+    rw [habs, show 2^64 - x + y = 2^64 + (y-x) by omega, Nat.add_mod_left]
+    simp (disch := omega) only [Nat.mod_eq_of_lt]
+  · simp only [h, decide_false, Bool.false_eq_true, ite_false, BitVec.toNat_sub, BitVec.toNat_ofNat]
+    rw [Nat.mod_eq_of_lt (show x < 2^64 by omega), Nat.mod_eq_of_lt (show y < 2^64 by omega)]
+    have habs : (Int.ofNat x - Int.ofNat y).natAbs = x - y := by simp only [Int.ofNat_eq_natCast]; omega
+    rw [habs, show 2^64 - y + x = 2^64 + (x-y) by omega, Nat.add_mod_left]
+    simp (disch := omega) only [Nat.mod_eq_of_lt]
+
 /-- The exact min/max lanes (`vlaneMM`) are upstream's lane functions. -/
 theorem vlaneMM_W (ρ : Env) {op size : Nat} (sh : Nat) (hs : size < 4) {a b t : Tm}
     (h : vlaneMM op size a b = some t) :
@@ -320,6 +347,11 @@ theorem vlaneMM_W (ρ : Env) {op size : Nat} (sh : Nat) (hs : size < 4) {a b t :
     rw [← best_eq _ _ he1 true true]
     simp only [Bool.false_eq_true, ite_false, ite_true]
     try rfl
+  by_cases h23 : op = 23
+  · subst h23; simp at h; subst h
+    rw [tm_W_ite, Tm.B_br]
+    simp only [evalBr, hm, Tm.W_rop, evalR, vlaneR]
+    exact uabsdiff_eq _ _ he
   exfalso; simp_all
 
 end NoCompiler.ISA.AArch64.Rel

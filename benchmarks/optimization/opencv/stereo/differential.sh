@@ -3,16 +3,20 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 work=${STEREO_WORK:-$here/work}
 variant=${1:-patched}
+[[ -f "$work/$variant/libopencv_calib3d.so.412" ]] || { echo "missing requested calib3d: $variant" >&2; exit 1; }
 mkdir -p "$work/differential"
 run() {
     local kind=$1 scene=$2 pad=$3
     shift 3
     local lib="$work/aarch64/lib"
-    if [ "$kind" != baseline ]; then lib="$work/$kind:$lib"; fi
+    local base="$lib/libopencv_calib3d.so.412" expected="$lib/libopencv_calib3d.so.412"
+    local -a check=(python3 "$here/loaded_calib3d.py")
+    if [ "$kind" != baseline ]; then expected="$work/$kind/libopencv_calib3d.so.412"; lib="$work/$kind:$lib"; check+=(--baseline "$base"); fi
+    check+=(--expected "$expected" --)
     local -a runner=(qemu-aarch64-static -L "${SYSROOT:?set AArch64 glibc sysroot}"
         -E "LD_LIBRARY_PATH=$lib" -E "STEREO_SCENE=$scene" -U STEREO_PAD)
     if [ "$pad" = 1 ]; then runner+=(-E STEREO_PAD=1); fi
-    "${runner[@]}" "$work/aarch64/stereo-bench" "$@" "$work/differential/$kind"
+    "${check[@]}" "${runner[@]}" "$work/aarch64/stereo-bench" "$@" "$work/differential/$kind"
 }
 compare() {
     local scene=$1 pad=$2

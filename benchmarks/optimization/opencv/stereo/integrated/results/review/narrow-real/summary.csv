@@ -1,0 +1,2 @@
+D,candidate_pixels_with_overlap,left_eligible,top_eligible,right_eligible,left_fraction,top_fraction,right_fraction,overall_fraction,wide_fallback_fraction,output_equal,integer_winner_changes,certified,certified_fraction,wrong_certificates,raw_range_violations,cost_bound_violations,max_cost_error
+128,1001088,62,1668,375,6.193261731236415e-05,0.0016661871883390871,0.0003745924434215573,0.0007009040830243362,0.9992990959169756,1,162647,0,0.0,0,0,0,674

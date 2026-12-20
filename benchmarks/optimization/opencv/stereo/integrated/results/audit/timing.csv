@@ -1,0 +1,4 @@
+round,order,scene,width,height,D,variant,match_ms,projection_ms,total_ms,fallback_pixels,disp_hash,xyz_hash
+0,0,slant,2592,1944,64,agg8_reference_audit,5557.805,271.186,5828.991,124862,24958678db2d5c39,f311d4cb8e32e8cc
+0,0,slant,2592,1944,128,agg8_reference_audit,10342.520,285.872,10628.392,249364,552edd7c7e3f75eb,fa1a314449aba223
+0,0,slant,2592,1944,256,agg8_reference_audit,18990.248,292.232,19282.480,498479,a26c7b5c8a22b16d,a48fcdf8b1cc46ea

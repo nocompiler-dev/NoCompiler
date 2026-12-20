@@ -1,0 +1,4 @@
+round,order,scene,width,height,D,variant,match_ms,projection_ms,total_ms,fallback_pixels,disp_hash,xyz_hash,loaded_calib3d_path,loaded_calib3d_sha256,loaded_calib3d_inode
+0,0,raw,1280,800,128,baseline,674.435,300.380,974.815,0,abe31530f11c9904,10427706702a0458,/tmp/nc-stereo-1000/aarch64/lib/libopencv_calib3d.so.4.12.0,dc2ce81bd85d051241545fbd77862e6a016b5888159a07e2bd239adc43b67733,0:33:979913
+0,1,raw,1280,800,128,agg8_padded_plain_f32,631.489,95.661,727.150,593120,0ff0cc60331d7606,1aab06ff486f0d8b,/tmp/nc-stereo-1000/integrated/padded/libopencv_calib3d.so.412,543c42bc4ee14f26efb67e8449fe4a9ee595bb9e45518d14e620bb3db3c2196f,0:33:1022818
+0,2,raw,1280,800,128,agg8_fused_branchfree,709.770,89.721,799.492,593120,0ff0cc60331d7606,1aab06ff486f0d8b,/tmp/nc-stereo-1000/integrated/fused-branchfree/libopencv_calib3d.so.412,54faefec6837ec2b90fa1c4503d80346a17a72e587171cb4723f3ee7597d2df1,0:33:1045223

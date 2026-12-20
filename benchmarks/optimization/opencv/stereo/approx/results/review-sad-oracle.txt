@@ -1,0 +1,10 @@
+   Compiling nocompiler-typed v0.1.5 (/home/ec2-user/Dev/nc-opencv-stereo/crates/nocompiler-typed)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.43s
+     Running tests/a64_vfp.rs (/tmp/nc-stereo-1000/approx/cargo-target/debug/build/nocompiler-typed/c73f0b27846b95cd/out/a64_vfp-c73f0b27846b95cd)
+
+running 1 test
+AArch64 SAD integer SIMD: 192 QEMU cases
+test a64_sad_vector_instructions_match_qemu ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.62s
+

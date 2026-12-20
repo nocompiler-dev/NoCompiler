@@ -1,0 +1,54 @@
+fused 000000000016b6a0 00000000000005ec t cv::SGBM3WayMainLoop::getRawMatchingCostByte(cv::BufferSGBM3Way const&, int, int, unsigned char*) const
+  16b8e4: 3ceb6921     	ldr	q1, [x9, x11]
+  16b8e8: 3dc00142     	ldr	q2, [x10]
+  16b8ec: 4e600c40     	sqadd	v0.8h, v2.8h, v0.8h
+  16b8f0: 4e612c00     	sqsub	v0.8h, v0.8h, v1.8h
+  16b8f4: 3d800140     	str	q0, [x10]
+  16b8f8: 6b1b031f     	cmp	w24, w27
+  16b8fc: 54fffe21     	b.ne	0x16b8c0 <_ZNK2cv16SGBM3WayMainLoop22getRawMatchingCostByteERKNS_14BufferSGBM3WayEiiPh+0x220>
+  16b900: 4e648400     	add	v0.8h, v0.8h, v4.8h
+  16b904: 2f0c8400     	sqshrun	v0.8b, v0.8h, #4
+  16b908: fc286a60     	str	d0, [x19, x8]
+  16b90c: 17ffffed     	b	0x16b8c0 <_ZNK2cv16SGBM3WayMainLoop22getRawMatchingCostByteERKNS_14BufferSGBM3WayEiiPh+0x220>
+  16b910: d503201f     	nop
+  16b914: d503201f     	nop
+  16b95c: d37ff90a     	lsl	x10, x8, #1
+  16b960: 3cea6b40     	ldr	q0, [x26, x10]
+  16b964: 3dc00121     	ldr	q1, [x9]
+  16b968: 4e600c20     	sqadd	v0.8h, v1.8h, v0.8h
+  16b96c: 3d800120     	str	q0, [x9]
+  16b970: 6b1b031f     	cmp	w24, w27
+  16b974: 54fffe61     	b.ne	0x16b940 <_ZNK2cv16SGBM3WayMainLoop22getRawMatchingCostByteERKNS_14BufferSGBM3WayEiiPh+0x2a0>
+  16b978: 4e648400     	add	v0.8h, v0.8h, v4.8h
+  16b97c: 2f0c8400     	sqshrun	v0.8b, v0.8h, #4
+  16b980: fc286a60     	str	d0, [x19, x8]
+  16b984: 17ffffef     	b	0x16b940 <_ZNK2cv16SGBM3WayMainLoop22getRawMatchingCostByteERKNS_14BufferSGBM3WayEiiPh+0x2a0>
+  16b988: 3dc007e4     	ldr	q4, [sp, #16]
+  16b98c: 6b1402bf     	cmp	w21, w20
+fused-branchfree 000000000016b6c0 0000000000000560 t cv::SGBM3WayMainLoop::getRawMatchingCostByte(cv::BufferSGBM3Way const&, int, int, unsigned char*) const
+  16b8cc: d37ff90b     	lsl	x11, x8, #1
+  16b8d0: 3ceb6b40     	ldr	q0, [x26, x11]
+  16b8d4: 3dc00141     	ldr	q1, [x10]
+  16b8d8: 3ceb6922     	ldr	q2, [x9, x11]
+  16b8dc: 4e600c20     	sqadd	v0.8h, v1.8h, v0.8h
+  16b8e0: 4e622c00     	sqsub	v0.8h, v0.8h, v2.8h
+  16b8e4: 3c810540     	str	q0, [x10], #16
+  16b8e8: 4e648400     	add	v0.8h, v0.8h, v4.8h
+  16b8ec: 2f0c8400     	sqshrun	v0.8b, v0.8h, #4
+  16b8f0: fc286a60     	str	d0, [x19, x8]
+  16b8f4: 91002108     	add	x8, x8, #8
+  16b8f8: b9804acb     	ldrsw	x11, [x22, #72]
+  16b8fc: b9803ecc     	ldrsw	x12, [x22, #60]
+  16b938: aa1c03e9     	mov	x9, x28
+  16b93c: d503201f     	nop
+  16b940: d37ff90a     	lsl	x10, x8, #1
+  16b944: 3cea6b40     	ldr	q0, [x26, x10]
+  16b948: 3dc00121     	ldr	q1, [x9]
+  16b94c: 4e600c20     	sqadd	v0.8h, v1.8h, v0.8h
+  16b950: 3c810520     	str	q0, [x9], #16
+  16b954: 4e648400     	add	v0.8h, v0.8h, v4.8h
+  16b958: 2f0c8400     	sqshrun	v0.8b, v0.8h, #4
+  16b95c: fc286a60     	str	d0, [x19, x8]
+  16b960: 91002108     	add	x8, x8, #8
+  16b964: b9804aca     	ldrsw	x10, [x22, #72]
+  16b968: b9803ecb     	ldrsw	x11, [x22, #60]

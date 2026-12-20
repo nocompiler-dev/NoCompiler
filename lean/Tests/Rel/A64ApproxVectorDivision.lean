@@ -42,4 +42,9 @@ theorem rel_ok : ISA.AArch64.Rel.Approx.checkA codeL DL eL codeR DR eR cert spec
 theorem approx_equiv : ISA.AArch64.Rel.Approx.ApproxEquiv codeL DL eL codeR DR eR
     originalPre originalObs spec := ISA.AArch64.Rel.Approx.checkA_sound (X := cert) rel_ok
 
+/-- A bound tighter than the checker’s certified rounding-error budget is rejected.
+This is a conservative rejection, not an assertion that every input violates it. -/
+theorem rejects_zero_tolerance : ISA.AArch64.Rel.Approx.checkA codeL DL eL codeR DR eR cert
+    { spec with eps := 0 } hint = false := by nocompiler_kernel
+
 end Tests.Rel.A64ApproxVectorDivision

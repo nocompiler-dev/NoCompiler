@@ -1,0 +1,15 @@
+ℹ [1900/2006] Replayed NoCompiler.Deployment.Linux.RV64.StackLimit
+info: NoCompiler/Deployment/Linux/RV64/StackLimit.lean:69:0: 'NoCompiler.Deployment.Linux.RV64.StackLimit.paired_copy' depends on axioms: [propext]
+Build completed successfully (2006 jobs).
+'Stereo.BMSad.machineArithmetic' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ Stereo.BMSad.laneValues._native.bv_decide.ax_1_6,
+ Stereo.BMSad.sx_bounded._native.bv_decide.ax_1_6]
+'Stereo.BMSad.sadWindowUpdate' depends on axioms: [propext, Classical.choice, Quot.sound]
+original 0x166ffc: 8 proved arithmetic words, 13 audited suffix words
+original 0x165cdc: 8 proved arithmetic words, 13 audited suffix words
+original SHA256 dc2ce81bd85d051241545fbd77862e6a016b5888159a07e2bd239adc43b67733
+patched 0x166ffc: 4 proved arithmetic words, 13 audited suffix words
+patched 0x165cdc: 4 proved arithmetic words, 13 audited suffix words
+patched SHA256 4cc42f84ccd30c814f7452befdd4266e62b39ed28720f6431ff9ea7357c6ef41

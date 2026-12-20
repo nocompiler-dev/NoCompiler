@@ -1,0 +1,15 @@
+   Compiling nocompiler-typed v0.1.5 (/home/ec2-user/Dev/nc-opencv-stereo/crates/nocompiler-typed)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.68s
+     Running tests/a64_decode.rs (/tmp/nc-stereo-1000/approx/cargo-target/debug/build/nocompiler-typed/ce4d9328a91aebec/out/a64_decode-ce4d9328a91aebec)
+
+running 2 tests
+a64 decode: 1389 distinct words, 1275 agree in all three readings; upstream classes: add:189 adds:3 adr:1 adrp:6 and:26 ands:12 b:37 b.eq:43 b.ge:1 b.gt:1 b.hi:12 b.hs:7 b.le:2 b.lo:15 b.ls:1 b.lt:15 b.ne:19 bfm:2 bic:3 bl:12 blr:4 br:3 cbnz:6 cbz:136 clz:1 crc32b:3 crc32cb:1 crc32ch:1 crc32cw:1 crc32cx:1 crc32h:1 crc32w:1 crc32x:2 csel:4 csinc:12 csneg:1 eor:13 extr:12 ldp:26 ldr:74 ldrb:46 ldrh:1 ldrsh:1 ldrsw:2 ldur:5 ldurb:3 ldurh:1 madd:9 movk:4 movn:3 movz:34 msub:1 nop:1 orn:5 orr:96 rbit:1 ret:1 rev:1 sbfm:4 sdiv:1 sdot:2 stp:38 str:44 strb:31 strh:1 stur:4 sturb:6 sturh:1 sub:65 subs:107 svc:1 tbnz:17 tbz:10 ubfm:17 udiv:1 udot:4
+  6e809462 tests/corpus/typed/a64/o3_dotprod.s +0x210170: nocompiler-arch does not decode
+      1e286200 upstream: nop_not_printed | llvm: -
+      1e460800 upstream: nop_not_printed | llvm: -
+      1e659800 upstream: nop_not_printed | llvm: -
+      1ea40408 upstream: nop_not_printed | llvm: -
+test a64_decoders_agree_on_field_variants ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.19s
+

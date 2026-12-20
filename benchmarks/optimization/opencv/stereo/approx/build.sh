@@ -19,5 +19,5 @@ for mod in core imgproc calib3d features2d flann; do includes+=(-I"$src/modules/
 "${cc[@]}" "${flags[@]}" -shared -fPIC "$here/project.cpp" -o "$dest/project.so"
 "${cc[@]}" "${flags[@]}" "${includes[@]}" "$here/bench.cpp" "$dest/project.so" \
   -L"$build/lib" -Wl,-rpath,"$build/lib" -Wl,-rpath,"$dest" \
-  -lopencv_calib3d -lopencv_imgproc -lopencv_core -o "$dest/bench"
+  -lopencv_calib3d -lopencv_imgproc -lopencv_core -ldl -o "$dest/bench"
 "${cc[@]}" "${flags[@]}" "$here/path.cpp" -o "$dest/path"

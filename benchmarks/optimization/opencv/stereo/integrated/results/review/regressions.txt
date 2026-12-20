@@ -1,0 +1,32 @@
+negative control passed: run-missing (missing requested calib3d)
+negative control passed: differential-missing (missing requested calib3d)
+negative control passed: approx-missing (No such file or directory)
+negative control passed: integrated-missing (No such file or directory)
+negative control passed: copied-baseline (requested variant resolves to unmodified baseline)
+negative control passed: loaded-wrong-elf (mapping/inode mismatch)
+negative control passed: absent-marker (expected one loaded calib3d identity)
+negative control passed: absent-projection-frames (missing or duplicate projection-check)
+negative control passed: hash-mismatch (loaded calib3d mismatch)
+NC_CALIB3D_LOADED=/tmp/nc-stereo-1000/integrated/combined/libopencv_calib3d.so.412
+NC_CALIB3D_MAPPED=0:33:1022288
+projection-check,frame=-1,admitted-errors=0,exact-errors=0,invalid-errors=0,nonfinite-errors=0,fallback-errors=0,block-errors=0,expected-fallback=12999,count-match=1,max-finite-error=7.62939453e-06
+projection-check,frame=0,admitted-errors=0,exact-errors=0,invalid-errors=0,nonfinite-errors=0,fallback-errors=0,block-errors=0,expected-fallback=12999,count-match=1,max-finite-error=7.62939453e-06
+NC_CALIB3D_SHA256=3c982aa46efb43b3f83f9deeb3ceb0c9edf6e8b00f590df66a5904733139bafb
+12.180,2.069,14.249,12999,fa87ebc44fc92d0c,e9164dca19fde375
+negative control passed: unproved-receipt (expected proved/accept)
+negative control passed: failed-replay (non-zero exit status)
+NC_CALIB3D_LOADED=/tmp/nc-stereo-1000/host/lib/libopencv_calib3d.so.4.12.0
+NC_CALIB3D_MAPPED=0:33:979505
+projection-check,frame=-1,admitted-errors=0,exact-errors=0,invalid-errors=0,nonfinite-errors=0,fallback-errors=0,block-errors=0,expected-fallback=12999,count-match=1,max-finite-error=7.62939453e-06
+projection-check,frame=0,admitted-errors=0,exact-errors=0,invalid-errors=0,nonfinite-errors=0,fallback-errors=0,block-errors=0,expected-fallback=12999,count-match=1,max-finite-error=7.62939453e-06
+NC_CALIB3D_SHA256=2c7afec6470e9bff5185e8d025ba335ccf871c073f9bf10cb99bc57ab7f12ee2
+0.945,0.109,1.054,12999,fa87ebc44fc92d0c,e9164dca19fde375
+projection-check,frame=0,admitted-errors=0,exact-errors=0,invalid-errors=0,nonfinite-errors=0,fallback-errors=0,block-errors=0,expected-fallback=3,count-match=1,max-finite-error=0
+projection-check,frame=1,admitted-errors=0,exact-errors=0,invalid-errors=0,nonfinite-errors=0,fallback-errors=0,block-errors=0,expected-fallback=3,count-match=0,max-finite-error=0
+projection negative controls passed (finite, exact, invalid, nonfinite, fallback, block, count)
+projection-check,frame=0,admitted-errors=0,exact-errors=0,invalid-errors=0,nonfinite-errors=0,fallback-errors=0,block-errors=0,expected-fallback=3,count-match=1,max-finite-error=0
+projection-check,frame=1,admitted-errors=0,exact-errors=0,invalid-errors=0,nonfinite-errors=0,fallback-errors=0,block-errors=0,expected-fallback=3,count-match=0,max-finite-error=0
+projection negative controls passed (finite, exact, invalid, nonfinite, fallback, block, count)
+integration positive control passed (12 mapped-ELF trials and repeated output bytes)
+negative control passed: integrated-fp32-error (projection exceeds contract)
+negative control passed: integrated-specialized64-error (exact specialization differs)

@@ -668,6 +668,15 @@ theorem cov_vSatSame (C : Ctx ld ρ σ s p) (q u : Bool) (size : BitVec 2) (rm o
     simp only [Option.some.injEq] at ho; subst ho
     obtain ⟨rfl, _⟩ := h
     cases u <;> exact cov_sat_ok rd (hg _ (fun A B => by simp [vlaneR, satF]) (by decide)) _
+  split at ho
+  · rename_i _ _ _ _ h
+    simp only [Option.some.injEq] at ho; subst ho
+    obtain ⟨rfl, rfl, hs⟩ := h
+    rw [show exec (.simdThreeSame q true size rm 0b01110#5 rn rd) s =
+      (s.writeVReg128 rd (zipSimdLanes q (8 <<< size.toNat) (s.readVReg128 rn) (s.readVReg128 rm)
+        (fun a b => BitVec.ofNat 128 (simdLaneUInt (8 <<< size.toNat) a - simdLaneUInt (8 <<< size.toNat) b).natAbs))).advancePC by
+      rcases bv2_cases size with rfl | rfl | rfl | rfl <;> first | exact absurd rfl hs | cases q <;> rfl]
+    exact hg _ (fun A B => rfl) (by decide)
   · cases ho
 
 theorem exec_halve (q : Bool) (size : BitVec 2) (opc rm rn rd : BitVec 5) (s : Arm64.State)
