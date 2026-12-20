@@ -42,4 +42,9 @@ theorem rel_ok : ISA.AArch64.Rel.Approx.checkA codeL DL eL codeR DR eR cert spec
 theorem approx_equiv : ISA.AArch64.Rel.Approx.ApproxEquiv codeL DL eL codeR DR eR
     originalPre originalObs spec := ISA.AArch64.Rel.Approx.checkA_sound (X := cert) rel_ok
 
+/-- The same certificate must reject a tolerance below the inferred rounding bound. -/
+theorem rejects_tight_tolerance :
+    ISA.AArch64.Rel.Approx.checkA codeL DL eL codeR DR eR cert
+      { spec with eps := 1/1000000000 } hint = false := by nocompiler_kernel
+
 end Tests.Rel.A64ApproxVectorDivision

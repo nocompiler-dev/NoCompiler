@@ -6,8 +6,10 @@ work=${STEREO_WORK:-$here/../work}
 nc=${NOCOMPILER:-nocompiler}
 export NOCOMPILER_LEAN_DIR="$root/lean"
 export LEAN_PATH="$root/lean/.lake/build/lib/lean"
-(cd "$root/lean" && lake build NoCompiler.ISA.AArch64.Rel.ApproxWitness NoCompiler.Rel.Approx.IntegerBounds NoCompiler.Rel.Approx.ReciprocalBounds Tests.Rel.A64ApproxVectorDivision)
-(cd "$root/lean" && lake env lean "$here/PathLanes.lean")
+(cd "$root/lean" && lake build NoCompiler.ISA.AArch64.Rel.ApproxWitness NoCompiler.Rel.Approx.IntegerBounds Tests.Rel.A64ApproxVectorDivision)
+for module in PathLanes SubpixelBounds ProjectionBounds; do
+    (cd "$root/lean" && lake env lean "$here/$module.lean")
+done
 lib="$work/approx/aarch64/project.so"
 proofs="$work/approx/proofs"
 mkdir -p "$proofs"
