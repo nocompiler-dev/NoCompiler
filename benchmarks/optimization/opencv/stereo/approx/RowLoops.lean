@@ -118,7 +118,7 @@ private theorem previous_outside (base : BitVec 64) (stride n i : Nat)
   rw [Nat.mod_eq_of_lt hs, Nat.mod_eq_of_lt hi']
   omega
 
-private theorem read32_preserved (a b : Arm64.Memory) (p : BitVec 64)
+theorem read32_preserved (a b : Arm64.Memory) (p : BitVec 64)
     (h : ∀ j < 4, a.read8 (p+BitVec.ofNat 64 j) = b.read8 (p+BitVec.ofNat 64 j)) :
     a.read32 p = b.read32 p := by
   unfold Arm64.Memory.read32

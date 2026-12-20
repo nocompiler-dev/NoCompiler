@@ -370,6 +370,6 @@ theorem scalar32_body_live (s : Arm64.State) (j : BitVec 5) (hj : j = 0 ∨ j = 
     simp (config := {decide := true}) only [scalar32Body, exec_cons, read_1e231843, read_1e230884, read_1e230805, read_1e230823,
       read_load_bc404543, read_load_bc404504,
       (fun t h => (frame_load_bc404543 t h).1), (fun t h => (frame_load_bc404543 t h).2.1),
-      read_reg_write, hw, hx, ite_false, ite_true]
+      read_reg_write, hw, hx, ite_false]
 
 end StereoApprox.Row
