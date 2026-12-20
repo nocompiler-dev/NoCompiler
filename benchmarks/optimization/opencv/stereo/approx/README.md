@@ -1,6 +1,6 @@
 # Error-bounded stereo experiments
 
-Second-round local pilot, same pinned OpenCV 4.12.0 and hardware as the [exact experiment](../README.md). Three opt-in experiments cover reduced-precision normalized aggregation, subpixel interpolation and canonical-Q reprojection. The default library remains unchanged. Native measurements use EPYC 9R14; AArch64 binaries use Cortex-A76 NEON at `-O3`, executed under QEMU. No physical Pi 5 timing is available.
+Second-round local pilot, same pinned OpenCV 4.12.0 and hardware as the [exact experiment](../EXPERIMENTS.md). Three opt-in experiments cover reduced-precision normalized aggregation, subpixel interpolation and canonical-Q reprojection. The default library remains unchanged. Native measurements use EPYC 9R14; AArch64 binaries use Cortex-A76 NEON at `-O3`, executed under QEMU. No physical Pi 5 timing is available.
 
 ## Reprojection — complete measured slice
 
