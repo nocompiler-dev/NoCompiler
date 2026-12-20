@@ -10,6 +10,7 @@ export LEAN_PATH="$root/lean/.lake/build/lib/lean"
 (cd "$root/lean" && lake env lean "$here/PathLanes.lean" && lake env lean "$here/SubpixelBounds.lean" && lake env lean "$here/ProjectionBounds.lean" && lake env lean "$here/BMSadSlice.lean")
 python3 "$here/verify_bm_words.py" "$work/aarch64/lib/libopencv_calib3d.so.412" "$work/bm/libopencv_calib3d.so.412"
 lib="$work/approx/aarch64/project.so"
+"$here/prove_row.sh" "$lib"
 proofs="$work/approx/proofs"
 mkdir -p "$proofs"
 args=()

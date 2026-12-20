@@ -53,18 +53,21 @@ def fpOne (dbl : Bool) : BitVec (fmtOf dbl).width :=
 theorem fpOne_val (dbl : Bool) : fpVal (fmtOf dbl) (fpOne dbl) = some 1 := by
   cases dbl <;> decide +kernel
 
-def reciprocalProduct (dbl : Bool) (n w : BitVec (fmtOf dbl).width) : BitVec (fmtOf dbl).width :=
+def reciprocalProductOrdered (dbl reciprocalFirst : Bool) (n w : BitVec (fmtOf dbl).width) : BitVec (fmtOf dbl).width :=
   let r := (fpDiv (fmtOf dbl) .RNE (fpOne dbl) w).1
-  if dbl then (fpMul (fmtOf dbl) .RNE r n).1 else (fpMul (fmtOf dbl) .RNE n r).1
+  if reciprocalFirst then (fpMul (fmtOf dbl) .RNE r n).1 else (fpMul (fmtOf dbl) .RNE n r).1
+
+def reciprocalProduct (dbl : Bool) (n w : BitVec (fmtOf dbl).width) : BitVec (fmtOf dbl).width :=
+  reciprocalProductOrdered dbl dbl n w
 
 /-- Both operations are correctly rounded using the machine model's scalar
     FP semantics. The bound covers every finite binary32/64 input satisfying
     these ranges, including cancellation and signed zero. -/
-theorem reciprocalProduct_near (dbl : Bool) (n w : BitVec (fmtOf dbl).width)
+theorem reciprocalProductOrdered_near (dbl reciprocalFirst : Bool) (n w : BitVec (fmtOf dbl).width)
     {N W : Rat} (hn : fpVal (fmtOf dbl) n = some N)
     (hw : fpVal (fmtOf dbl) w = some W)
     (hN : N.abs ≤ 1297) (hW : 9 ≤ W) :
-    ∃ out, fpVal (fmtOf dbl) (reciprocalProduct dbl n w) = some out ∧
+    ∃ out, fpVal (fmtOf dbl) (reciprocalProductOrdered dbl reciprocalFirst n w) = some out ∧
       (out-N/W).abs ≤ (if dbl then (3/1000000000000 : Rat) else 3/100000) := by
   have hwpos : 0 < W := by grind
   have hi : W⁻¹ ≤ (9 : Rat)⁻¹ := inv_anti hW (Rat.mul_pos (by decide) hwpos)
@@ -88,15 +91,15 @@ theorem reciprocalProduct_near (dbl : Bool) (n w : BitVec (fmtOf dbl).width)
   have hp : (N*r).abs ≤ 163 := by
     rw [abs_mul']
     exact Rat.le_trans (mul_le_mul' hN hrb (abs_nonneg' _) (abs_nonneg' _)) (by decide +kernel)
-  have hm : ∃ out, fpVal (fmtOf dbl) (reciprocalProduct dbl n w) = some out ∧
+  have hm : ∃ out, fpVal (fmtOf dbl) (reciprocalProductOrdered dbl reciprocalFirst n w) = some out ∧
       (out-N*r).abs ≤ uR (fmtOf dbl)*(N*r).abs+etaR (fmtOf dbl) := by
-    cases dbl
-    · simpa [reciprocalProduct] using fpMul_near _ (fmtOf_ok false) _ _ hn hrv
-        (Rat.le_trans hp (by decide +kernel))
-    · have hp' : (r*N).abs ≤ maxFin (fmtOf true) := by
-        rw [Rat.mul_comm]; exact Rat.le_trans hp (by decide +kernel)
-      simpa [reciprocalProduct, Rat.mul_comm r N] using
-        fpMul_near _ (fmtOf_ok true) _ _ hrv hn hp'
+    cases reciprocalFirst
+    · simpa [reciprocalProductOrdered] using fpMul_near _ (fmtOf_ok dbl) _ _ hn hrv
+        (Rat.le_trans hp (by cases dbl <;> decide +kernel))
+    · have hp' : (r*N).abs ≤ maxFin (fmtOf dbl) := by
+        rw [Rat.mul_comm]; exact Rat.le_trans hp (by cases dbl <;> decide +kernel)
+      simpa [reciprocalProductOrdered, Rat.mul_comm r N] using
+        fpMul_near _ (fmtOf_ok dbl) _ _ hrv hn hp'
   obtain ⟨out, hout, he⟩ := hm
   let em : Rat := if dbl then 1/1000000000000 else 1/100000
   have hem : (out-N*r).abs ≤ em := by
@@ -116,20 +119,22 @@ end StereoApprox
 namespace StereoApprox
 open NoCompiler.Rel.Approx NoCompiler.FP Arm64
 
-def project64to32 (n w : BitVec 32) : BitVec 32 :=
+def project64to32Ordered (reciprocalFirst : Bool) (n w : BitVec 32) : BitVec 32 :=
   let n64 := (fpConvert fpFormat32 fpFormat64 .RNE n).1
   let w64 := (fpConvert fpFormat32 fpFormat64 .RNE w).1
-  (fpConvert fpFormat64 fpFormat32 .RNE (reciprocalProduct true n64 w64)).1
+  (fpConvert fpFormat64 fpFormat32 .RNE (reciprocalProductOrdered true reciprocalFirst n64 w64)).1
+
+def project64to32 (n w : BitVec 32) : BitVec 32 := project64to32Ordered true n w
 
 /-- Precision reduction of the reciprocal-multiply sequence, including both
     input widenings and the final narrowing. This compares the actual modeled
     FP operations, rather than treating a floating-point division as exact.
     A conservative 1e-4 absolute coordinate tolerance is sufficient. -/
-theorem projection_precision_bound (n w : BitVec 32) {N W : Rat}
+theorem projection_precision_bound_orders (leftReciprocalFirst rightReciprocalFirst : Bool) (n w : BitVec 32) {N W : Rat}
     (hn : fpVal fpFormat32 n = some N) (hw : fpVal fpFormat32 w = some W)
     (hN : N.abs ≤ 1296) (hW : 10 ≤ W ∧ W ≤ 2560) :
-    ∃ a b, fpVal fpFormat32 (project64to32 n w) = some a ∧
-      fpVal fpFormat32 (reciprocalProduct false n w) = some b ∧
+    ∃ a b, fpVal fpFormat32 (project64to32Ordered leftReciprocalFirst n w) = some a ∧
+      fpVal fpFormat32 (reciprocalProductOrdered false rightReciprocalFirst n w) = some b ∧
       (a-b).abs ≤ 1/10000 := by
   have hwabs : W.abs ≤ 2560 := by
     rw [abs_of_nonneg (by grind)]; exact hW.2
@@ -152,8 +157,8 @@ theorem projection_precision_bound (n w : BitVec 32) {N W : Rat}
   have hw64b : 9 ≤ W64 := by
     rw [abs_le_iff] at ew'
     grind
-  obtain ⟨r64, hr64, er64⟩ := reciprocalProduct_near true _ _ hn64 hw64 hn64b hw64b
-  obtain ⟨r32, hr32, er32⟩ := reciprocalProduct_near false n w hn hw (by grind) (by grind)
+  obtain ⟨r64, hr64, er64⟩ := reciprocalProductOrdered_near true leftReciprocalFirst _ _ hn64 hw64 hn64b hw64b
+  obtain ⟨r32, hr32, er32⟩ := reciprocalProductOrdered_near false rightReciprocalFirst n w hn hw (by grind) (by grind)
   have hW64pos : 0 < W64 := by grind
   have hi : W64⁻¹ ≤ (9 : Rat)⁻¹ := inv_anti hw64b (Rat.mul_pos (by decide) hW64pos)
   have hiabs : W64⁻¹.abs ≤ 1/9 := by
@@ -193,5 +198,13 @@ theorem projection_precision_bound (n w : BitVec 32) {N W : Rat}
   rw [hs] at t3
   have hc : (1/100000 : Rat)+3/1000000000000+3/100000000000+3/100000 ≤ 1/10000 := by decide +kernel
   grind
+
+theorem projection_precision_bound (n w : BitVec 32) {N W : Rat}
+    (hn : fpVal fpFormat32 n = some N) (hw : fpVal fpFormat32 w = some W)
+    (hN : N.abs ≤ 1296) (hW : 10 ≤ W ∧ W ≤ 2560) :
+    ∃ a b, fpVal fpFormat32 (project64to32 n w) = some a ∧
+      fpVal fpFormat32 (reciprocalProduct false n w) = some b ∧
+      (a-b).abs ≤ 1/10000 :=
+  projection_precision_bound_orders true false n w hn hw hN hW
 
 end StereoApprox

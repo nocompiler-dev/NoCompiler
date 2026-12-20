@@ -1,0 +1,6 @@
+Standalone prove_row.sh: exit 0 on measured project.so.
+approx/prove.sh: exit 0; all 15 row modules, numerical negative, decoded ELF audit, existing FP32 certificates and local bounds.
+integrated/verify.sh: exit 0; all 15 row modules, both independent symbol mutation negatives, six exact region and two FP32 function receipts, BM proof and integrated mathematical lemmas.
+approx/review_core_proofs.sh: exit 0; required decoder/FP/SAD oracles, row proof, both mutation negatives, and historical optional mixed precision CLI attempts explicitly rejected.
+Actual linked projection ELF path and SHA-256 match the previously measured project.so. Wrong-architecture and missing input ELF negatives failed as required.
+No full-frame performance rerun: the merge modifies proofs, proof scripts and documentation only.

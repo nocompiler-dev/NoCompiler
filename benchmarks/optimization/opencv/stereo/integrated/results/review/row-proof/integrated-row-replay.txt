@@ -1,0 +1,60 @@
+row ELF SHA256: 2c8351cc7111ed8ce0b9c83f48c9e85e09e4ff888035ab0a0b6a7659a6144f79  /tmp/nc-stereo-1000/approx/aarch64/project.so
+project_row64: 248 bytes verified at 0x10590
+project_row32: 168 bytes verified at 0x10690
+mutation rejected: project_row64: byte mismatch at 0x105d8
+project_row64: 248 bytes verified at 0x10590
+mutation rejected: project_row32: byte mismatch at 0x106c8
+Replay ProjectionBounds
+Replay RowLanes
+Replay RowBody
+Replay RowStore
+Replay RowVector
+Replay RowScalar
+Replay RowScalarStore
+Replay RowScalarBlock
+Replay RowProgress
+Replay RowLoops
+Replay RowInvariant
+Replay RowELF
+Replay RowSetup
+Replay RowCompose
+'StereoApprox.Row.decoded_row' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ StereoApprox.Row.insertHigh._native.bv_decide.ax_1_5✝,
+ StereoApprox.Row.sub64._native.bv_decide.ax_1_5✝]
+'StereoApprox.Row.decoded_row_exit' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ StereoApprox.Row.insertHigh._native.bv_decide.ax_1_5✝,
+ StereoApprox.Row.sub64._native.bv_decide.ax_1_5✝]
+'StereoApprox.Row.decoded_row_phases' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ StereoApprox.Row.insertHigh._native.bv_decide.ax_1_5✝,
+ StereoApprox.Row.sub64._native.bv_decide.ax_1_5✝]
+'StereoApprox.Row.row_phases' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ StereoApprox.Row.insertHigh._native.bv_decide.ax_1_5✝]
+'StereoApprox.Row.row_outputs' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StereoApprox.Row.vector_phase_equiv' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StereoApprox.Row.scalar_phase_equiv' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ StereoApprox.Row.insertHigh._native.bv_decide.ax_1_5✝]
+Replay RowNegative
+'StereoApprox.Row.mixed_precision_tight_counterexample' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mixed_precision_tight_counterexample._native.native_decide.ax_1_1,
+ mixed_precision_tight_counterexample._native.native_decide.ax_1_10,
+ mixed_precision_tight_counterexample._native.native_decide.ax_1_2,
+ mixed_precision_tight_counterexample._native.native_decide.ax_1_3,
+ mixed_precision_tight_counterexample._native.native_decide.ax_1_4,
+ mixed_precision_tight_counterexample._native.native_decide.ax_1_5,
+ mixed_precision_tight_counterexample._native.native_decide.ax_1_6,
+ mixed_precision_tight_counterexample._native.native_decide.ax_1_7,
+ mixed_precision_tight_counterexample._native.native_decide.ax_1_8,
+ mixed_precision_tight_counterexample._native.native_decide.ax_1_9]
+Decoded row proofs and negative controls passed.

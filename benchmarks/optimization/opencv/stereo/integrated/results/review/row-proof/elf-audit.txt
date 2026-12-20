@@ -1,0 +1,13 @@
+2c8351cc7111ed8ce0b9c83f48c9e85e09e4ff888035ab0a0b6a7659a6144f79  /tmp/nc-stereo-1000/approx/aarch64/project.so
+ 0x000000000000001d (RUNPATH)            Library runpath: [/tmp/nc-stereo-1000/aarch64/lib:/tmp/nc-stereo-1000/approx/aarch64]
+ 0x0000000000000001 (NEEDED)             Shared library: [/tmp/nc-stereo-1000/approx/aarch64/project.so]
+project_row64: 248 bytes verified at 0x10590
+project_row32: 168 bytes verified at 0x10690
+mutation rejected: project_row64: byte mismatch at 0x105d8
+project_row64: 248 bytes verified at 0x10590
+mutation rejected: project_row32: byte mismatch at 0x106c8
+expected little-endian AArch64 ELF64
+native/wrong-architecture negative passed
+readelf: Error: '/var/tmp/nc-stereo-row-merge/missing.so': No such file
+Command '['readelf', '-sW', '/var/tmp/nc-stereo-row-merge/missing.so']' returned non-zero exit status 1.
+missing ELF negative passed

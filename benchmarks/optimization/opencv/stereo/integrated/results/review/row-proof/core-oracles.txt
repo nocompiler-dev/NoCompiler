@@ -1,0 +1,6 @@
+Build completed successfully (2006 jobs).
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.94s
+AArch64 SAD integer SIMD: 192 QEMU cases
+AArch64 FP width conversion: 222 QEMU cases
+a64 vfp: 2120 cases (530 instructions × 4 random states), 0 disagree
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.21s

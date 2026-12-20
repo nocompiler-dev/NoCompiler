@@ -13,12 +13,14 @@ export LEAN_PATH="$root/lean/.lake/build/lib/lean"
 python3 "$here/verify_bm_words.py" "$work/aarch64/lib/libopencv_calib3d.so.412" "$work/bm/libopencv_calib3d.so.412"
 (cd "$root" && NOCOMPILER_REQUIRE_ORACLES=1 cargo test --locked -p nocompiler-typed --test a64_vfp --test a64_decode -- --nocapture)
 lib="$work/approx/aarch64/project.so"
+"$here/prove_row.sh" "$lib"
 args=()
 for i in 0 4 8 12; do
     args+=(--fp-in "[x0+$i]:1296" --fp-in "[x1+$i]:10..2560" --fp-out "x2+$i")
 done
 python3 "$here/../replay_proof.py" --optional --receipt "$work/review-core/project-mixed.json" -- "$nc" equiv prove "$lib:project4_exact" "$lib:project4_approx" --target aarch64 --fp32 --approx 0.0001 "${args[@]}" --timeout 60 --keep "$work/review-core/project-mixed"
-# Actual mixed-precision row attempt. The checker currently models one output
+# Historical automatic mixed-precision row attempt (separate from the decoded proof).
+# The checker currently models one output
 # element per iteration, while the implementation emits interleaved XYZ.
 python3 "$here/../replay_proof.py" --optional --receipt "$work/review-core/project-row-mixed.json" -- "$nc" equiv prove "$lib:project_row64" "$lib:project_row32" --target aarch64 --fp32 --approx 0.0001 \
     --fp-in s0:1296 --fp-in s1:1296 --fp-trip x3:2592 --fp-trip-multiple 4 \

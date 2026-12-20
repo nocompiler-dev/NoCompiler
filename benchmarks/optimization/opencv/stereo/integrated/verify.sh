@@ -46,8 +46,9 @@ for lib in combined padded-combined; do
         --cert "$out/$lib-bounds.rel" --timeout 120 --keep "$out/$lib-bounds" || failures=$((failures+1))
 done
 # Replay the FP32 certificates against the exact project.so linked by the
-# pipeline. The whole mixed-precision row loop has no machine-code certificate.
+# pipeline, including both decoded mixed-precision row phases.
 lib="$work/approx/aarch64/project.so"
+"$here/../approx/prove_row.sh" "$lib" > "$out/project-decoded-row.txt"
 args=()
 for i in 0 4 8 12; do
     args+=(--fp-in "[x0+$i]:1296" --fp-in "[x1+$i]:10..2560" --fp-out "x2+$i")
