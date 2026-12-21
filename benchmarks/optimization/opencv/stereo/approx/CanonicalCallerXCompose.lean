@@ -128,4 +128,43 @@ theorem x_vector_scalar_exact (width : Fin 2593) (g n : Nat) (s : Arm64.State)
 
 #print axioms x_vector_scalar_exact
 
+private theorem x_vector_only_cut (width : Fin 2593) (g : Nat) (s b : Arm64.State)
+    (size : 8*(g+1)=width.val)
+    (V : ExactPhase xVectorOut 8 (g+1) (axis32 width.val) s b)
+    (pc : b.pc=0x1028a88) (equal : b.regs.read 8=b.regs.read 20)
+    (status : b.status=s.status) :
+    let t := execWords callerXVectorTailWords b
+    (∀ j<width.val, t.mem.read32 (xVectorOut s+BitVec.ofNat 64 (4*j))=axis32 width.val j) ∧
+    (∀ p, 4*width.val≤(p-xVectorOut s).toNat → t.mem.read8 p=s.mem.read8 p) ∧
+    t.pc=0x1028ab8 ∧ t.status=s.status := by
+  have A := x_vector_tail_dispatch b pc
+  dsimp only at A
+  rw [ite_eq_left equal] at A
+  refine ⟨?_,?_,A.2.2.2.2,A.2.2.1.trans status⟩
+  · intro j hj
+    rw [A.2.1]
+    exact V.outputs j (by omega)
+  · intro p hp
+    rw [A.2.1]
+    exact V.other p (by omega)
+
+theorem x_vector_only_exact (width : Fin 2593) (g : Nat) (s : Arm64.State)
+    (h : XVectorHead width.val 0 (g+1) s)
+    (size : 8*(g+1)=width.val)
+    (index : s.regs.read 8=BitVec.ofNat 64 width.val)
+    (hw : s.regs.read 20=BitVec.ofNat 64 width.val) :
+    let b := runN xVectorStep (g+1) s
+    let t := execWords callerXVectorTailWords b
+    (∀ j<width.val, t.mem.read32 (xVectorOut s+BitVec.ofNat 64 (4*j))=axis32 width.val j) ∧
+    (∀ p, 4*width.val≤(p-xVectorOut s).toNat → t.mem.read8 p=s.mem.read8 p) ∧
+    t.pc=0x1028ab8 ∧ t.status=s.status := by
+  have V := x_vector_loop_exact width.val 0 g s h
+  have E : ExactPhase xVectorOut 8 (g+1) (axis32 width.val) s (runN xVectorStep (g+1) s) := by
+    simpa only [Nat.zero_add] using V.1
+  have X : (runN xVectorStep (g+1) s).regs.read 8=(runN xVectorStep (g+1) s).regs.read 20 := by
+    rw [V.2.2.2.2.1 8 (by decide) (by decide),V.2.2.2.2.1 20 (by decide) (by decide),index,hw]
+  exact x_vector_only_cut width g s _ size E V.2.1 X V.2.2.2.1
+
+#print axioms x_vector_only_exact
+
 end StereoApprox.Canonical
