@@ -11,6 +11,10 @@ conversion uses FMA with the caller's float scale and positive-zero bias. -/
 def convertScalarWords : List (BitVec 32) := [0x1e2201e4,0x1f000484]
 def convertScalarLoopWords : List (BitVec 32) := [0x78f2780f, 0x1e2201e4, 0x1f000484, 0xbc327884, 0x91000652, 0xeb12017f, 0x54ffff41]
 
+def convertFunctionSetupWords : List (BitVec 32) := [0x2a1f03e9,0x6d4004e0,0x1e624000,0xd341fc2d,0x1e624021,0x4e040422,0xd342fcae,0x510020ca,0x93407ccb,0x9100400c,0x4e040423,0xd37ff9ad,0xd37ef5ce,0x14000007]
+
+def convertRowEntryWords : List (BitVec 32) := [0x710004df,0x5400034b,0x2a1f03ef,0x14000011]
+
 def convertVectorEntryWords : List (BitVec 32) := [0x2a0f03f0,0x937f7e0f,0x3cef6804]
 
 def convertVectorStoreWords : List (BitVec 32) := [0x8b30c88f,0xad001de6]
