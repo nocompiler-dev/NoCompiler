@@ -87,4 +87,57 @@ theorem standard_short_setup (s : Arm64.State) :
     simp
   · rw [B.2.2.2]; change s.pc+4#64+20#64 = _; bv_omega
 
+private theorem vector_exit_prefix_reg (s : Arm64.State) (ha : s.spAligned=true)
+    (hr : s.mem.canRead (s.sp+96#64) 8=true) (r : BitVec 5) (hne : r≠10) :
+    (execWords (standardVectorExitWords.take 4) s).regs.read r=s.regs.read r := by
+  rw [show standardVectorExitWords.take 4 = [0xf94033ea,0xeb1c015f,0x1e6e1009,0x54fff000] by decide,
+    exec_cons,load_prefix_count s ha hr,exec_cons,compare_prefix_count,exec_cons,reset_one,branch_row_done]
+  split <;> change (if r=10 then _ else s.regs.read r)=_ <;> rw [ite_eq_right hne]
+
+private theorem vector_exit_jump (a : Arm64.State) :
+    let b := execWords [0x17ffff4f] a
+    b.pc=a.pc+(-708#64) ∧ b.regs=a.regs ∧ b.mem=a.mem := by
+  have E : execWords [0x17ffff4f] a = a.setPC (a.pc+(-708#64)) := rfl
+  dsimp only
+  simp only [E,State.setPC,and_self]
+
+/-- Actual post-vector branch and scalar setup for a nonempty suffix. -/
+theorem standard_vector_to_scalar (s : Arm64.State) (start : Nat)
+    (hs : start<2593) (hpc : s.pc=0x158460#64)
+    (ha : s.spAligned=true) (hr : s.mem.canRead (s.sp+96#64) 8=true)
+    (hc : s.mem.read64 (s.sp+96#64)=BitVec.ofNat 64 start)
+    (hne : BitVec.ofNat 64 start≠s.regs.read 28) :
+    let t := execWords (standardVectorExitWords ++ standardScalarEntryWords.drop 1) s
+    t.pc=0x1581c0#64 ∧ t.mem=s.mem ∧
+    t.regs.read 10=BitVec.ofNat 64 start ∧
+    scalarOutBase t=s.regs.read 27+BitVec.ofNat 64 (12*start) := by
+  let a := execWords (standardVectorExitWords.take 4) s
+  let b := execWords [0x17ffff4f] a
+  have A := vector_exit_prefix s ha hr
+  have P : a.pc=0x158470#64 := by
+    rw [A.2.2.2,hc,ite_eq_right hne,hpc]; decide
+  have B := vector_exit_jump a
+  change b.pc=a.pc+(-708#64) ∧ b.regs=a.regs ∧ b.mem=a.mem at B
+  have C := standard_scalar_setup b
+  have E : execWords (standardVectorExitWords ++ standardScalarEntryWords.drop 1) s =
+      execWords (standardScalarEntryWords.drop 1) b := by
+    rw [show standardVectorExitWords = standardVectorExitWords.take 4 ++ [0x17ffff4f] by decide,
+      List.append_assoc,exec_append,exec_append]
+  have bp : b.pc=0x1581ac#64 := by rw [B.1,P]; decide
+  have br : b.regs.read 27=s.regs.read 27 := by
+    rw [B.2.1]
+    exact vector_exit_prefix_reg s ha hr 27 (by decide)
+  have bi : b.regs.read 10=BitVec.ofNat 64 start := by rw [B.2.1]; exact A.1.trans hc
+  dsimp only
+  rw [E]
+  refine ⟨by rw [C.2.2.2,bp]; decide, C.2.2.1.trans (B.2.2.trans A.2.2.1),
+    C.2.1.trans bi,?_⟩
+  unfold scalarOutBase
+  rw [C.1,br,bi]
+  have Z : ((BitVec.ofNat 64 start).truncate 32).zeroExtend 64=BitVec.ofNat 64 start := by
+    apply BitVec.eq_of_toNat_eq
+    simp [Nat.mod_eq_of_lt (show start<2^32 by omega),Nat.mod_eq_of_lt (show start<2^64 by omega)]
+  rw [Z,BitVec.ofNat_mul]
+  bv_omega
+
 end StereoApprox.Canonical
