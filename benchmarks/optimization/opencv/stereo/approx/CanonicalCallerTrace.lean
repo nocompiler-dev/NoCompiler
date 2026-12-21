@@ -54,7 +54,7 @@ theorem fallback_step_pointers (s : Arm64.State) (width height : Fin 2593)
   exact ⟨F.1,A.2.1.trans (congrArg (fun v : BitVec 64 => v+4#64) B.2.2.1),S.1.next⟩
 
 /-- Entry contract for the remaining suffix, with separation from every output pixel. -/
-structure FallbackSuffix (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+structure FallbackSuffixInputs (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
     (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State) : Prop where
   pc : s.pc=0x1028f40
   count : s.regs.read 8=BitVec.ofNat 64 n
@@ -71,17 +71,21 @@ structure FallbackSuffix (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536
   coordRead : ∀ j<n, s.mem.canRead (s.regs.read 11+BitVec.ofNat 64 (4*j)) 4=true
   outPair : ∀ j<n, s.mem.canWrite (fallbackOutBase s+BitVec.ofNat 64 (12*j)) 8=true
   outZ : ∀ j<n, s.mem.canWrite (fallbackOutBase s+BitVec.ofNat 64 (12*j+8)) 4=true
-  pre : ∀ j<n, ∀ k<3,
-    s.mem.read32 (fallbackOutBase s+BitVec.ofNat 64 (12*j+4*k))=
-      let p := fastPrePixel width.val height.val (start+j) y.val
-        (BitVec.ofNat 16 (src (start+j)).val) (BitVec.ofNat 16 m.val)
-      if k=0 then p.1 else if k=1 then p.2.1 else p.2.2
   separateSource : ∀ j<n, ∀ k<n, ∀ i<2,
     12 ≤ (s.regs.read 10+BitVec.ofNat 64 (2*j)+BitVec.ofNat 64 i-
       (fallbackOutBase s+BitVec.ofNat 64 (12*k))).toNat
   separateX : ∀ j<n, ∀ k<n, ∀ i<4,
     12 ≤ (s.regs.read 11+BitVec.ofNat 64 (4*j)+BitVec.ofNat 64 i-
       (fallbackOutBase s+BitVec.ofNat 64 (12*k))).toNat
+
+structure FallbackSuffix (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State) : Prop
+    extends FallbackSuffixInputs width height y m src start n s where
+  pre : ∀ j<n, ∀ k<3,
+    s.mem.read32 (fallbackOutBase s+BitVec.ofNat 64 (12*j+4*k))=
+      let p := fastPrePixel width.val height.val (start+j) y.val
+        (BitVec.ofNat 16 (src (start+j)).val) (BitVec.ofNat 16 m.val)
+      if k=0 then p.1 else if k=1 then p.2.1 else p.2.2
 
 theorem fallback_suffix_head (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
     (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State) (hx : start<2592)
@@ -135,11 +139,11 @@ theorem fallback_suffix_next (width height : Fin 2593) (y : Fin 2592) (m : Fin 6
   have oldCount : t.regs.read 8=BitVec.ofNat 64 n := by
     rw [S.2.1,h.count,BitVec.ofNat_add]
     bv_omega
-  refine ⟨oldPC,oldCount,(F.2.2.2.1 13 (by decide)).trans h.cap,
+  refine ⟨⟨oldPC,oldCount,(F.2.2.2.1 13 (by decide)).trans h.cap,
     (F.2.2.2.1 14 (by decide)).trans h.one,F.2.1.trans h.z,
     (congrArg (fun v : BitVec 64 => v.truncate 32) F.2.2.1).trans h.sentinel,
     (F.2.2.2.1 0 (by decide)).trans h.min,(F.2.2.2.1 1 (by decide)).trans h.coordY,
-    ?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    ?_,?_,?_,?_,?_,?_,?_,?_⟩,?_⟩
   · intro j hj
     rw [srcAddr]
     have B (i : Nat) (hi : i<2) : t.mem.read8 (s.regs.read 10+BitVec.ofNat 64 (2*(j+1))+BitVec.ofNat 64 i)=
@@ -176,6 +180,12 @@ theorem fallback_suffix_next (width height : Fin 2593) (y : Fin 2592) (m : Fin 6
   · intro j hj
     rw [outAddr j 8,F.2.2.2.2.2]
     exact h.outZ (j+1) (by omega)
+  · intro j hj k hk i hi
+    rw [srcAddr,out0]
+    exact h.separateSource (j+1) (by omega) (k+1) (by omega) i hi
+  · intro j hj k hk i hi
+    rw [xAddr,out0]
+    exact h.separateX (j+1) (by omega) (k+1) (by omega) i hi
   · intro j hj k hk
     rw [outAddr j (4*k)]
     rw [read32_preserved t.mem s.mem _ (fun i hi => by
@@ -185,12 +195,6 @@ theorem fallback_suffix_next (width height : Fin 2593) (y : Fin 2592) (m : Fin 6
       rw [Nat.mod_eq_of_lt (show 12*(j+1)+4*k+i<2^64 by omega)]
       omega)]
     simpa [show start+(j+1)=start+1+j by omega] using h.pre (j+1) (by omega) k hk
-  · intro j hj k hk i hi
-    rw [srcAddr,out0]
-    exact h.separateSource (j+1) (by omega) (k+1) (by omega) i hi
-  · intro j hj k hk i hi
-    rw [xAddr,out0]
-    exact h.separateX (j+1) (by omega) (k+1) (by omega) i hi
 
 /-- Admission for the counted fallback loop, with the original pixel values
 and prepared coordinates stated at each reached head. -/
