@@ -145,6 +145,11 @@ fn variants(rng: &mut Rng) -> Vec<String> {
             }
         }
     }
+    for op in ["scvtf", "ucvtf"] {
+        for t in ["2s", "4s", "2d"] {
+            forms.push(Box::new(move |d, n, _| format!("{op} v{d}.{t}, v{n}.{t}")));
+        }
+    }
     for t in ["s", "d"] {
         forms.push(Box::new(move |d, n, m| format!("fabd {t}{d}, {t}{n}, {t}{m}")));
     }

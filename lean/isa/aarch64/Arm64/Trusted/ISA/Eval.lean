@@ -1679,6 +1679,19 @@ def evalSimdThreeSameExtSatFlags (q u : Bool) (size : BitVec 2) (opcode : BitVec
   else
     none
 
+/-- Vector integer-to-floating-point conversion (`SCVTF`/`UCVTF`, no
+fixed-point scale), using the scalar IEEE rounding and unioned FPSR flags. -/
+def simdIntToFp (q unsigned dbl : Bool) (vn : BitVec 128) : BitVec 128 × BitVec 32 :=
+  let esize := if dbl then 64 else 32
+  let g (i : Nat) : BitVec 128 × BitVec 32 :=
+    let a := getSimdLane vn esize i
+    if dbl then
+      ((evalIntToFp64_64 unsigned (a.truncate 64)).zeroExtend 128, evalIntToFpFlags64_64 unsigned (a.truncate 64))
+    else
+      ((evalIntToFp32_32 unsigned (a.truncate 32)).zeroExtend 128, evalIntToFpFlags32_32 unsigned (a.truncate 32))
+  (genSimdLanes q esize (fun i => (g i).1),
+    (List.range ((if q then 128 else 64) / esize)).foldl (fun acc i => acc ||| (g i).2) 0#32)
+
 /-- Name the vector-FP mnemonic in `simdTwoRegMisc` when known. -/
 def simdTwoRegMiscFpMnemonic (u : Bool) (size : BitVec 2) (opcode : BitVec 5) : Option String :=
   let s1 := size.getLsbD 1
@@ -1804,6 +1817,8 @@ def evalSimdTwoRegMiscExt (q u : Bool) (size : BitVec 2) (opcode : BitVec 5)
           let r := (b + 1) / 2
           (BitVec.ofNat 128 r) <<< 23)
     .ok res
+  else if opcode == 0b11101#5 && !size.getLsbD 1 && !(size.getLsbD 0 && !q) then
+    .ok (simdIntToFp q u (size.getLsbD 0) vn).1
   else
     match simdTwoRegMiscFpMnemonic u size opcode with
     | some mnem =>
@@ -1836,6 +1851,8 @@ def evalSimdTwoRegMiscExtSatFlags (q u : Bool) (size : BitVec 2) (opcode : BitVe
       if !u then aslSignedSatFlag esize (simdLaneSInt (2 * esize) wide)
       else aslUnsignedSatFlag esize (simdLaneUInt (2 * esize) wide))
     some (if sat then fpsrQC else 0#32)
+  else if opcode == 0b11101#5 && !size.getLsbD 1 && !(size.getLsbD 0 && !q) then
+    some (simdIntToFp q u (size.getLsbD 0) vn).2
   else
     none
 
