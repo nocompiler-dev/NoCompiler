@@ -311,6 +311,84 @@ private theorem read128_preserved (a b : Memory) (p : BitVec 64)
     h 8 (by decide),h 9 (by decide),h 10 (by decide),h 11 (by decide),
     h 12 (by decide),h 13 (by decide),h 14 (by decide),h 15 (by decide)]
 
+theorem fast_vector_suffix_next (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start n : Nat) (s : Arm64.State)
+    (hs : start+4*(n+1) ≤ width.val) (hn : 0<n)
+    (h : FastVectorSuffix width height y src m start (n+1) s) :
+    FastVectorSuffix width height y src m (start+4) n (vectorLeft s) := by
+  have H := fast_vector_suffix_head width height y src m start n s h
+  have F := vector64_iteration_frame s h.pc (vector64_block_frame s H.hw H.hx H.ho)
+  have M := vector64_iteration_mono s H.hw H.hx H.ho
+  let t := vectorLeft s
+  have R (r : BitVec 5) (hr : r=10 ∨ r=11) : t.regs.read r=s.regs.read r+16#64 := by
+    rcases hr with e|e <;> subst r
+    all_goals change (execWords vector64Iteration s).regs.read _ = _
+    all_goals rw [F.regs]; rfl
+  have O : vBase t=vBase s+48#64 := by
+    change (execWords vector64Iteration s).regs.read 12=_
+    rw [F.regs]; rfl
+  have addr (r : BitVec 5) (hr : r=10 ∨ r=11) (j : Nat) :
+      t.regs.read r+BitVec.ofNat 64 (16*j)=s.regs.read r+BitVec.ofNat 64 (16*(j+1)) := by
+    rw [R r hr,show 16#64=BitVec.ofNat 64 16 by rfl,add_offsets,show 16+16*j=16*(j+1) by omega]
+  have outAddr (j : Nat) : vBase t+BitVec.ofNat 64 (48*j)=vBase s+BitVec.ofNat 64 (48*(j+1)) := by
+    rw [O,show 48#64=BitVec.ofNat 64 48 by rfl,add_offsets,show 48+48*j=48*(j+1) by omega]
+  have preserved (r : BitVec 5) (hr : r=10 ∨ r=11) (j : Nat) (hj : j<n) :
+      t.mem.read128 (s.regs.read r+BitVec.ofNat 64 (16*(j+1)))=
+      s.mem.read128 (s.regs.read r+BitVec.ofNat 64 (16*(j+1))) := by
+    apply read128_preserved
+    intro i hi
+    apply F.other
+    simpa only [vBase,Nat.mul_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero,show (48#64).toNat=48 by decide] using
+      h.separate r hr (j+1) (by omega) 0 (by omega) i hi
+  have pc : t.pc=0x105cc := by
+    change (execWords vector64Iteration s).pc=_
+    rw [F.pc,h.count,ite_eq_right]
+    intro e
+    have E := congrArg BitVec.toNat e
+    have hw := width.isLt
+    simp [Nat.mod_eq_of_lt (show 4*(n+1)<2^64 by omega)] at E
+    omega
+  have count : t.regs.read 13=BitVec.ofNat 64 (4*n) := by
+    change (execWords vector64Iteration s).regs.read 13=_
+    rw [F.regs]
+    change s.regs.read 13-4#64=_
+    rw [h.count,Nat.mul_succ,BitVec.ofNat_add]; bv_omega
+  refine ⟨pc,count,(F.live 2 (by decide)).trans h.one,
+    (congrArg (fun v => lane64 v 0) (F.live 0 (by decide))).trans h.y,
+    (congrArg (fun v => lane64 v 0) (F.live 1 (by decide))).trans h.z,?_,?_,?_,?_,?_,?_⟩
+  · intro j hj i hi
+    rw [addr 11 (by decide),preserved 11 (by decide) j hj,show start+4+4*j+i=start+4*(j+1)+i by omega]
+    exact h.x (j+1) (by omega) i hi
+  · intro j hj i hi
+    rw [addr 10 (by decide),preserved 10 (by decide) j hj,show start+4+4*j+i=start+4*(j+1)+i by omega]
+    exact h.w (j+1) (by omega) i hi
+  · intro j hj
+    rw [addr 11 (by decide)]
+    exact mono_read M _ _ (h.rx (j+1) (by omega))
+  · intro j hj
+    rw [addr 10 (by decide)]
+    exact mono_read M _ _ (h.rw (j+1) (by omega))
+  · intro j hj
+    rw [outAddr]
+    exact (mono_write M _ _).trans (h.out (j+1) (by omega))
+  · intro r hr j hj k hk i hi
+    rw [addr r hr,outAddr]
+    exact h.separate r hr (j+1) (by omega) (k+1) (by omega) i hi
+
+theorem fast_vector_suffix_admitted (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start n : Nat) (s : Arm64.State)
+    (hs : start+4*n ≤ width.val) (h : FastVectorSuffix width height y src m start n s) :
+    FastVectorAdmitted width height y src m start n s := by
+  induction n generalizing start s with
+  | zero => trivial
+  | succ n ih =>
+    refine ⟨fast_vector_suffix_head width height y src m start n s h,h.pc,?_⟩
+    cases n with
+    | zero => trivial
+    | succ n =>
+      exact ih (start+4) (vectorLeft s) (by omega)
+        (fast_vector_suffix_next width height y src m start (n+1) s (by omega) (by omega) h)
+
 theorem fast_vector_trace (width height : Fin 2593) (y : Fin 2592) (src : Nat → Fin 65536) (m : Fin 65536)
     (start n : Nat) (s : Arm64.State) (h : FastVectorAdmitted width height y src m start n s) :
     ExactTrace vectorLeft vBase 12 n (fastPreWord width height y m src start) s := by
