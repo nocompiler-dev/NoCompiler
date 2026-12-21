@@ -164,9 +164,19 @@ theorem fast_vector_exit_abi (width height : Fin 2593) (y : Fin 2592)
     exact R.2.2.2.2.2.2.1.trans (congrArg evalFpCvt32To64 h.z)
   · rw [← M]; exact E.2.2.1
 
-theorem fast_scalar_after_vector (width height : Fin 2593) (y : Fin 2592)
+private theorem fast_scalar_from_exit (width height : Fin 2593) (y : Fin 2592)
     (src : Nat → Fin 65536) (m : Fin 65536) (s : Arm64.State)
-    (h : FastKernelEntry width height y src m s) (hg : 0<width.val/4) (hn : 0<width.val%4) :
+    (h : FastKernelEntry width height y src m s) (hn : 0<width.val%4)
+    (E : let t := runN vectorLeft (width.val/4) (rowEntry64 (width.val/4) s)
+      t.pc=(if width.val/4=0 then 0x10630 else 0x10628) ∧
+      t.regs.read 0=s.regs.read 0 ∧ t.regs.read 1=s.regs.read 1 ∧ t.regs.read 2=s.regs.read 2 ∧
+      t.regs.read 8=BitVec.ofNat 64 width.val ∧ t.regs.read 9=BitVec.ofNat 64 (4*(width.val/4)) ∧
+      t.readVReg64 0=evalFpCvt32To64 (axis32 height.val y.val) ∧ t.readVReg64 1=evalFpCvt32To64 0x447a0000 ∧
+      NoCompiler.ISA.AArch64.Typed.MemMono s.mem t.mem)
+    (V : let t := runN vectorLeft (width.val/4) (rowEntry64 (width.val/4) s)
+      (∀ j<width.val, t.mem.read32 (s.regs.read 0+BitVec.ofNat 64 (4*j))=axis32 width.val j) ∧
+      (∀ j<width.val, t.mem.read32 (s.regs.read 1+BitVec.ofNat 64 (4*j))=
+        fastPreW (BitVec.ofNat 16 (src j).val) (BitVec.ofNat 16 m.val))) :
     FastScalarSuffix width height y src m (4*(width.val/4)) (width.val%4)
       (rowTransition64 (width.val/4) (width.val%4)
         (runN vectorLeft (width.val/4) (rowEntry64 (width.val/4) s))) := by
@@ -174,11 +184,9 @@ theorem fast_scalar_after_vector (width height : Fin 2593) (y : Fin 2592)
   let n := width.val%4
   let a := runN vectorLeft g (rowEntry64 g s)
   let t := rowTransition64 g n a
-  have E := fast_vector_exit_abi width height y src m s h hg
-  have V := fast_vector_tail_memory width height y src m s h hg
   have D := row64_tail_offsets width
   have T := row_transition64_tail g n a (by omega)
-    (by rw [ite_eq_right (by omega)]; exact E.1)
+    E.1
     (by rw [E.2.2.2.2.2.1,E.2.2.2.2.1]; exact D.2.2.2 hn)
   have xp : t.regs.read 10=s.regs.read 0+BitVec.ofNat 64 (16*g) := by
     rw [T.2.2.2.1,E.2.1,E.2.2.2.2.2.1,D.2.1]
@@ -230,5 +238,16 @@ theorem fast_scalar_after_vector (width height : Fin 2593) (y : Fin 2592)
     · exact inRange j hj
     · exact inRange k hk
     · exact hi
+
+theorem fast_scalar_after_vector (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (s : Arm64.State)
+    (h : FastKernelEntry width height y src m s) (hg : 0<width.val/4) (hn : 0<width.val%4) :
+    FastScalarSuffix width height y src m (4*(width.val/4)) (width.val%4)
+      (rowTransition64 (width.val/4) (width.val%4)
+        (runN vectorLeft (width.val/4) (rowEntry64 (width.val/4) s))) := by
+  have E := fast_vector_exit_abi width height y src m s h hg
+  exact fast_scalar_from_exit width height y src m s h hn
+    ⟨by rw [ite_eq_right (by omega)]; exact E.1,E.2⟩
+    (fast_vector_tail_memory width height y src m s h hg)
 
 end StereoApprox.Canonical
