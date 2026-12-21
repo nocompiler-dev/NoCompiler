@@ -1339,10 +1339,12 @@ fn lower_thumb(
             None,
         ),
         // A conditional move may or may not write its register; the flags are unchanged.
-        // The parser predicates only `mov` (register or immediate).
+        // The parser predicates only `mov` (register or immediate) and `movw`.
         T::Predicated { instr, .. } => {
             let clobbers = match **instr {
-                T::MovImm { rd, .. } | T::MovReg { rd, .. } => vec![Reg(rd)],
+                T::MovImm { rd, .. } | T::MovReg { rd, .. } | T::Movw { rd, .. } => {
+                    vec![Reg(rd)]
+                }
                 _ => vec![],
             };
             (

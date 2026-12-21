@@ -259,7 +259,7 @@ pub enum Instr {
         hi: u8,
     },
     /// An instruction in an IT block, executed when `cond` holds (`movhi r0, r3`). Only a
-    /// non-flag-setting `mov` (register or immediate) is accepted.
+    /// non-flag-setting `mov` (register or immediate) or `movw` is accepted.
     Predicated {
         cond: Cond,
         instr: Box<Instr>,
@@ -698,6 +698,20 @@ fn parse_instr(mn_raw: &str, rest: &str) -> Result<Instr, String> {
         reg(ops[2])?;
         reg(ops[3])?;
         return Ok(Instr::MulLong { lo, hi, dsp });
+    }
+    if let Some(cond) = mn
+        .strip_prefix("movw")
+        .filter(|suffix| suffix.len() == 2)
+        .and_then(Cond::parse)
+        .filter(|&cond| cond != Cond::Al)
+    {
+        return match parse_instr("movw", rest)? {
+            instr @ Instr::Movw { .. } => Ok(Instr::Predicated {
+                cond,
+                instr: Box::new(instr),
+            }),
+            _ => Err(format!("unsupported Thumb-2 instruction '{mn_raw} {rest}'")),
+        };
     }
     if let Some(cond) = mn
         .strip_prefix("mov")

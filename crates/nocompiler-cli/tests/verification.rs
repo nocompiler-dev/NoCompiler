@@ -1332,6 +1332,11 @@ fn thumb_compile_cortex_m33_barriers() {
            *attr = ((~reg[0] & item) != 0u) ? 17u : 16u;\n\
            return 0;\n\
          }\n\
+         unsigned pick(int sector, unsigned *out) {\n\
+           unsigned v = (sector > 7) ? 8236u : 8200u;\n\
+           *out = v;\n\
+           return v;\n\
+         }\n\
          ",
     )
     .unwrap();
@@ -1386,6 +1391,12 @@ fn thumb_compile_cortex_m33_barriers() {
     assert!(stdout.contains("get_attr: checked (lean)"), "{stdout}");
     let assembly = std::fs::read_to_string(dir.path("out/current/annotated.s")).unwrap();
     assert!(assembly.contains("\ttst\t"), "{assembly}");
+    // `movwgt` in an IT block (FLASH_Erase_Sector at -Os on cortex-m33).
+    let accepted = run("pick", 0);
+    let stdout = String::from_utf8_lossy(&accepted.stdout);
+    assert!(stdout.contains("pick: checked (lean)"), "{stdout}");
+    let assembly = std::fs::read_to_string(dir.path("out/current/annotated.s")).unwrap();
+    assert!(assembly.contains("movwgt"), "{assembly}");
 }
 
 /// Functions that never return (OEMiROT's `Error_Handler` and `NVIC_SystemReset`) and a polling

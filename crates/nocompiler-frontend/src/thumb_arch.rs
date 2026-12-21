@@ -462,7 +462,9 @@ impl ThumbState {
                 self.set(*hi, None);
             }
             Instr::Predicated { instr, .. } => match **instr {
-                Instr::MovImm { rd, .. } | Instr::MovReg { rd, .. } => self.set(rd, None),
+                Instr::MovImm { rd, .. } | Instr::MovReg { rd, .. } | Instr::Movw { rd, .. } => {
+                    self.set(rd, None)
+                }
                 _ => {}
             },
         }

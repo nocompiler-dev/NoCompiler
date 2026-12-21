@@ -153,7 +153,7 @@ fn check_it_blocks(func: &Func, successors: &[Vec<usize>]) -> Result<(), CheckEr
                     } | Instr::RsbImm {
                         set_flags: false,
                         ..
-                    }
+                    } | Instr::Movw { .. }
                 ) {
                     return bad("unsupported instruction in an IT block");
                 }
@@ -1712,6 +1712,7 @@ pub(super) fn function(
                             Instr::MovImm { rd, imm, .. } => {
                                 (rd, Some(Lin::konst((imm as i128).rem_euclid(WORD))))
                             }
+                            Instr::Movw { rd, imm } => (rd, Some(Lin::konst(i128::from(imm)))),
                             Instr::MovReg { rd, rm, .. } if rm < SP => {
                                 (rd, state.regs.get(&rm).cloned())
                             }
