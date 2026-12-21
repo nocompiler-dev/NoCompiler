@@ -92,4 +92,16 @@ theorem vector_iteration_mono (s : Arm64.State) (width height : Fin 2593) (x y :
   rw [show standardVectorWords=standardVectorBlock++standardVectorControl by decide,exec_append,C.2.2.1]
   exact standard_vector_block_mono s width height x y src m h
 
+theorem vector_iteration_live (s : Arm64.State) (width height : Fin 2593) (x y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (h : StandardVectorHead s width height x y src m)
+    (hx : x.val+1<width.val) (r : BitVec 5)
+    (hr : r.toNat<9 ∨ (16≤r.toNat ∧ r.toNat≤25) ∨ 29≤r.toNat) :
+    (execWords standardVectorWords s).readVReg128 r=s.readVReg128 r := by
+  let b := execWords standardVectorBlock s
+  have B := standard_vector_block_pixel s width height x y src m h hx
+  have h12 : r≠12 := by intro e; subst r; contradiction
+  rw [show standardVectorWords=standardVectorBlock++standardVectorControl by decide,exec_append]
+  exact (vector_control_live b B.2.2.2.2.1 r h12).trans
+    (standard_vector_block_live s width height x y src m h r hr)
+
 end StereoApprox.Canonical

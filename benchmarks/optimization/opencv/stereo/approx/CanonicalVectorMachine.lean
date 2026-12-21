@@ -148,4 +148,46 @@ theorem standard_vector_block_mono (s : Arm64.State) (width height : Fin 2593) (
   rw [E.1,← tm]
   exact standard_vector_store_mono t
 
+theorem standard_vector_block_live (s : Arm64.State) (width height : Fin 2593) (x y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (h : StandardVectorHead s width height x y src m) :
+    ∀ r : BitVec 5, r.toNat<9 ∨ (16≤r.toNat ∧ r.toNat≤25) ∨ 29≤r.toNat →
+      (execWords standardVectorBlock s).readVReg128 r=s.readVReg128 r := by
+  let a := execWords vectorInputWords s
+  let b := execWords vectorDotsWords a
+  let t := execWords vectorFinalWords b
+  have A := vector_input_effect s h.inputReadable
+  have AF := vector_input_frame s h.inputReadable
+  have ha : a.spAligned = true := by unfold State.spAligned at *; rw [AF.1]; exact h.spAligned
+  have h0 : a.mem.canRead (a.sp+160#64) 16 = true := by rw [A.2.2.2.1,AF.1]; exact h.wReadable
+  have h1 : a.mem.canRead (a.sp+176#64) 16 = true := by rw [A.2.2.2.1,AF.1]; exact h.zReadable
+  have hm : a.mem.canRead (a.sp+144#64) 16 = true := by rw [A.2.2.2.1,AF.1]; exact h.minimumReadable
+  have B := vector_dots a ha h0 h1
+  have hb : b.spAligned = true := by unfold State.spAligned at *; rw [B.2.2.2.2.2.2.2.1]; exact ha
+  have hm' : b.mem.canRead (b.sp+144#64) 16 = true := by rw [B.2.2.2.2.2.2.1,B.2.2.2.2.2.2.2.1]; exact hm
+  have T := vector_final b hb hm'
+  have tr : t.regs = s.regs.write 10 (s.regs.read 10+8#64) := T.2.2.2.1.trans (B.2.2.2.2.2.1.trans A.2.2.1)
+  have tb : t.regs.read 11 = s.regs.read 11 := by rw [tr]; rfl
+  have tm : t.mem = s.mem := T.2.2.2.2.1.trans (B.2.2.2.2.2.2.1.trans A.2.2.2.1)
+  have tw : t.mem.canWrite (t.regs.read 11) 24 = true := by rw [tm,tb]; exact h.outputWritable
+  have E := standard_vector_store_frame t tw
+  rw [show standardVectorBlock = vectorInputWords ++ vectorDotsWords ++ vectorFinalWords ++ [0x0c9f497a] by decide,
+      exec_append,exec_append,exec_append]
+  intro r hr
+  have h13 : r≠13 := by intro e; subst r; contradiction
+  have h14 : r≠14 := by intro e; subst r; contradiction
+  have h15 : r≠15 := by intro e; subst r; contradiction
+  have h26 : r≠26 := by intro e; subst r; contradiction
+  have h27 : r≠27 := by intro e; subst r; contradiction
+  have hprefix : r ∉ dotPrefixPairs.map Prod.snd := by
+    exact (show ∀ q : BitVec 5, q.toNat<9 ∨ (16≤q.toNat ∧ q.toNat≤25) ∨ 29≤q.toNat → q ∉ dotPrefixPairs.map Prod.snd from by decide +kernel) r hr
+  have hsuffix : r ∉ dotSuffixPairs.map Prod.snd := by
+    exact (show ∀ q : BitVec 5, q.toNat<9 ∨ (16≤q.toNat ∧ q.toNat≤25) ∨ 29≤q.toNat → q ∉ dotSuffixPairs.map Prod.snd from by decide +kernel) r hr
+  have hfirst : r ∉ postFirstPairs.map Prod.snd := by
+    exact (show ∀ q : BitVec 5, q.toNat<9 ∨ (16≤q.toNat ∧ q.toNat≤25) ∨ 29≤q.toNat → q ∉ postFirstPairs.map Prod.snd from by decide +kernel) r hr
+  have hlast : r ∉ postLastPairs.map Prod.snd := by
+    exact (show ∀ q : BitVec 5, q.toNat<9 ∨ (16≤q.toNat ∧ q.toNat≤25) ∨ 29≤q.toNat → q ∉ postLastPairs.map Prod.snd from by decide +kernel) r hr
+  exact (congrArg (fun f : VRegFile => f.read r) E.2.2.2.2).trans
+    ((vector_final_live b hb hm' r h15 h26 hfirst hlast).trans
+      ((vector_dots_live a ha h0 h1 r hprefix hsuffix h26 h27).trans (AF.2.2 r h13 h14)))
+
 end StereoApprox.Canonical
