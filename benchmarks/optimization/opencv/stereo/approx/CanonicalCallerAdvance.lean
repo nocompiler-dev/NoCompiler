@@ -58,4 +58,17 @@ theorem fallback_advance (s : Arm64.State) (hp : s.pc=0x1028f30) :
     rw [hh,ite_eq_right h]
     exact ⟨rfl,rfl,rfl,rfl,by change s.pc+4#64+4#64+4#64+4#64=_; rw [hp]; decide⟩
 
+/-- The counted advance preserves all other integer and SIMD registers. -/
+theorem fallback_advance_frame (s : Arm64.State) :
+    let t := execWords fallbackAdvanceWords s
+    (∀ r : BitVec 5, r ≠ 8 → r ≠ 9 → r ≠ 11 → t.regs.read r = s.regs.read r) ∧
+    (∀ r : BitVec 5, t.readVReg64 r = s.readVReg64 r) := by
+  dsimp only
+  rw [show fallbackAdvanceWords = [0x91003129,0x9100116b,0xf1000508,0x54ffe140] by decide,
+    exec_cons,adv_out,exec_cons,adv_x,exec_cons,adv_count,adv_branch]
+  split <;> constructor
+  all_goals intros
+  all_goals simp_all [Arm64.State.writeReg64, Arm64.State.advancePC, Arm64.State.setPC,
+    Arm64.State.setPState, Arm64.State.readVReg64, Arm64.State.readVReg128, Arm64.RegFile.read, Arm64.RegFile.write]
+
 end StereoApprox.Canonical
