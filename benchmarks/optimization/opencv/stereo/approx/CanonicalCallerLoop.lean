@@ -136,4 +136,75 @@ theorem fallback_body_or_skip (s : Arm64.State) (width height : Fin 2593) (x y :
   exact fallback_body_or_skip_cut s (callerDispatch s) width height x y d m h D.1
     D.2.2.2.2.2.1 D.2.2.2.1 (fallback_dispatch_head s width height x y d m h)
 
+/-- The dispatch and optional replacement preserve the inputs needed at the next head. -/
+theorem fallback_body_or_skip_frame (s : Arm64.State) (width height : Fin 2593) (x y : Fin 2592)
+    (d m : Fin 65536) (h : FallbackLoopHead s width height x y d m) :
+    let t := fallbackBodyOrSkip s
+    t.regs.read 10=s.regs.read 10+2#64 ∧
+    t.regs.read 21=s.regs.read 21 ∧ t.regs.read 25=s.regs.read 25 ∧
+    (∀ r : BitVec 5, r=0 ∨ r=1 ∨ r=13 ∨ r=14 → t.readVReg64 r=s.readVReg64 r) ∧
+    (∀ p n, s.mem.canRead p n=true → t.mem.canRead p n=true) ∧
+    (∀ p n, t.mem.canWrite p n=s.mem.canWrite p n) := by
+  let a := callerDispatch s
+  have D := caller_dispatch s d m h.pc h.readSrc h.src h.min
+  have hd := fallback_dispatch_head s width height x y d m h
+  have R := D.2.2.2.2.2.1
+  have V := D.2.2.2.2.2.2
+  have M := D.2.2.2.1
+  have vr (r : BitVec 5) (hr : r=0 ∨ r=1 ∨ r=13 ∨ r=14) : a.readVReg64 r=s.readVReg64 r := by
+    apply V
+    rcases hr with e|e|e|e <;> subst r <;> decide
+  dsimp only [fallbackBodyOrSkip]
+  change (let t := if a.pc=0x1028ee4 then execWords callerFallbackWords a else a
+    t.regs.read 10=s.regs.read 10+2#64 ∧
+    t.regs.read 21=s.regs.read 21 ∧ t.regs.read 25=s.regs.read 25 ∧
+    (∀ r : BitVec 5, r=0 ∨ r=1 ∨ r=13 ∨ r=14 → t.readVReg64 r=s.readVReg64 r) ∧
+    (∀ p n, s.mem.canRead p n=true → t.mem.canRead p n=true) ∧
+    (∀ p n, t.mem.canWrite p n=s.mem.canWrite p n))
+  dsimp only
+  split
+  · have F := fallback_body_frame a width height x y d m hd
+    have L := fallback_body_live a width height x y d m hd
+    have P := fallback_body_permissions a width height x y d m hd
+    refine ⟨(F.1 10 (by decide) (by decide)).trans D.2.2.1,
+      (F.1 21 (by decide) (by decide)).trans (R 21 (by decide) (by decide) (by decide)),
+      (F.1 25 (by decide) (by decide)).trans (R 25 (by decide) (by decide) (by decide)),
+      ?_,?_,?_⟩
+    · intro r hr
+      apply Eq.trans _ (vr r hr)
+      rcases hr with e|e|e|e <;> subst r
+      exact L.1
+      exact L.2.1
+      exact L.2.2.1
+      exact L.2.2.2
+    · intro p n hread
+      exact P.1 p n (by rw [M]; exact hread)
+    · intro p n
+      rw [P.2,M]
+  · exact ⟨D.2.2.1,R 21 (by decide) (by decide) (by decide),
+      R 25 (by decide) (by decide) (by decide),vr,
+      fun p n hr => by rw [M]; exact hr,fun p n => by rw [M]⟩
+
+/-- One counted iteration advances the source pointer and preserves row constants and permissions. -/
+theorem fallback_step_frame (s : Arm64.State) (width height : Fin 2593) (x y : Fin 2592)
+    (d m : Fin 65536) (h : FallbackLoopHead s width height x y d m) :
+    let t := fallbackStep s
+    t.regs.read 10=s.regs.read 10+2#64 ∧
+    t.regs.read 21=s.regs.read 21 ∧ t.regs.read 25=s.regs.read 25 ∧
+    (∀ r : BitVec 5, r=0 ∨ r=1 ∨ r=13 ∨ r=14 → t.readVReg64 r=s.readVReg64 r) ∧
+    (∀ p n, s.mem.canRead p n=true → t.mem.canRead p n=true) ∧
+    (∀ p n, t.mem.canWrite p n=s.mem.canWrite p n) := by
+  let a := fallbackBodyOrSkip s
+  have B := fallback_body_or_skip s width height x y d m h
+  have F := fallback_body_or_skip_frame s width height x y d m h
+  have A := fallback_advance a B.2.2.2.2
+  have L := fallback_advance_frame a
+  dsimp only [fallbackStep]
+  exact ⟨(L.1 10 (by decide) (by decide) (by decide)).trans F.1,
+    (L.1 21 (by decide) (by decide) (by decide)).trans F.2.1,
+    (L.1 25 (by decide) (by decide) (by decide)).trans F.2.2.1,
+    fun r hr => (L.2 r).trans (F.2.2.2.1 r hr),
+    fun p n hr => by rw [A.2.2.2.1]; exact F.2.2.2.2.1 p n hr,
+    fun p n => by rw [A.2.2.2.1]; exact F.2.2.2.2.2 p n⟩
+
 end StereoApprox.Canonical
