@@ -182,4 +182,76 @@ theorem caller_fallback_pointer_setup (s : Arm64.State) (pc : s.pc=0x1028ec8#64)
     rw [ite_eq_right h11,ite_eq_right h10,ite_eq_right h10,ite_eq_right h11,
       ite_eq_right h9,ite_eq_right h9,ite_eq_right h8]
 
+/-- Readability contract at the actual FP64 return PC. -/
+structure CallerFallbackSetupMemory (s : Arm64.State) : Prop where
+  aligned : s.spAligned=true
+  widthRead : s.mem.canRead (s.regs.read 22+12#64) 4=true
+  minRead : s.mem.canRead (s.regs.read 29+(-56#64)) 8=true
+  yRead : s.mem.canRead (s.sp+128#64) 16=true
+  outRead : s.mem.canRead (s.sp+88#64) 8=true
+  sourceStepRead : s.mem.canRead (s.sp+112#64) 8=true
+  sourceBaseRead : s.mem.canRead (s.sp+120#64) 8=true
+
+/-- Actual post-return fallback setup, stopping at the measured loop head. -/
+def callerFallbackEntry (s : Arm64.State) : Arm64.State :=
+  execWords (callerReturnWords ++ callerFallbackSetupWords) s
+
+theorem caller_fallback_entry_effect (s : Arm64.State) (pc : s.pc=0x1028d40#64)
+    (hw : (s.mem.read32 (s.regs.read 22+12#64)).slt 1#32=false)
+    (M : CallerFallbackSetupMemory s) :
+    let t := callerFallbackEntry s
+    t.pc=0x1028f40#64 ∧ t.regs.read 8=(s.mem.read32 (s.regs.read 22+12#64)).zeroExtend 64 ∧
+    t.regs.read 9=s.mem.read64 (s.sp+88#64)+8#64 ∧
+    t.regs.read 10=s.mem.read64 (s.sp+120#64)+s.mem.read64 (s.sp+112#64)*s.regs.read 28 ∧
+    t.regs.read 11=s.regs.read 19 ∧
+    t.readVReg64 0=s.mem.read64 (s.regs.read 29+(-56#64)) ∧
+    t.readVReg64 1=evalFpCvt32To64 ((s.mem.read128 (s.sp+128#64)).truncate 32) ∧
+    t.mem=s.mem ∧ t.sp=s.sp ∧
+    (∀ r : BitVec 5, r≠3 → r≠8 → r≠9 → r≠10 → r≠11 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, r≠0 → r≠1 → t.readVReg64 r=s.readVReg64 r) := by
+  let a := execWords callerReturnWords s
+  let b := execWords (callerFallbackSetupWords.take 2) a
+  let c := execWords ((callerFallbackSetupWords.drop 2).take 3) b
+  have A := caller_return_width s pc M.widthRead
+  obtain ⟨apc,aw,am,asp,ar,av⟩ := A
+  have B := caller_fallback_positive a apc (by rw [aw]; simpa using hw)
+  obtain ⟨bpc,br,bm,bsp,bv⟩ := B
+  have ba : b.spAligned=true := by unfold State.spAligned; rw [bsp,asp]; exact M.aligned
+  have C := caller_fallback_fp_setup b ba
+    (by rw [bm,am,br,ar 29 (by decide)]; exact M.minRead)
+    (by rw [bm,am,bsp,asp]; exact M.yRead)
+  obtain ⟨cmn,cy,cm,cr,csp,cpc,cv⟩ := C
+  have ca : c.spAligned=true := by unfold State.spAligned; rw [csp,bsp,asp]; exact M.aligned
+  have D := caller_fallback_pointer_setup c (by rw [cpc,bpc]; decide) ca
+    (by rw [cm,bm,am,csp,bsp,asp]; exact M.outRead)
+    (by rw [cm,bm,am,csp,bsp,asp]; exact M.sourceStepRead)
+    (by rw [cm,bm,am,csp,bsp,asp]; exact M.sourceBaseRead)
+  obtain ⟨dpc,d8,d9,d10,d11,dm,dsp,dr,dv⟩ := D
+  have E : callerFallbackEntry s=execWords (callerFallbackSetupWords.drop 5) c := by
+    unfold callerFallbackEntry
+    calc
+      _ = execWords callerFallbackSetupWords a := by rw [exec_append]
+      _ = execWords (callerFallbackSetupWords.take 2 ++
+          ((callerFallbackSetupWords.drop 2).take 3 ++ callerFallbackSetupWords.drop 5)) a := by
+        congr 1
+      _ = _ := by rw [exec_append,exec_append]
+  have mem : (execWords (callerFallbackSetupWords.drop 5) c).mem=s.mem :=
+    dm.trans (cm.trans (bm.trans am))
+  have sp : (execWords (callerFallbackSetupWords.drop 5) c).sp=s.sp :=
+    dsp.trans (csp.trans (bsp.trans asp))
+  dsimp only
+  rw [E]
+  refine ⟨dpc,?_,?_,?_,?_,?_,?_,mem,sp,?_,?_⟩
+  · rw [d8,cr,br,aw]; simp
+  · rw [d9,cm,bm,am,csp,bsp,asp]
+  · rw [d10,cm,bm,am,csp,bsp,asp,cr,br,ar 28 (by decide)]
+  · rw [d11,cr,br,ar 19 (by decide)]
+  · rw [dv 0,cmn,bm,am,br,ar 29 (by decide)]
+  · rw [dv 1,cy,bm,am,bsp,asp]
+  · intro r h3 h8 h9 h10 h11
+    rw [dr r h8 h9 h10 h11,cr,br,ar r h3]
+  · intro r h0 h1
+    rw [dv r,cv r h0 h1]
+    exact (congrArg (fun v : VRegFile => (v.read r).truncate 64) bv).trans (av r)
+
 end StereoApprox.Canonical
