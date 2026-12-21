@@ -495,6 +495,71 @@ impl Args {
 
 type Annotations = BTreeMap<String, BTreeMap<usize, String>>;
 
+/// Thumb functions that may run forever get `partial` (Lean `MeetsFP`: every step is safe,
+/// termination is not claimed): those the compiler marks `noreturn` (which also get
+/// `ensures false`: no run returns), those with a loop the compiler found no measure for,
+/// and callers of `partial` functions (a total function cannot call a `partial` one).
+fn thumb_partial(
+    signatures: &TextMap,
+    annotations: &Annotations,
+    noreturn: &BTreeSet<String>,
+    external: &BTreeMap<String, String>,
+    calls: impl Fn(&str) -> Vec<String>,
+) -> TextMap {
+    let measureless = |name: &str| {
+        annotations.get(name).is_some_and(|points| {
+            points
+                .values()
+                .any(|line| line.trim_start().starts_with("#: inv") && !line.contains("decreases"))
+        })
+    };
+    let external_partial = |name: &str| {
+        external.get(name).is_some_and(|text| {
+            text.lines().any(|line| {
+                let words: Vec<_> = line.split_whitespace().collect();
+                words.first() == Some(&"#:")
+                    && words.iter().position(|w| *w == "fn").is_some_and(|at| {
+                        words[1..at].contains(&"partial") && words.get(at + 1) == Some(&name)
+                    })
+            })
+        })
+    };
+    let mut partial: BTreeSet<&str> = signatures
+        .keys()
+        .map(String::as_str)
+        .filter(|name| noreturn.contains(*name) || measureless(name))
+        .collect();
+    loop {
+        let more: Vec<&str> = signatures
+            .keys()
+            .map(String::as_str)
+            .filter(|name| !partial.contains(name))
+            .filter(|name| {
+                calls(name)
+                    .iter()
+                    .any(|callee| partial.contains(callee.as_str()) || external_partial(callee))
+            })
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        partial.extend(more);
+    }
+    signatures
+        .iter()
+        .map(|(name, sig)| {
+            let mut sig = sig.clone();
+            if partial.contains(name.as_str()) {
+                sig.push_str(" partial");
+                if noreturn.contains(name) {
+                    sig.push_str(" ensures false");
+                }
+            }
+            (name.clone(), sig)
+        })
+        .collect()
+}
+
 /// Contracts and loop annotations generated under one set of type invariants.
 struct Generated {
     signatures: TextMap,
@@ -1319,6 +1384,25 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, mode: Mode, target: Target)
     };
     let assemble = |signatures: &TextMap,
                     annotations: &BTreeMap<String, BTreeMap<usize, String>>| {
+        let marked;
+        let signatures = if target == Target::Thumb {
+            marked = thumb_partial(
+                signatures,
+                annotations,
+                &image.noreturn,
+                &external,
+                |name| {
+                    funcs
+                        .calls_of(name)
+                        .into_iter()
+                        .map(|(callee, _)| callee.to_owned())
+                        .collect()
+                },
+            );
+            &marked
+        } else {
+            signatures
+        };
         let mut text = render_contracts(true, signatures);
         let points: BTreeMap<_, _> = annotations
             .values()

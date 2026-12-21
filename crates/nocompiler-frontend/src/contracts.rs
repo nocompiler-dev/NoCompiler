@@ -755,7 +755,11 @@ pub fn build(
                     dynamic_slices.push((var, input, stride));
                 }
             } else if let Some(region) = machine_region {
-                param(base.clone());
+                let var = param(base.clone());
+                if target == Target::Thumb {
+                    // The entry binding, for loop invariants (Thumb keeps only listed registers).
+                    state.regs.insert(reg, Lin::var(var));
+                }
                 inputs.push(format!("{reg_name}: int({base})"));
                 borrow.push(format!(
                     "{base} |-> bytes[{}] {}",

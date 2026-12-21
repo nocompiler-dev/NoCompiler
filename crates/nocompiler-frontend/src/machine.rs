@@ -475,6 +475,10 @@ impl MachineFunc {
     }
 
     pub fn from_thumb(func: &thumb::Func) -> Self {
+        // `b f` inside `f` (an assembly `while (1)`) branches to the entry, as in the checker.
+        let mut owned = func.clone();
+        owned.labels.entry(owned.name.clone()).or_insert(0);
+        let func = &owned;
         let n = func.instrs.len();
         let succ: Vec<Vec<usize>> = (0..n).map(|i| thumb_successors(func, i)).collect();
         let cfg = Cfg::new(n, succ);
@@ -482,8 +486,24 @@ impl MachineFunc {
         let points = func
             .instrs
             .iter()
-            .map(|p| {
-                let (op, cmp) = lower_thumb(&p.instr, &func.labels, n);
+            .enumerate()
+            .map(|(i, p)| {
+                let (op, cmp) = match (&p.instr, i.checked_sub(1).map(|j| &func.instrs[j].instr)) {
+                    // `movw rd, #lo; movt rd, #hi`: the constant `hi * 65536 + lo`.
+                    (thumb::Instr::Movt { rd, imm }, Some(thumb::Instr::Movw { rd: prev, .. }))
+                        if prev == rd =>
+                    {
+                        (
+                            MachineOp::AddImm {
+                                rd: Reg(*rd),
+                                rs1: Reg(*rd),
+                                imm: i64::from(*imm) << 16,
+                            },
+                            None,
+                        )
+                    }
+                    _ => lower_thumb(&p.instr, &func.labels, n),
+                };
                 MachinePoint {
                     line: p.line,
                     op,
@@ -1258,7 +1278,9 @@ fn thumb_successors(func: &thumb::Func, index: usize) -> Vec<usize> {
     let next = (index + 1 < n).then_some(index + 1);
     let label = |name: &str| func.labels.get(name).copied().filter(|&t| t < n);
     match &func.instrs[index].instr {
-        thumb::Instr::Bx { cond: None, .. } | thumb::Instr::Pop { pop_pc: true, .. } => vec![],
+        thumb::Instr::Bx { cond: None, .. }
+        | thumb::Instr::Pop { pop_pc: true, .. }
+        | thumb::Instr::Udf => vec![],
         thumb::Instr::B { target } => label(target).into_iter().collect(),
         thumb::Instr::BCond { target, .. } | thumb::Instr::Cbz { target, .. } => {
             let mut out = Vec::new();

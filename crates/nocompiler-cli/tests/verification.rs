@@ -1370,6 +1370,85 @@ fn thumb_compile_cortex_m33_barriers() {
     );
 }
 
+/// Functions that never return (OEMiROT's `Error_Handler` and `NVIC_SystemReset`) and a polling
+/// loop: `partial` contracts (Lean `MeetsFP`), `ensures false` for the `noreturn` ones, and a
+/// caller whose code after the call is unreachable (a trap). Each is checked in Lean.
+#[test]
+fn thumb_compile_noreturn() {
+    if !lean_ready("thumb_compile_noreturn") {
+        return;
+    }
+    let dir = Temp::new("thumb-noreturn");
+    let lean = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lean");
+    let source = dir.path("noreturn.c");
+    std::fs::write(
+        &source,
+        "__attribute__((noreturn, noinline)) void Error_Handler(void) { while (1) { } }\n\
+         int checked_add(int a, int b) {\n\
+           if (a < 0 || b < 0) Error_Handler();\n\
+           return a + b;\n\
+         }\n\
+         #define AIRCR (*(volatile unsigned *)0xE000ED0CUL)\n\
+         __attribute__((noreturn)) void system_reset(void) {\n\
+           __builtin_arm_dsb(15);\n\
+           AIRCR = (0x5FAUL << 16) | (AIRCR & (7UL << 8)) | (1UL << 2);\n\
+           __builtin_arm_dsb(15);\n\
+           for (;;) { __asm volatile (\"nop\"); }\n\
+         }\n\
+         #define STATUS (*(volatile unsigned *)0xE000E010UL)\n\
+         void wait_ready(void) { while ((STATUS & 0x10000u) == 0u) { } }\n\
+         ",
+    )
+    .unwrap();
+    let regions = dir.path("regions");
+    std::fs::write(&regions, "SCS 0xe000e000 0x1000 rw\n").unwrap();
+    let out = dir.path("out");
+    let output = nc(
+        &[
+            "compile",
+            &source,
+            "--target",
+            "thumb",
+            "--cpu",
+            "cortex-m33",
+            "--opt-level",
+            "s",
+            "--device-regions",
+            &regions,
+            "--function",
+            "Error_Handler",
+            "--function",
+            "checked_add",
+            "--function",
+            "system_reset",
+            "--function",
+            "wait_ready",
+            "-o",
+            &out,
+            "--lean-dir",
+            lean.to_str().unwrap(),
+            "--prove",
+        ],
+        0,
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for name in ["Error_Handler", "checked_add", "system_reset", "wait_ready"] {
+        assert!(
+            stdout.contains(&format!("{name}: checked (lean)")),
+            "{name}: {stdout}"
+        );
+    }
+    let assembly = std::fs::read_to_string(dir.path("out/current/annotated.s")).unwrap();
+    assert!(
+        assembly.contains("#: fn Error_Handler [] partial ensures false"),
+        "{assembly}"
+    );
+    // the caller of a function that never returns is `partial`, and a trap (`udf #254`)
+    // follows the call
+    assert!(assembly.contains("bl\tError_Handler"), "{assembly}");
+    assert!(assembly.contains(".inst.n\t0xdefe"), "{assembly}");
+}
+
 /// A two-word struct returned through `sret` and passed by value as `[2 x i32]` (MCUboot's
 /// `fih_int`): the callee borrows its 8-byte result, and the caller lends a slot of its own
 /// frame for it and passes the copy back in r0, r1.
