@@ -252,4 +252,51 @@ theorem caller_w_stored (s : Arm64.State) (d m : Fin 65536)
 
 #print axioms caller_w_stored
 
+def callerWAdvanceWords := callerScalarGuardWords.drop 10
+
+private theorem caller_w_decrement (s : Arm64.State) :
+    execWords [0xf1000529] s =
+      ((s.writeReg64 (.gpr 9) (s.regs.read 9-1#64)).setPState
+        (AddWithCarry64 (s.regs.read 9) (~~~1#64) true).2).advancePC := by
+  change ((s.writeReg64 (.gpr 9) (AddWithCarry64 (s.regs.read 9) (~~~1#64) true).1).setPState
+    (AddWithCarry64 (s.regs.read 9) (~~~1#64) true).2).advancePC = _
+  have H (a : BitVec 64) : (AddWithCarry64 a (~~~1#64) true).1=a-1#64 := by
+    change ((1#65+((~~~1#64).zeroExtend 65+a.zeroExtend 65)).truncate 64)=_
+    bv_decide
+  rw [H]
+
+theorem caller_w_advance (s : Arm64.State) (hp : s.pc=0x1028cc8) :
+    let t := execWords callerWAdvanceWords s
+    t.regs.read 9=s.regs.read 9-1#64 ∧ t.mem=s.mem ∧ t.status=s.status ∧
+    (∀ r : BitVec 5, r≠9 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, t.readVReg128 r=s.readVReg128 r) ∧
+    t.pc=(if s.regs.read 9=1 then 0x1028cd0 else 0x1028ca0) := by
+  let a := ((s.writeReg64 (.gpr 9) (s.regs.read 9-1#64)).setPState
+      (AddWithCarry64 (s.regs.read 9) (~~~1#64) true).2).advancePC
+  have B (q : Arm64.State) : execWords [0x54fffea1] q =
+      if !q.pstate.z then q.setPC (q.pc+(-44#64)) else q.advancePC := rfl
+  have Z : a.pstate.z=(s.regs.read 9 == 1#64) := cmp64_zero _ _
+  dsimp only
+  rw [show callerWAdvanceWords=[0xf1000529,0x54fffea1] by decide,
+    exec_cons,caller_w_decrement]
+  change (execWords [0x54fffea1] a).regs.read 9 = _ ∧ _
+  rw [B,Z]
+  by_cases h : s.regs.read 9=1
+  · have E : (s.regs.read 9 == 1#64)=true := beq_iff_eq.mpr h
+    rw [E,ite_eq_left h]
+    refine ⟨rfl,rfl,rfl,?_,fun _ => rfl,?_⟩
+    · intro r hr
+      change (if r=9 then _ else s.regs.read r)=_
+      rw [ite_eq_right hr]
+    · change s.pc+4#64+4#64=_
+      rw [hp]; decide
+  · have E : (s.regs.read 9 == 1#64)=false := Bool.eq_false_iff.mpr (fun e => h (beq_iff_eq.mp e))
+    rw [E,ite_eq_right h]
+    refine ⟨rfl,rfl,rfl,?_,fun _ => rfl,?_⟩
+    · intro r hr
+      change (if r=9 then _ else s.regs.read r)=_
+      rw [ite_eq_right hr]
+    · change s.pc+4#64+(-44#64)=_
+      rw [hp]; decide
+
 end StereoApprox.Canonical
