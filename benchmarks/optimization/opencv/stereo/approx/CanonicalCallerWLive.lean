@@ -11,7 +11,8 @@ def wLive (s : State) :=
   (s.sp, s.regs.read 3, s.regs.read 8, s.regs.read 19,
     s.regs.read 21, s.regs.read 22, s.regs.read 23, s.regs.read 25,
     s.regs.read 26, s.regs.read 28, s.regs.read 29,
-    s.readVReg128 8, s.readVReg128 13, s.readVReg128 14)
+    s.readVReg128 8, s.readVReg128 13, s.readVReg128 14,
+    s.regs.read 20, s.readVReg128 9, s.readVReg128 10, s.readVReg128 11, s.readVReg128 12)
 
 private theorem w_scalar_live_word (s : State) (w : BitVec 32)
     (hw : w∈callerScalarGuardWords) :
