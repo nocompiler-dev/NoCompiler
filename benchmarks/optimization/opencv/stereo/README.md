@@ -22,18 +22,18 @@ Path aggregation accounts for approximately 58% of native SGBM 3WAY disparity co
 
 Measured on 5 MP (2592 × 1944) images, four OpenCV threads, using Cortex-A76 AArch64 binaries under QEMU. Each speedup is relative to the original OpenCV 4.12.0 implementation of the same matcher and disparity range (D).
 
-| Accuracy | Pipeline | D=64 | D=128 | D=256 |
-| --- | --- | ---: | ---: | ---: |
-| Exact | SGBM 3WAY + specialized FP64 projection | **1.38×** | **1.37×** | **1.28×** |
-| Approximate | SGBM 3WAY + scheduling patches + FP32 projection | 1.58× | 1.41× | 1.39× |
-| Approximate | SGBM 3WAY + fused 8-bit aggregation + FP32 projection | **1.66×** | **1.47×** | **1.43×** |
-| Approximate | StereoBM + SAD patch + FP32 projection | **2.10×** | **1.81×** | **1.53×** |
+| Accuracy | Pipeline | D=64 | D=128 | D=256 | Maximum observed error | Proved error guarantee |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| Exact | SGBM 3WAY + specialized FP64 projection | **1.38×** | **1.37×** | **1.28×** | 0 px disparity; 0 XYZ (bit-identical) | Conditional exact row equivalence |
+| Approximate | SGBM 3WAY + scheduling patches + FP32 projection | 1.58× | 1.41× | 1.39× | 0 px disparity; 0.00001526 XYZ | Conditional projection error ≤0.0001 per coordinate |
+| Approximate | SGBM 3WAY + fused 8-bit aggregation + FP32 projection | **1.66×** | **1.47×** | **1.43×** | 254.125 px disparity; 177.384 XYZ; up to 8.93% invalid-mask changes on stress input | Cost error ≤2445; no global disparity/XYZ bound |
+| Approximate | StereoBM + SAD patch + FP32 projection | **2.10×** | **1.81×** | **1.53×** | 0 px disparity; 0.00001526 XYZ | Conditional projection error ≤0.0001 per coordinate |
 
-The exact variant produces bit-identical disparity and XYZ outputs in the tested cases. In the earlier [primary timing matrix](integrated/README.md#primary-matrix-results), the exact StereoBM SAD patch alone improved total time by 1.03×, 1.06× and 1.10× at D=64/128/256. FP32 projection preserves disparity and has a conditional absolute XYZ error bound of 0.0001 coordinate units. The 8-bit SGBM variant can change disparity and validity classifications substantially and remains experimental.
+XYZ errors are absolute per-coordinate values in the experiment’s Q-matrix units. Maxima cover the tested disparity ranges; the 8-bit maxima are measured on jointly valid pixels (finite XYZ) of a separate 1280 × 800 stress-image pair. The exact variant produces bit-identical disparity and XYZ outputs in the tested cases. In the earlier [primary timing matrix](integrated/README.md#primary-matrix-results), the exact StereoBM SAD patch alone improved total time by 1.03×, 1.06× and 1.10× at D=64/128/256. FP32 projection preserves disparity and has a conditional absolute XYZ error bound of 0.0001 coordinate units. The 8-bit SGBM variant can change disparity and validity classifications substantially and remains experimental.
 
 For 3D projection alone, the FP64 specialization is 3.25–3.41× faster than OpenCV in QEMU. The FP32 specialization is 5.55–6.03× faster than OpenCV in the same measurement matrix. On native AMD EPYC, specialized FP32 projection is approximately 1.6× faster, and the D=64 SGBM pipeline falls from 151.4 ms to 143.1 ms. Physical Raspberry Pi 5 timing and the 100 ms target remain unverified.
 
-[Full timings, accuracy and measurement protocol](integrated/REVIEW.md)
+[Full timings, accuracy and measurement protocol](integrated/README.md#identity-verified-full-frame-rerun)
 
 ## Formal verification
 
@@ -64,5 +64,5 @@ FP64 projection specialization is the strongest measured exact pipeline improvem
 ## Details and reproduction
 
 - [Exact optimization experiments and native baselines](EXPERIMENTS.md)
-- [Integrated benchmark and reviewed full-frame measurements](integrated/REVIEW.md) · [Raw results](integrated/results/)
+- [Integrated benchmark and reviewed full-frame measurements](integrated/README.md#identity-verified-full-frame-rerun) · [Raw results](integrated/results/)
 - [Approximation bounds and exact canonical-Q proof](approx/README.md) · [Proof certificates](certs/) · [Approximate results](approx/results/)
