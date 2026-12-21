@@ -129,7 +129,7 @@ type Form = Box<dyn Fn(u8, u8, u8) -> String>;
 /// and random.
 fn variants(rng: &mut Rng) -> Vec<String> {
     let mut forms: Vec<Form> = Vec::new();
-    for op in ["fadd", "fsub", "fmul", "fdiv", "fmla", "fmls", "faddp"] {
+    for op in ["fadd", "fsub", "fmul", "fdiv", "fmla", "fmls", "faddp", "fabd", "fcmge"] {
         for t in ["2s", "4s", "2d"] {
             forms.push(Box::new(move |d, n, m| {
                 format!("{op} v{d}.{t}, v{n}.{t}, v{m}.{t}")
@@ -144,6 +144,9 @@ fn variants(rng: &mut Rng) -> Vec<String> {
                 }));
             }
         }
+    }
+    for t in ["s", "d"] {
+        forms.push(Box::new(move |d, n, m| format!("fabd {t}{d}, {t}{n}, {t}{m}")));
     }
     forms.push(Box::new(|d, n, _| format!("faddp d{d}, v{n}.2d")));
     forms.push(Box::new(|d, n, _| format!("faddp s{d}, v{n}.2s")));
