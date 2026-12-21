@@ -86,4 +86,27 @@ theorem fast_caller_return_exact (width height : Fin 2593) (y : Fin 2592)
   · intro p hp
     exact (H.2.1 p (by rw [base]; exact hp)).trans (congrArg (fun m => m.read8 p) C.2.2)
 
+/-- ABI and memory permission frame from the real caller before BLR to its
+return PC, independent of the values produced by the projection kernel. -/
+theorem fast_caller_return_frame (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (s : Arm64.State)
+    (h : FastCallerInputs width height y src m s) (hw : 0<width.val) :
+    let t := fastKernelReturn width.val (execWords callerCallWords s)
+    t.sp=s.sp ∧
+    (∀ r : BitVec 5, 19≤r.toNat → r≠30 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, r=13 ∨ r=14 → t.readVReg64 r=s.readVReg64 r) ∧
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem t.mem := by
+  let a := execWords callerCallWords s
+  have C := fast_caller_kernel_entry width height y src m s h
+  have F := caller_kernel_call_frame s h.aligned h.targetRead
+  have K := fast_kernel_return_exact width height y src m a C.1 hw
+  refine ⟨(fast_kernel_return_sp width.val a).trans F.1,?_,?_,?_⟩
+  · intro r hr h30; exact (K.2.2.2 r hr).trans (F.2.1 r hr h30)
+  · intro r hr
+    exact (fast_kernel_return_fallback_live width height y src m a C.1 hw r hr).trans (F.2.2 r hr)
+  · have M := fast_kernel_return_mono width height y src m a C.1 hw
+    have A : NoCompiler.ISA.AArch64.Typed.MemMono s.mem a.mem := by
+      rw [C.2.2]; exact NoCompiler.ISA.AArch64.Typed.MemMono.refl _
+    exact A.trans M
+
 end StereoApprox.Canonical
