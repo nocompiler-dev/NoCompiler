@@ -119,4 +119,110 @@ theorem x_vector_iteration (s : Arm64.State)
 
 #print axioms x_vector_iteration
 
+structure XVectorHead (width start n : Nat) (s : Arm64.State) : Prop where
+  pc : s.pc=0x1028a60
+  count : s.regs.read 10=BitVec.ofNat 64 (8*n)
+  bound : start+8*n≤width
+  widthBound : width≤2592
+  indices : ∀ i<4, lane32 (s.readVReg128 2) i=BitVec.ofNat 32 (start+i)
+  four : ∀ i<4, lane32 (s.readVReg128 3) i=4#32
+  eight : ∀ i<4, lane32 (s.readVReg128 4) i=8#32
+  center : ∀ i<4, lane32 (s.readVReg128 1) i=center32 width
+  writes : ∀ j<2*n, s.mem.canWrite (xVectorOut s+BitVec.ofNat 64 (16*j)) 16=true
+
+private theorem x_write128_perm (m : Memory) (a : BitVec 64) (v : BitVec 128) (p : BitVec 64) :
+    (m.write128 a v).canWrite p 16=m.canWrite p 16 := by
+  unfold Memory.write128
+  have H (m : Memory) (a : BitVec 64) (v : BitVec 64) :
+      (m.write64 a v).canWrite p 16=m.canWrite p 16 :=
+    NoCompiler.ISA.AArch64.Lowering.canWrite_after_store m .X64 a v p 16
+  rw [H,H]
+
+private theorem x_vector_count_next (n : Nat) (hn : 8*(n+1)<2^64) :
+    BitVec.ofNat 64 (8*(n+1))-8#64=BitVec.ofNat 64 (8*n) := by
+  rw [Nat.mul_succ,BitVec.ofNat_add]
+  bv_omega
+
+theorem x_vector_loop_trace (width start n : Nat) (s : Arm64.State)
+    (h : XVectorHead width start (n+1) s) :
+    ExactTrace xVectorStep xVectorOut 8 (n+1) (fun j => axis32 width (start+j)) s ∧
+    (runN xVectorStep (n+1) s).pc=0x1028a88 ∧
+    (runN xVectorStep (n+1) s).regs.read 10=0 ∧
+    (runN xVectorStep (n+1) s).status=s.status := by
+  induction n generalizing start s
+  case' zero => let m : Nat := 0
+  case' succ n ih => let m : Nat := n+1
+  all_goals
+    have Bound := h.bound
+    have Width := h.widthBound
+    have W0 := h.writes 0 (by omega)
+    have W1 := h.writes 1 (by omega)
+    simp only [Nat.mul_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero] at W0
+    have E : xVectorOut s+BitVec.ofNat 64 (16*1)=s.regs.read 9 := by unfold xVectorOut; bv_omega
+    rw [E] at W1
+    have I := x_vector_iteration s width start h.pc h.indices h.four h.center W0 W1
+    let t := xVectorStep s
+    have F : ExactStep xVectorOut 8 (fun j => axis32 width (start+j)) s t := I.1
+    have C : t.regs.read 10=BitVec.ofNat 64 (8*m) := by
+      rw [I.2.1,h.count]
+      exact x_vector_count_next m (by omega)
+    have P : t.pc=(if m=0 then 0x1028a88 else 0x1028a60) := by
+      change (xVectorStep s).pc=_
+      rw [I.2.2.2.2.2.2.1,h.count]
+      have J : BitVec.ofNat 64 (8*(m+1))=8#64 ↔ m=0 := by
+        constructor
+        · intro he
+          have H := congrArg BitVec.toNat he
+          simp [Nat.mod_eq_of_lt (show 8*(m+1)<2^64 by omega)] at H
+          omega
+        · intro he; rw [he]; try decide
+      change (if BitVec.ofNat 64 (8*(m+1))=8#64 then 0x1028a88 else 0x1028a60)=_
+      by_cases z : m=0
+      · rw [if_pos (J.mpr z),if_pos z]
+      · rw [if_neg (fun e => z (J.mp e)),if_neg z]
+  case zero =>
+    rw [if_pos (show m=0 by rfl)] at P
+    exact ⟨⟨F,trivial⟩,P,C,I.2.2.1⟩
+  case succ =>
+    rw [if_neg (show m≠0 by omega)] at P
+    have K : XVectorHead width (start+8) (n+1) t := by
+      refine ⟨P,C,by omega,Width,?_,?_,?_,?_,?_⟩
+      · intro i hi
+        rw [I.2.2.2.2.2.1 i hi,h.indices i hi,h.eight i hi]
+        rw [show start+8+i=start+i+8 by omega,show (8#32)=BitVec.ofNat 32 8 by rfl,← BitVec.ofNat_add]
+      · intro i hi
+        rw [I.2.2.2.2.1 3 (by decide) (by decide) (by decide)]
+        exact h.four i hi
+      · intro i hi
+        rw [I.2.2.2.2.1 4 (by decide) (by decide) (by decide)]
+        exact h.eight i hi
+      · intro i hi
+        rw [I.2.2.2.2.1 1 (by decide) (by decide) (by decide)]
+        exact h.center i hi
+      · intro j hj
+        rw [F.next,I.2.2.2.2.2.2.2,x_write128_perm,x_write128_perm]
+        have E : xVectorOut s+BitVec.ofNat 64 (4*8)+BitVec.ofNat 64 (16*j)=
+            xVectorOut s+BitVec.ofNat 64 (16*(j+2)) := by rw [Nat.mul_add,BitVec.ofNat_add]; bv_omega
+        rw [E]
+        exact h.writes (j+2) (by omega)
+    have R := ih (start+8) t K
+    refine ⟨⟨F,?_⟩,R.2.1,R.2.2.1,R.2.2.2.trans I.2.2.1⟩
+    have E : (fun j => axis32 width (start+8+j))=(fun j => axis32 width (start+(j+8))) := by
+      funext j; congr 1; omega
+    rw [← E]
+    exact R.1
+
+theorem x_vector_loop_exact (width start n : Nat) (s : Arm64.State)
+    (h : XVectorHead width start (n+1) s) :
+    ExactPhase xVectorOut 8 (n+1) (fun j => axis32 width (start+j)) s
+      (runN xVectorStep (n+1) s) ∧
+    (runN xVectorStep (n+1) s).pc=0x1028a88 ∧
+    (runN xVectorStep (n+1) s).regs.read 10=0 ∧
+    (runN xVectorStep (n+1) s).status=s.status := by
+  have T := x_vector_loop_trace width start n s h
+  have B : 4*8*(n+1)<2^64 := by have := h.bound; have := h.widthBound; omega
+  exact ⟨exact_phase xVectorStep xVectorOut 8 (n+1) _ s B T.1,T.2⟩
+
+#print axioms x_vector_loop_exact
+
 end StereoApprox.Canonical
