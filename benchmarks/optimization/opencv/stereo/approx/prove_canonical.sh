@@ -14,11 +14,11 @@ python3 "$here/verify_canonical_bytes.py" "$caller" --caller --test-mutation
 python3 "$here/verify_canonical_bytes.py" "$core" --core --test-mutation
 export LEAN_PATH="$cache:${ROW_LEAN_PATH:-$root/lean/.lake/build/lib/lean}"
 toolchain=$(cat "$root/lean/lean-toolchain")
-for module in ProjectionBounds RowLanes RowBody RowStore RowVector RowScalar RowScalarStore RowScalarBlock RowProgress RowLoops RowELF CanonicalELF CanonicalMath CanonicalScalar CanonicalMinimum CanonicalDot CanonicalFast CanonicalAxis CanonicalInput CanonicalPixel CanonicalFrame \
+for module in ProjectionBounds RowLanes RowBody RowStore RowVector RowScalar RowScalarStore RowScalarBlock RowProgress RowLoops RowELF RowSetup CanonicalELF CanonicalMath CanonicalScalar CanonicalMinimum CanonicalDot CanonicalFast CanonicalAxis CanonicalInput CanonicalPixel CanonicalFrame \
     CanonicalScalarPost CanonicalScalarMachine CanonicalScalarControl CanonicalRun CanonicalTransition \
     CanonicalVectorLanes CanonicalVectorFrame CanonicalVectorBody CanonicalVectorInput CanonicalVectorStore \
     CanonicalVectorPost CanonicalVectorFinal CanonicalVectorDots CanonicalVectorPixel CanonicalVectorMachine \
-    CanonicalVectorControl CanonicalVectorRun CanonicalCompose CanonicalFastRun CanonicalCallerELF CanonicalCallerFallback \
+    CanonicalVectorControl CanonicalVectorRun CanonicalCompose CanonicalFastRun CanonicalFastEntry CanonicalCallerELF CanonicalCallerFallback \
     CanonicalCallerStore CanonicalCallerGuard CanonicalCallerW CanonicalCallerWLoop CanonicalCallerWSetup CanonicalFetched CanonicalCallerWFetch CanonicalCallerWLanes CanonicalCallerWVectorArithmetic CanonicalCallerWVectorInterleave CanonicalCallerWVectorMem CanonicalCallerWVectorControl CanonicalCallerCall CanonicalCallerX CanonicalCallerXFetch CanonicalCallerXVector CanonicalCallerWVectorIteration CanonicalCallerWVectorLoop CanonicalCallerXVectorControl CanonicalCallerXVectorLoop CanonicalCallerXVectorSetup CanonicalCallerWVectorSetup CanonicalCallerWCompose CanonicalCallerWDispatch CanonicalCallerXCompose CanonicalCallerXDispatch CanonicalCallerMinBranch CanonicalCallerRangeBranch CanonicalCallerReplace CanonicalConvert CanonicalConvertVector CanonicalConvertVectorMemory CanonicalConvertVectorControl CanonicalConvertScalarLoop CanonicalConvertVectorRun CanonicalConvertSetup CanonicalCallerDispatch CanonicalCallerAdvance CanonicalCallerLoop CanonicalCallerTrace CanonicalRowExact; do
     lean "+$toolchain" -o "$cache/$module.olean" "$here/$module.lean"
 done
