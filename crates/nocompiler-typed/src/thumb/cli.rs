@@ -318,6 +318,26 @@ pub(crate) fn check_sources<'a>(
                         .collect::<Vec<_>>()
                         .join(", ");
                     let slots = lean_bindings(&point.slots.wide);
+                    // Known `i32` fields of the signature's unguarded borrows, as word field
+                    // facts (the Lean `FieldFact`, numbered by the borrow).
+                    let fields = point
+                        .caps
+                        .iter()
+                        .filter(|cap| cap.guard == nocompiler_logic::integer::checked::formula::Formula::True)
+                        .filter_map(|cap| match (&cap.origin, &cap.kind) {
+                            (Some(index), crate::language::sig::CapKind::Bytes { i32s, .. }) => {
+                                Some(i32s.iter().map(move |(offset, value)| {
+                                    format!(
+                                        "{{ cap := {index}, off := ({offset} : Int), val := {}, byte := false }}",
+                                        lean_lin(value)
+                                    )
+                                }))
+                            }
+                            _ => None,
+                        })
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join(", ");
                     let flags = point.extra.as_ref().map_or_else(
                         || "none".into(),
                         |cmp| {
@@ -330,7 +350,7 @@ pub(crate) fn check_sources<'a>(
                         },
                     );
                     format!(
-                        "{{ regs := {registers}, facts := [{facts}], slots4 := {slots}, flags := {flags}{it} }}"
+                        "{{ regs := {registers}, facts := [{facts}], slots4 := {slots}, fld := [{fields}], flags := {flags}{it} }}"
                     )
                 },
             );

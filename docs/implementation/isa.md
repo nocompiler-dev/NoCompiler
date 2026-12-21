@@ -228,6 +228,11 @@ The Lean Thumb checker:
 - rejects `take`, `give`, tokens, heap capabilities, `partial` signatures, and callee signatures with fields
   or guards.
 
+Stacked arguments: `in sp: int(e)` binds the entry `sp`; `Fn.inKept` adds `sp₀ ≡ e (mod 2^32)` to the base
+facts, and a field address may differ from its borrow's base by a constant only after replacing `sp₀` by
+`e` (`Fn.spAlias`), the offset then being checked under the facts (`fieldAddr?`). An `i32` field is an entry
+field fact like an `int` one (its value modulo `2^32`). Field facts are not kept across a call.
+
 A callee's borrow at a `bl` is covered by a borrow of the caller (`Fn.callerCovers`) or lies in the caller's
 own frame, between the current `sp` and the entry `sp` (`Fn.frameCovers`): an `sret` result object or another
 local whose address the caller passes. `applyCall_parts` proves the callee's entry condition from this: the

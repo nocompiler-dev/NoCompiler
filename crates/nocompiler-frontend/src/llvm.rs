@@ -160,12 +160,17 @@ pub fn capture(sysroot: &Path, bin: &Path, ir: &Path, dir: &Path, target: Target
                     args,
                     is_unsafe: true,
                 };
-                // Every argument in a register: AAPCS32 splits a composite between r3 and
-                // the stack, which the entry contract does not describe.
+                // Every argument in a register, or (Thumb) a word on the stack after r3:
+                // AAPCS32 splits a composite between r3 and the stack and aligns a 64-bit
+                // stack argument, which the entry contract does not describe.
                 let limit = target.first_arg_reg() + target.max_arg_regs();
-                let fits = layout
-                    .registers_for(target)
-                    .all(|(_, arg, reg)| reg + arg.registers_for(target) <= limit);
+                let fits = layout.registers_for(target).all(|(_, arg, reg)| {
+                    reg + arg.registers_for(target) <= limit
+                        || (target == Target::Thumb
+                            && reg >= limit
+                            && (*arg == Arg::Ptr
+                                || arg.int().is_some_and(|int| !int.is_pair_for(target))))
+                });
                 fits.then(|| (name.clone(), layout))
             })
             .collect(),

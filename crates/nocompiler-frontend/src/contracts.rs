@@ -592,10 +592,59 @@ pub fn build(
     if heap {
         borrow.push("Heap".to_owned());
     }
+    // Thumb word arguments after r3, at `entry sp + offset`: `(offset, name)`.
+    let mut stack_args: Vec<(u64, String)> = vec![];
+    let first_stack = target.first_arg_reg() + target.max_arg_regs();
     for (index, arg) in layout.args.iter().enumerate() {
         let register = assigned[index];
         let reg = Reg(register);
         let reg_name = target.reg_name(reg);
+        if target == Target::Thumb && register >= first_stack {
+            // AAPCS32: the stacked argument is the word at `sp + 4*(register - 4)`; the
+            // contract binds it as a read-only `i32` field of the caller's argument area.
+            let offset = 4 * u64::from(register - first_stack);
+            let name = if arg.int().is_some() {
+                format!("x{index}")
+            } else {
+                format!("p{index}")
+            };
+            let var = param(name.clone());
+            stack_args.push((offset, name.clone()));
+            if let Arg::Int(int) = arg {
+                if int.is_register_value_for(target) {
+                    words.insert(Input::Value(index), var);
+                }
+                if let (_, Some((lower, upper))) = int.register_for(target) {
+                    pre.push(format!("{lower} <= {name} < {upper}"));
+                }
+            } else if let Arg::Ref {
+                size,
+                align,
+                permission,
+                ..
+            } = arg
+            {
+                borrow.push(format!("{name} |-> bytes[{size}] {}", permission.keyword()));
+                if *align > 1 {
+                    pre.push(format!("{align} | {name}"));
+                }
+            } else if layout.is_unsafe
+                && let Some((bytes, alignment, write)) = source.and_then(|s| s.raw.get(&index))
+            {
+                let size = if bytes.terms.is_empty() {
+                    bytes.constant.to_string()
+                } else {
+                    bytes.render(input_name)
+                };
+                let permission = if *write { "rw" } else { "ro" };
+                borrow.push(format!("{name} |-> bytes[{size}] {permission}"));
+                if *alignment > 1 {
+                    pre.push(format!("{alignment} | {name}"));
+                }
+                pre.push(format!("{name} + ({size}) < {addr_limit}"));
+            }
+            continue;
+        }
         if let Arg::Int(int) = arg
             && int.is_pair_for(target)
         {
@@ -854,6 +903,23 @@ pub fn build(
         if let Arg::Slice { .. } = arg {
             pre.push(format!("{base} + {region} < {addr_limit}"));
         }
+    }
+    if !stack_args.is_empty() {
+        // The caller's outgoing argument area: entry `sp` is 8-aligned (AAPCS32 public
+        // interface) and the callee only reads it.
+        let area = "sp_args";
+        param(area.to_owned());
+        inputs.push(format!("{}: int({area})", target.reg_name(Reg(13))));
+        let fields: Vec<String> = stack_args
+            .iter()
+            .map(|(offset, name)| format!("{offset}: i32({name})"))
+            .collect();
+        borrow.push(format!(
+            "{area} |-> bytes[{}] ro {{{}}}",
+            4 * stack_args.len(),
+            fields.join(", ")
+        ));
+        pre.push(format!("8 | {area}"));
     }
     for (base, input, stride) in dynamic_slices {
         if let Some(&length) = words.get(&input) {

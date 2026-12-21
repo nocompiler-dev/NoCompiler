@@ -1430,3 +1430,66 @@ fn thumb_compile_struct_by_value() {
         }
     }
 }
+
+/// AAPCS32 stacked arguments: a fifth argument is an `i32` field of the caller's argument
+/// area at the entry `sp`, read only; a pointer passed there borrows its referent.
+#[test]
+fn thumb_compile_stack_arguments() {
+    if !lean_ready("thumb_compile_stack_arguments") {
+        return;
+    }
+    let dir = Temp::new("thumb-stack-args");
+    let lean = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lean");
+    let source = dir.path("stack.c");
+    std::fs::write(
+        &source,
+        "struct buf { int w[4]; };\n\
+         int sum6(int a, int b, int c, int d, int e, int f) { return a + b + c + d + e + f; }\n\
+         void put5(int a, int b, int c, int d, struct buf *out) { out->w[0] = a + d; out->w[3] = b + c; }\n\
+         void bad5(int a, int b, int c, int d, struct buf *out) { ((int *)out)[4] = a; }\n",
+    )
+    .unwrap();
+    let out = dir.path("out");
+    let run = |function: &str, code: i32| {
+        let run = nc(
+            &[
+                "compile",
+                &source,
+                "--target",
+                "thumb",
+                "--cpu",
+                "cortex-m33",
+                "--opt-level",
+                "s",
+                "--function",
+                function,
+                "-o",
+                &out,
+                "--lean-dir",
+                lean.to_str().unwrap(),
+                "--prove",
+            ],
+            code,
+        );
+        String::from_utf8_lossy(&run.stdout).into_owned()
+    };
+    for function in ["sum6", "put5"] {
+        let stdout = run(function, 0);
+        assert!(
+            stdout.contains(&format!("{function}: checked (lean)")),
+            "{stdout}"
+        );
+    }
+    let assembly = std::fs::read_to_string(dir.path("out/current/annotated.s")).unwrap();
+    assert!(
+        assembly.contains("sp: int(sp_args)")
+            && assembly.contains("sp_args |-> bytes[4] ro {0: i32(p4)}"),
+        "{assembly}"
+    );
+    // `out` is one `struct buf` (16 bytes): the store at `out + 16` is outside it.
+    let stdout = run("bad5", 1);
+    assert!(
+        stdout.contains("bad5: REJECTED") && stdout.contains("[mem-write]"),
+        "{stdout}"
+    );
+}

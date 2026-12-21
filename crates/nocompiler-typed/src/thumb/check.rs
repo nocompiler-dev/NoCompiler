@@ -275,26 +275,50 @@ fn preserves_readonly_fields(
     })
 }
 
+/// The offset of `address` from `base`: a constant difference, or (as the Lean `fieldAddr?`)
+/// one that follows after replacing the entry `sp` variable by its `in sp` value (`alias`).
+fn field_offset(
+    state: &Ty,
+    facts: &[Formula],
+    address: &Lin,
+    base: &Lin,
+    alias: Option<&(Lin, Lin)>,
+) -> Option<i128> {
+    let diff = address.sub(base)?;
+    diff.as_const().or_else(|| {
+        let (entry, value) = alias?;
+        let offset = diff.sub(&entry.sub(value)?)?.as_const()?;
+        entails(state, facts, &Formula::eq(&diff, &Lin::konst(offset))?).then_some(offset)
+    })
+}
+
 fn read_field(
     state: &Ty,
     facts: &[Formula],
     address: &Lin,
     width: u8,
     signed: bool,
+    alias: Option<&(Lin, Lin)>,
 ) -> Option<Lin> {
     state.caps.iter().find_map(|clause| {
         if !entails(state, facts, &clause.guard) {
             return None;
         }
         let CapKind::Bytes {
-            base, fields, u8s, ..
+            base,
+            fields,
+            u8s,
+            i32s,
+            ..
         } = &clause.kind
         else {
             return None;
         };
-        let offset = address.sub(base)?.as_const()?;
+        let offset = field_offset(state, facts, address, base, alias)?;
         match (width, signed) {
             (1, false) => u8s.get(&offset).cloned(),
+            // As the Lean entry field facts: an `i32` field is the word there modulo 2^32.
+            (4, _) if i32s.contains_key(&offset) => i32s.get(&offset).cloned(),
             (4, _) => fields.get(&offset).cloned().or_else(|| {
                 let whole = fields.get(&offset.checked_sub(4)?)?;
                 whole
@@ -792,11 +816,17 @@ fn call(
             mode,
             fields,
             u8s,
+            i32s,
             ..
         } = &clause.kind
         else {
             return Err(error(Rule::CallCap, "expected a byte borrow"));
         };
+        if !i32s.is_empty() {
+            // As the Lean `sigOk`: a callee's borrow states no `i32` fields its caller
+            // would have to establish.
+            return Err(error(Rule::CallCap, "callee borrow has i32 fields"));
+        }
         let invalid = || error(Rule::CallCap, "overflow in callee borrow");
         let guard = clause
             .guard
@@ -962,6 +992,13 @@ fn call(
     crate::checker::program::restore_borrowed_fields(&mut state.caps, callee, &output, retained)
         .ok_or_else(overflow)?;
     crate::checker::program::remove_taken(&mut state.caps, taken);
+    // As the Lean `applyCall`, whose result tracks no field facts: the `i32` fields (the
+    // stacked arguments) are not known after a call.
+    for cap in &mut state.caps {
+        if let CapKind::Bytes { i32s, .. } = &mut cap.kind {
+            i32s.clear();
+        }
+    }
     for clause in crate::checker::program::given_capabilities(callee, &output) {
         let clause = clause.ok_or_else(overflow)?;
         if let Some(fact) = capability_facts(
@@ -1055,6 +1092,20 @@ pub(super) fn function(
                     &clause.guard,
                     Formula::and(facts),
                 ));
+            }
+        }
+    }
+    // As the Lean `baseFacts`: an `in` binding of a kept register (`in sp: int(e)`, the
+    // caller's stacked arguments) is congruent to its entry variable at every point.
+    let mut sp_alias = None;
+    for (r, value) in &sig.ins {
+        if let Some(&(_, var)) = kept.iter().find(|(k, _)| *k == r.0) {
+            base.push(
+                congruence(&Lin::var(var), value)
+                    .ok_or_else(|| error(Rule::Syntax, sig.line, "overflow in an entry binding"))?,
+            );
+            if r.0 == SP {
+                sp_alias = Some((Lin::var(var), value.clone()));
             }
         }
     }
@@ -1777,7 +1828,8 @@ pub(super) fn function(
                                 "load is not covered by an aligned byte range",
                             ));
                         }
-                        let field = read_field(&state, &base, &address, *width, *signed);
+                        let field =
+                            read_field(&state, &base, &address, *width, *signed, sp_alias.as_ref());
                         if let Some((reg, value)) = writeback {
                             state.regs.insert(reg, value);
                         }
@@ -1876,11 +1928,12 @@ pub(super) fn function(
                                 ));
                             }
                             let known =
-                                read_field(&state, &base, address, 4, false).or_else(|| {
-                                    slot(address)
-                                        .and_then(|offset| state.slots.wide.get(&offset))
-                                        .cloned()
-                                });
+                                read_field(&state, &base, address, 4, false, sp_alias.as_ref())
+                                    .or_else(|| {
+                                        slot(address)
+                                            .and_then(|offset| state.slots.wide.get(&offset))
+                                            .cloned()
+                                    });
                             values.push(match known {
                                 Some(value) => value,
                                 None => {

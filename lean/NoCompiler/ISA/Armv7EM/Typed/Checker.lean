@@ -218,6 +218,18 @@ def capFacts (f : Fn) : List Constr :=
       else []
     | .token _ => []
 
+/-- For each `in` binding `(r, e)` of a register with an entry variable `x` (`regVar`), the fact
+    `x ≡ e (mod 2^32)`: `in sp: int(e)` names the caller's stacked arguments. -/
+def inKept (f : Fn) : List Constr :=
+  f.sig.inRegs.filterMap fun p => (f.regVar.lookup (regOfTyped p.1)).map fun x => eqMod32 (.var x) p.2
+
+/-- The entry `sp` variable and its `in sp` value, if the signature binds one. -/
+def spAlias (f : Fn) : Option (Var × IExpr) :=
+  f.sig.inRegs.findSome? fun p =>
+    if regOfTyped p.1 = NoCompiler.ISA.Armv7EM.Reg4.sp then
+      (f.regVar.lookup NoCompiler.ISA.Armv7EM.Reg4.sp).map fun x => (x, p.2)
+    else none
+
 /-- Base facts that always hold from `Entry` and `NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre`:
     `stack ≤ sp₀ < 2^32`, `8 ∣ sp₀`, `0 ≤ lr₀ < 2^32`, unconditional borrow bounds, and the
     lemmas (valid under every valuation). -/
@@ -228,7 +240,7 @@ def baseFacts (f : Fn) : List Constr :=
   let lrF := match f.lrExpr with
     | some lr => [.le (.lit 0) lr, .lt lr (.lit (2 ^ 32))]
     | none => []
-  spF ++ lrF ++ f.capFacts ++ f.lemmas.map Lemma.fact
+  spF ++ lrF ++ f.capFacts ++ f.lemmas.map Lemma.fact ++ f.inKept
 
 def hypsOf (f : Fn) (S : Ty) : List Constr := S.facts ++ f.baseFacts
 
@@ -305,13 +317,14 @@ def structOk (f : Fn) : Bool :=
 def spans (f : Fn) : List (Core.Span Val) :=
   f.loops.map fun L => { head := L.head, last := L.last, meas := fun ι => L.meas.eval ι }
 
-/-- The fields of the signature's borrows, as field facts. -/
+/-- The fields of the signature's borrows, as field facts: an `i32` field (`w4`) is a word field,
+    its value modulo `2^32`. -/
 def entryFields (f : Fn) : List FieldFact :=
   f.sig.borrow.zipIdx.flatMap fun (b, i) =>
     match b.cap.kind with
     | .bytes bc =>
       if b.cap.guard == .tt then
-        (bc.fields.filter fun g => !g.w4).map fun g => ⟨i, Int.ofNat g.off, g.ty, g.byte⟩
+        bc.fields.map fun g => ⟨i, Int.ofNat g.off, g.ty, g.byte⟩
       else []
     | .token _ => []
 
@@ -458,14 +471,19 @@ def stackCovers (f : Fn) (S : Ty) (ea : IExpr) (width align : Nat) : Bool :=
 def memAccessOk (f : Fn) (S : Ty) (ea : IExpr) (width align : Nat) (needWrite : Bool) : Bool :=
   f.stackCovers S ea width align || f.capCovers S ea width align needWrite
 
-/-- `ea = base_i + c` for the borrow number `i` (an unguarded byte capability) and a constant `c`. -/
-def fieldAddr? (f : Fn) (ea : IExpr) : Option (Nat × Int) :=
+/-- `ea = base_i + c` for the borrow number `i` (an unguarded byte capability) and a constant `c`:
+    syntactically, or under `H` after replacing the entry `sp` by its `in sp` value (`spAlias`). -/
+def fieldAddr? (f : Fn) (H : List Constr) (ea : IExpr) : Option (Nat × Int) :=
   f.sig.borrow.zipIdx.findSome? fun (b, i) =>
     match b.cap.kind with
     | .bytes bc =>
       if b.cap.guard == .tt then
         let d := (ea.sub bc.base).toLin
-        if d.t.isEmpty then some (i, d.c) else none
+        if d.t.isEmpty then some (i, d.c)
+        else
+          (f.spAlias).bind fun (x, e) =>
+            let d' := ((ea.sub bc.base).sub ((IExpr.var x).sub e)).toLin
+            if d'.t.isEmpty && ent H (.eq (ea.sub bc.base) (.lit d'.c)) then some (i, d'.c) else none
       else none
     | .token _ => none
 
@@ -496,7 +514,7 @@ def fieldsAfter (S : Ty) (i : Nat) (c : Int) (width : Nat) (value : Option IExpr
 def fieldsAfterStore (f : Fn) (S : Ty) (ea : IExpr) (width : Nat) (value : Option IExpr) :
     List FieldFact :=
   let H := f.hypsOf S
-  match f.fieldAddr? ea with
+  match f.fieldAddr? H ea with
   | some (i, c) =>
     match f.sig.borrow[i]? with
     | some b =>
@@ -832,7 +850,7 @@ def loadSlot (f : Fn) (S : Ty) (ea : IExpr) (bytes : Nat) : Option IExpr :=
 /-- A load of a known field: `ldr` of a word field or `ldrb` of a byte field. -/
 def loadField (f : Fn) (S : Ty) (ea : IExpr) (acc : Machine.Access) : Option IExpr :=
   if acc.bytes = 4 ∨ (acc.bytes = 1 ∧ acc.signed = false) then
-    (f.fieldAddr? ea).bind fun (i, c) =>
+    (f.fieldAddr? (f.hypsOf S) ea).bind fun (i, c) =>
       (S.fld.find? fun g => g.cap == i && g.off == c && g.byte == (acc.bytes == 1)).map (·.val)
   else none
 

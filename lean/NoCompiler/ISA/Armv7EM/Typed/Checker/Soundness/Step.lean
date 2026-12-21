@@ -505,10 +505,10 @@ theorem constOf_eval {e : IExpr} {c : Int} (h : NoCompiler.ISA.Armv7EM.Typed.Fn.
     simp [Lin.eval, ht, Lin.evalT]
   · cases h
 
-theorem fieldAddr?_spec {f : Fn} {ea : IExpr} {i : Nat} {c : Int}
-    (h : f.fieldAddr? ea = some (i, c)) :
+theorem fieldAddr?_spec {f : Fn} {H : List Constr} {ea : IExpr} {i : Nat} {c : Int}
+    (h : f.fieldAddr? H ea = some (i, c)) :
     ∃ b bc, f.sig.borrow[i]? = some b ∧ b.cap.kind = .bytes bc ∧ b.cap.guard = .tt ∧
-      ∀ ι, ea.eval ι = bc.base.eval ι + c := by
+      ∀ ι, (∀ p ∈ H, p.holds ι) → ea.eval ι = bc.base.eval ι + c := by
   unfold NoCompiler.ISA.Armv7EM.Typed.Fn.fieldAddr? at h
   obtain ⟨⟨b, j⟩, hm, hf⟩ := List.exists_of_findSome?_eq_some h
   have hbj : f.sig.borrow[j]? = some b := List.mem_zipIdx_iff_getElem?.1 hm
@@ -523,12 +523,28 @@ theorem fieldAddr?_spec {f : Fn} {ea : IExpr} {i : Nat} {c : Int}
       split at hf
       · rename_i ht
         cases hf
-        refine ⟨b, bc, hbj, hk, by simpa using hg, fun ι => ?_⟩
+        refine ⟨b, bc, hbj, hk, by simpa using hg, fun ι _ => ?_⟩
         have := constOf_eval (e := ea.sub bc.base) (c := (ea.sub bc.base).toLin.c)
           (by unfold NoCompiler.ISA.Armv7EM.Typed.Fn.constOf; simp [ht]) ι
         simp only [IExpr.eval_sub] at this
         omega
-      · cases hf
+      · -- through the `in sp` alias: the offset is checked under `H`
+        cases hal : f.spAlias with
+        | none => rw [hal] at hf; cases hf
+        | some xe =>
+          obtain ⟨x, e⟩ := xe
+          rw [hal] at hf
+          simp only [Option.bind_some] at hf
+          split at hf
+          · rename_i hc
+            cases hf
+            simp only [Bool.and_eq_true] at hc
+            refine ⟨b, bc, hbj, hk, by simpa using hg, fun ι hH => ?_⟩
+            have := ent_sound hc.2 ι hH
+            simp only [Constr.holds, Constr.eval, IExpr.eval_sub, IExpr.eval_lit,
+              decide_eq_true_eq] at this
+            omega
+          · cases hf
     · cases hf
 
 /-- A checked store into a writable borrow keeps the field facts `fieldsAfterStore` lists. -/
@@ -543,7 +559,7 @@ theorem Holds.fld_capWrite {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} 
   intro g hg
   unfold NoCompiler.ISA.Armv7EM.Typed.Fn.fieldsAfterStore at hg
   dsimp only at hg
-  cases hfa : f.fieldAddr? ea with
+  cases hfa : f.fieldAddr? (f.hypsOf S) ea with
   | none => rw [hfa] at hg; cases hg
   | some ic =>
   obtain ⟨i, c⟩ := ic
@@ -566,7 +582,7 @@ theorem Holds.fld_capWrite {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} 
     Int.ofNat_eq_natCast] at hlo' hhi'
   have hbm : b ∈ f.sig.borrow := List.mem_of_getElem? hb
   obtain ⟨_, hb0, hl0, hsum, hfp⟩ := borrow_range sf hpre h hbm hk hgd
-  have he' := hea ι
+  have he' := hea ι hH
   have hatn : (a.toNat : Int) = ea.eval ι := hasInt32_toNat_eq ha (by omega) (by omega)
   -- written bytes, by numbers
   have hwb : ∀ j < width, ((a + BitVec.ofNat 32 j).toNat : Int) = bc.base.eval ι + c + j := by

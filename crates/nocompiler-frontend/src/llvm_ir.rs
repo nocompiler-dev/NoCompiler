@@ -634,8 +634,10 @@ pub fn capture(
             let mut block = (api.first_block)(current);
             let ty = (api.function_type)(current);
             let count = (api.count_params)(current);
+            // Thumb passes word arguments after r3 on the stack (the entry contract names
+            // them); the other targets take only register arguments.
             if block.is_null()
-                || count > max_params
+                || (count > max_params && target != crate::target::Target::Thumb)
                 || (api.call_conv)(current) != 0
                 || (api.is_var_arg)(ty) != 0
             {
