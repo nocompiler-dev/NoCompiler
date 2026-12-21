@@ -104,4 +104,15 @@ theorem vector_iteration_live (s : Arm64.State) (width height : Fin 2593) (x y :
   exact (vector_control_live b B.2.2.2.2.1 r h12).trans
     (standard_vector_block_live s width height x y src m h r hr)
 
+theorem vector_iteration_sp (s : Arm64.State) (width height : Fin 2593) (x y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (h : StandardVectorHead s width height x y src m)
+    (hx : x.val+1<width.val) : (execWords standardVectorWords s).sp=s.sp := by
+  let b := execWords standardVectorBlock s
+  have B := standard_vector_block_pixel s width height x y src m h hx
+  rw [show standardVectorWords=standardVectorBlock++standardVectorControl by decide,exec_append,
+    show standardVectorControl=[0x0eaa858c,0xf100098c,0x54fff981] by decide,
+    exec_cons,advance_indices b B.2.2.2.2.1,vector_counted]
+  change b.sp=s.sp
+  exact standard_vector_block_sp s width height x y src m h
+
 end StereoApprox.Canonical

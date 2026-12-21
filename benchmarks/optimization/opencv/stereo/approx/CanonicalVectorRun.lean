@@ -49,6 +49,178 @@ theorem standard_vector_suffix_head (width height : Fin 2593) (y : Fin 2592) (m 
     by simpa using h.reads 0 (by omega),by simpa using h.writes 0 (by omega),
     h.spAligned,h.stackReads 160 (by decide),h.stackReads 176 (by decide),h.stackReads 144 (by decide)⟩
 
+private theorem scalar_suffix_read {a b : Memory}
+    (h : NoCompiler.ISA.AArch64.Typed.MemMono a b) (p : BitVec 64) (n : Nat)
+    (hr : a.canRead p n=true) : b.canRead p n=true := by
+  induction n generalizing p with
+  | zero => rfl
+  | succ n ih =>
+    simp only [Memory.canRead,Memory.allPerm,Memory.allNoLazyFree,Bool.and_eq_true] at hr ⊢
+    have tail := ih (p+1#64) (by simp only [Memory.canRead,Bool.and_eq_true]; exact ⟨hr.1.2,hr.2.2⟩)
+    simp only [Memory.canRead,Bool.and_eq_true] at tail
+    refine ⟨⟨?_,tail.1⟩,?_,tail.2⟩
+    · rw [h.1 p]; exact hr.1.1
+    · cases e : b.isLazyFree p
+      · rfl
+      · have H := h.2 p e; rw [H] at hr; simp at hr
+
+private theorem scalar_suffix_write {a b : Memory}
+    (h : NoCompiler.ISA.AArch64.Typed.MemMono a b) (p : BitVec 64) (n : Nat) :
+    b.canWrite p n=a.canWrite p n := by
+  unfold Memory.canWrite
+  induction n generalizing p with
+  | zero => rfl
+  | succ n ih => simp only [Memory.allPerm,h.1,ih]
+
+private theorem vector_read128_frame (a b : Memory) (p : BitVec 64)
+    (h : ∀ i<16, a.read8 (p+BitVec.ofNat 64 i)=b.read8 (p+BitVec.ofNat 64 i)) :
+    a.read128 p=b.read128 p := by
+  unfold Memory.read128 Memory.read64
+  simp only [BitVec.add_assoc]
+  change a.read8 (p+15#64) ++ a.read8 (p+14#64) ++ a.read8 (p+13#64) ++
+    a.read8 (p+12#64) ++ a.read8 (p+11#64) ++ a.read8 (p+10#64) ++ a.read8 (p+9#64) ++
+    a.read8 (p+8#64) ++ _ = b.read8 (p+15#64) ++ b.read8 (p+14#64) ++ b.read8 (p+13#64) ++
+    b.read8 (p+12#64) ++ b.read8 (p+11#64) ++ b.read8 (p+10#64) ++ b.read8 (p+9#64) ++
+    b.read8 (p+8#64) ++ _
+  rw [h 0 (by decide),h 1 (by decide),h 2 (by decide),h 3 (by decide),
+    h 4 (by decide),h 5 (by decide),h 6 (by decide),h 7 (by decide),
+    h 8 (by decide),h 9 (by decide),h 10 (by decide),h 11 (by decide),
+    h 12 (by decide),h 13 (by decide),h 14 (by decide),h 15 (by decide)]
+
+private theorem vector_read64_frame (a b : Memory) (p : BitVec 64)
+    (h : ∀ i<8, a.read8 (p+BitVec.ofNat 64 i)=b.read8 (p+BitVec.ofNat 64 i)) :
+    a.read64 p=b.read64 p := by
+  unfold Memory.read64
+  rw [h 0 (by decide),h 1 (by decide),h 2 (by decide),h 3 (by decide),
+    h 4 (by decide),h 5 (by decide),h 6 (by decide),h 7 (by decide)]
+
+theorem standard_vector_suffix_next (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State)
+    (hs : start+2*(n+1)≤width.val) (hn : 0<n)
+    (h : StandardVectorSuffix width height y m src start (n+1) s) :
+    StandardVectorSuffix width height y m src (start+2) n (standardVectorStep s) := by
+  have hw := width.isLt
+  have hx : start<2592 := by omega
+  have hx2 : start+1<width.val := by omega
+  have H := standard_vector_suffix_head width height y m src start n s hx h
+  have F := vector_iteration_pixel s width height ⟨start,hx⟩ y src m H hx2 h.pc
+  have M := vector_iteration_mono s width height ⟨start,hx⟩ y src m H hx2
+  let t := standardVectorStep s
+  have R (r : BitVec 5) (h10 : r≠10) (h11 : r≠11) (h12 : r≠12) : t.regs.read r=s.regs.read r := by
+    change (execWords standardVectorWords s).regs.read r=_
+    rw [F.2.1]
+    change (if r=12 then _ else if r=11 then _ else if r=10 then _ else s.regs.read r)=_
+    rw [ite_eq_right h12,ite_eq_right h11,ite_eq_right h10]
+  have P : t.regs.read 10=s.regs.read 10+8#64 := by
+    change (execWords standardVectorWords s).regs.read 10=_
+    rw [F.2.1]; rfl
+  have O : t.regs.read 11=s.regs.read 11+24#64 := by
+    change (execWords standardVectorWords s).regs.read 11=_
+    rw [F.2.1]; rfl
+  have C : t.regs.read 12=BitVec.ofNat 64 (2*n) := by
+    change (execWords standardVectorWords s).regs.read 12=_
+    rw [F.2.1]
+    change s.regs.read 12-2#64=_
+    rw [h.count,Nat.mul_succ,BitVec.ofNat_add]; bv_omega
+  have sp : t.sp=s.sp := by
+    change (execWords standardVectorWords s).sp=_
+    exact vector_iteration_sp s width height ⟨start,hx⟩ y src m H hx2
+  have srcAddr (j : Nat) : t.regs.read 10+BitVec.ofNat 64 (8*j)=
+      s.regs.read 10+BitVec.ofNat 64 (8*(j+1)) := by
+    rw [P,show 8#64=BitVec.ofNat 64 8 by rfl,add_offsets,show 8+8*j=8*(j+1) by omega]
+  have outAddr (j : Nat) : t.regs.read 11+BitVec.ofNat 64 (24*j)=
+      s.regs.read 11+BitVec.ofNat 64 (24*(j+1)) := by
+    rw [O,show 24#64=BitVec.ofNat 64 24 by rfl,add_offsets,show 24+24*j=24*(j+1) by omega]
+  have stack (off : Nat) (ho : off=144 ∨ off=160 ∨ off=176) :
+      t.mem.read128 (t.sp+BitVec.ofNat 64 off)=s.mem.read128 (s.sp+BitVec.ofNat 64 off) := by
+    rw [sp]
+    apply vector_read128_frame
+    intro i hi
+    apply F.2.2.2.2.2
+    simpa only [Nat.mul_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero] using h.stackSeparate off ho 0 (by omega) i hi
+  have live (r : BitVec 5) (hr : r.toNat<9 ∨ (16≤r.toNat ∧ r.toNat≤25) ∨ 29≤r.toNat) :
+      (standardVectorStep s).readVReg128 r=s.readVReg128 r :=
+    vector_iteration_live s width height ⟨start,hx⟩ y src m H hx2 r hr
+  refine ⟨?_,C,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · change (execWords standardVectorWords s).pc=_
+    have ne : BitVec.ofNat 64 (2*(n+1))≠2#64 := by
+      intro e
+      have J := congrArg BitVec.toNat e
+      simp [Nat.mod_eq_of_lt (show 2*(n+1)<2^64 by omega)] at J
+      omega
+    rw [F.2.2.2.1,h.count,ite_eq_right ne]; rfl
+  · intro i hi
+    have Q := h.q i hi
+    exact ⟨by rw [live 31 (by decide)]; exact Q.y,
+      by rw [live 1 (by decide)]; exact Q.q00,
+      by rw [live 2 (by decide)]; exact Q.q01,
+      by rw [live 3 (by decide)]; exact Q.q02,
+      by rw [live 30 (by decide)]; exact Q.q03,
+      by rw [live 5 (by decide)]; exact Q.q10,
+      by rw [live 6 (by decide)]; exact Q.q11,
+      by rw [live 7 (by decide)]; exact Q.q12,
+      by rw [live 29 (by decide)]; exact Q.q13,
+      by rw [live 17 (by decide)]; exact Q.q20,
+      by rw [live 18 (by decide)]; exact Q.q21,
+      by rw [live 19 (by decide)]; exact Q.q22,
+      by rw [stack 176 (by decide)]; exact Q.q23,
+      by rw [live 21 (by decide)]; exact Q.q30,
+      by rw [live 22 (by decide)]; exact Q.q31,
+      by rw [live 23 (by decide)]; exact Q.q32,
+      by rw [stack 160 (by decide)]; exact Q.q33,
+      by rw [stack 144 (by decide)]; exact Q.min,
+      (R 16 (by decide) (by decide) (by decide)).trans Q.epsilon,
+      (congrArg (fun v : BitVec 64 => v.truncate 32) (R 17 (by decide) (by decide) (by decide))).trans Q.bigZ⟩
+  · intro i hi
+    change lane32 ((execWords standardVectorWords s).readVReg128 12) i=_
+    rw [F.2.2.2.2.1 i hi,h.indices i hi,show 2#32=BitVec.ofNat 32 2 by rfl,← BitVec.ofNat_add,
+      show start+i+2=start+2+i by omega]
+  · intro j hj i hi
+    rw [srcAddr]
+    have E : t.mem.read64 (s.regs.read 10+BitVec.ofNat 64 (8*(j+1)))=
+        s.mem.read64 (s.regs.read 10+BitVec.ofNat 64 (8*(j+1))) := by
+      apply vector_read64_frame
+      intro k hk
+      apply F.2.2.2.2.2
+      simpa only [Nat.mul_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero] using h.sourceSeparate (j+1) (by omega) 0 (by omega) k hk
+    rw [E,show start+2+2*j+i=start+2*(j+1)+i by omega]
+    exact h.source (j+1) (by omega) i hi
+  · intro j hj
+    rw [srcAddr]
+    exact scalar_suffix_read M _ _ (h.reads (j+1) (by omega))
+  · intro j hj
+    rw [outAddr]
+    exact (scalar_suffix_write M _ _).trans (h.writes (j+1) (by omega))
+  · unfold State.spAligned
+    rw [sp]
+    exact h.spAligned
+  · intro off ho
+    rw [sp]
+    exact scalar_suffix_read M _ _ (h.stackReads off ho)
+  · intro j hj k hk i hi
+    rw [srcAddr,outAddr]
+    exact h.sourceSeparate (j+1) (by omega) (k+1) (by omega) i hi
+  · intro off ho k hk i hi
+    rw [sp,outAddr]
+    exact h.stackSeparate off ho (k+1) (by omega) i hi
+
+/-- A single reference vector entry establishes every counted loop head. -/
+theorem standard_vector_suffix_admitted (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State)
+    (hs : start+2*n≤width.val) (h : StandardVectorSuffix width height y m src start n s) :
+    StandardVectorAdmitted width height y m src start n s := by
+  induction n generalizing start s with
+  | zero => trivial
+  | succ n ih =>
+    have hx : start<2592 := by have := width.isLt; omega
+    refine ⟨hx,standard_vector_suffix_head width height y m src start n s hx h,
+      by omega,h.pc,h.count,?_⟩
+    cases n with
+    | zero => trivial
+    | succ n =>
+      exact ih (start+2) (standardVectorStep s) (by omega)
+        (standard_vector_suffix_next width height y m src start (n+1) s hs (by omega) h)
+
 theorem vector_exact_trace (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
     (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State)
     (h : StandardVectorAdmitted width height y m src start n s) :

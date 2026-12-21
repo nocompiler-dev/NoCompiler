@@ -25,6 +25,12 @@ theorem standard_vector_store_frame (s : Arm64.State) (h : s.mem.canWrite (s.reg
     t.status = s.status ∧ t.pc = s.pc+4#64 ∧ t.vregs = s.vregs := by
   rw [standard_vector_store s h]; exact ⟨rfl,rfl,rfl,rfl,rfl⟩
 
+theorem standard_vector_store_sp (s : Arm64.State)
+    (h : s.mem.canWrite (s.regs.read 11) 24=true) :
+    (execWords [0x0c9f497a] s).sp=s.sp := by
+  rw [standard_vector_store s h]
+  rfl
+
 private theorem standard_simd_store_mono (rd : BitVec 5 → BitVec 128) (n : Nat)
     (r : BitVec 5) (a : BitVec 64) (m : Arm64.Memory) :
     NoCompiler.ISA.AArch64.Typed.MemMono m (simdStoreRegs .D64 rd n r a m) := by
