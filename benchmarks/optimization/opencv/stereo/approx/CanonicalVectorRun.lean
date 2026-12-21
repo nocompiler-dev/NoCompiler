@@ -1,5 +1,6 @@
 import CanonicalVectorControl
 import CanonicalRun
+import CanonicalTransition
 
 namespace StereoApprox.Canonical
 open Arm64 StereoApprox.Row
@@ -294,5 +295,63 @@ theorem standard_vector_phase_frame (width height : Fin 2593) (y : Fin 2592) (m 
     rw [F.2.1]
     change (if r=12 then _ else if r=11 then _ else if r=10 then _ else s.regs.read r)=_
     rw [ite_eq_right h12,ite_eq_right h11,ite_eq_right h10]
+
+/-- Access permissions and non-lazy-free source bytes remain available
+throughout the complete vector phase. -/
+theorem standard_vector_phase_read (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State)
+    (h : StandardVectorAdmitted width height y m src start n s)
+    (p : BitVec 64) (bytes : Nat) (hr : s.mem.canRead p bytes=true) :
+    (runN standardVectorStep n s).mem.canRead p bytes=true := by
+  induction n generalizing start s with
+  | zero => exact hr
+  | succ n ih =>
+    obtain ⟨hx,H,hw,_,_,hn⟩ := h
+    exact ih (start+2) (standardVectorStep s) hn
+      (scalar_suffix_read (vector_iteration_mono s width height ⟨start,hx⟩ y src m H hw) p bytes hr)
+
+/-- From a single vector entry, the actual counted phase and measured
+dispatch establish the scalar cut's PC, memory and output-base relation. -/
+theorem standard_vector_scalar_dispatch (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (g n : Nat) (s : Arm64.State)
+    (hg : 0<g) (hn : 0<n) (hs : 2*g+n=width.val)
+    (h : StandardVectorSuffix width height y m src 0 g s)
+    (hbase : s.regs.read 27=standardVectorBase s)
+    (hwidth : s.regs.read 28=BitVec.ofNat 64 width.val)
+    (hr : s.mem.canRead (s.sp+96#64) 8=true)
+    (hc : s.mem.read64 (s.sp+96#64)=BitVec.ofNat 64 (2*g))
+    (sep : ∀ i<8, 24*g≤(s.sp+96#64+BitVec.ofNat 64 i-standardVectorBase s).toNat) :
+    let b := runN standardVectorStep g s
+    let c := execWords (standardVectorExitWords ++ standardScalarEntryWords.drop 1) b
+    c.pc=0x1581c0#64 ∧ c.mem=b.mem ∧
+    c.regs.read 10=BitVec.ofNat 64 (2*g) ∧
+    scalarOutBase c=standardVectorBase s+BitVec.ofNat 64 (24*g) := by
+  have hw := width.isLt
+  have H := standard_vector_suffix_admitted width height y m src 0 g s (by omega) h
+  have F := standard_vector_phase_frame width height y m src 0 g s H
+  have P := standard_vector_phase width height y m src 0 g s (by omega) H
+  let b := runN standardVectorStep g s
+  have sp : b.sp=s.sp := F.2
+  have R : b.mem.canRead (b.sp+96#64) 8=true := by
+    rw [sp]
+    exact standard_vector_phase_read width height y m src 0 g s H _ _ hr
+  have count : b.mem.read64 (b.sp+96#64)=BitVec.ofNat 64 (2*g) := by
+    rw [sp,←hc]
+    apply vector_read64_frame
+    intro i hi
+    exact P.other _ (by simpa only [show 4*(6*g)=24*g by omega] using sep i hi)
+  have ne : BitVec.ofNat 64 (2*g)≠b.regs.read 28 := by
+    rw [F.1 28 (by decide) (by decide) (by decide),hwidth]
+    intro e
+    have E := congrArg BitVec.toNat e
+    simp only [BitVec.toNat_ofNat,Nat.mod_eq_of_lt (show 2*g<2^64 by omega),
+      Nat.mod_eq_of_lt (show width.val<2^64 by omega)] at E
+    omega
+  have aligned : b.spAligned=true := by unfold State.spAligned; rw [sp]; exact h.spAligned
+  have D := standard_vector_to_scalar b (2*g) (by omega)
+    (standard_vector_phase_exit width height y m src 0 g s hg H) aligned R count ne
+  dsimp only
+  refine ⟨D.1,D.2.1,D.2.2.1,?_⟩
+  rw [D.2.2.2,F.1 27 (by decide) (by decide) (by decide),hbase,show 12*(2*g)=24*g by omega]
 
 end StereoApprox.Canonical
