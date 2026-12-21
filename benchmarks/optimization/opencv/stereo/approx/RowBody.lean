@@ -475,14 +475,19 @@ theorem exec_append (a b : List (BitVec 32)) (s : Arm64.State) :
   simp [execWords, List.foldl_append]
 
 /-- The vector body's live constant and scalar numerator registers are preserved. -/
-theorem vector64_body_live (s : Arm64.State) (j : BitVec 5) (hj : j = 0 ∨ j = 1 ∨ j = 2)
+theorem vector64_body_live_with_fallback (s : Arm64.State) (j : BitVec 5) (hj : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 13 ∨ j = 14)
     (hw : s.mem.canRead (s.regs.read 10) 16 = true) (hx : s.mem.canRead (s.regs.read 11) 16 = true) :
     (execWords vector64Body s).readVReg128 j = s.readVReg128 j := by
-  rcases hj with rfl | rfl | rfl <;>
+  rcases hj with rfl | rfl | rfl | rfl | rfl <;>
     simp (config := {decide := true}) only [vector64Body, exec_cons, read_e617864, read_4e617863, read_6e64fc44, read_6e63fc43, read_4fc19085, read_e6168a7, read_e617a11, read_4fc19072, read_4fc09093, read_4e616a47, read_e616a66, read_4e617a10, read_6e71dc84, read_4fc09071, read_4e616a26, read_e616885, read_6e70dc63, read_4e616865,
       load_read_3cc10543, load_read_3cc10570, (fun t => (frame_e617864 t).1), (fun t => (frame_e617864 t).2.1), (fun t => (frame_4e617863 t).1), (fun t => (frame_4e617863 t).2.1), (fun t => (frame_6e64fc44 t).1), (fun t => (frame_6e64fc44 t).2.1), (fun t => (frame_6e63fc43 t).1), (fun t => (frame_6e63fc43 t).2.1), (fun t => (frame_4fc19085 t).1), (fun t => (frame_4fc19085 t).2.1), (fun t => (frame_e6168a7 t).1), (fun t => (frame_e6168a7 t).2.1),
       (fun t h => (load_frame_3cc10543 t h).1), (fun t h => (load_frame_3cc10543 t h).2.1),
       read_reg_write, hw, hx, ite_false, ite_true]
+
+theorem vector64_body_live (s : Arm64.State) (j : BitVec 5) (hj : j = 0 ∨ j = 1 ∨ j = 2)
+    (hw : s.mem.canRead (s.regs.read 10) 16 = true) (hx : s.mem.canRead (s.regs.read 11) 16 = true) :
+    (execWords vector64Body s).readVReg128 j = s.readVReg128 j :=
+  vector64_body_live_with_fallback s j (by rcases hj with h|h|h <;> simp [h]) hw hx
 
 /-- The vector body's live constant and scalar numerator registers are preserved. -/
 theorem vector32_body_live (s : Arm64.State) (j : BitVec 5) (hj : j = 0 ∨ j = 1 ∨ j = 2)
