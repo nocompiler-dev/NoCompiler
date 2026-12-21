@@ -239,4 +239,23 @@ theorem fast_caller_fallback_exact (width height : Fin 2593) (y : Fin 2592)
     exact (P.other p (by rw [base]; omega)).trans
       ((congrArg (fun m => m.read8 p) mem).trans (F.2.1 p hp))
 
+/-- Complete specialized row from the single pre-BLR caller state, deriving
+all fallback input and output contracts through the measured kernel return. -/
+theorem fast_caller_row_from_entry (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (s : Arm64.State)
+    (h : FastCallerInputs width height y src m s) (hw : 0<width.val)
+    (H : FallbackInitialData width height y m src s) (P : FallbackProtected width s) :
+    let f := runN fallbackStep width.val (callerFallbackEntry
+      (fastKernelReturn width.val (execWords callerCallWords s)))
+    (∀ j<3*width.val, f.mem.read32 (s.regs.read 2+BitVec.ofNat 64 (4*j))=
+      fastFinalWord width height y m src 0 j) ∧
+    (∀ p, 12*width.val≤(p-s.regs.read 2).toNat → f.mem.read8 p=s.mem.read8 p) ∧
+    f.pc=0x1028b64#64 := by
+  let t := fastKernelReturn width.val (execWords callerCallWords s)
+  have F := fast_caller_return_frame width height y src m s h hw
+  have E := fast_caller_return_exact width height y src m s h hw
+  have R := fallback_return_data_frame width height y m src s t H P
+    E.2.2 F.1 F.2.1 F.2.2.1 F.2.2.2 E.2.1
+  exact fast_caller_fallback_exact width height y src m s h hw R.1 R.2
+
 end StereoApprox.Canonical
