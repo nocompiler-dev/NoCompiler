@@ -1,0 +1,184 @@
+import CanonicalFast
+import CanonicalCompose
+
+namespace StereoApprox.Canonical
+open Arm64 StereoApprox.Row
+set_option maxHeartbeats 2000000
+set_option maxRecDepth 10000
+
+abbrev admittedDisparity (d m : BitVec 16) : Prop := 16 ≤ d.toInt ∧ d.toInt ≤ 4096 ∧ d ≠ m
+
+def fastPreW (d m : BitVec 16) : BitVec 32 :=
+  if admittedDisparity d m then specializedDenominator32 d else 0x41200000
+
+def fastPrePixel (width height x y : Nat) (d m : BitVec 16) : BitVec 32 × BitVec 32 × BitVec 32 :=
+  let W := fastPreW d m
+  (specializedCoordinate (axis32 width x) W, specializedCoordinate (axis32 height y) W, specializedCoordinate 0x447a0000 W)
+
+def fastPreWord (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (start j : Nat) : BitVec 32 :=
+  let x := start+j/3
+  let p := fastPrePixel width.val height.val x y.val (BitVec.ofNat 16 (src x).val) (BitVec.ofNat 16 m.val)
+  if j%3=0 then p.1 else if j%3=1 then p.2.1 else p.2.2
+
+/-- The actual scalar-tail multiplication order agrees with the vector
+order for the real denominator or the caller's positive placeholder. -/
+theorem pre_order_exact (n : BitVec 32) (d m : Fin 65536)
+    (hn : Finite64 (evalFpCvt32To64 n)) :
+    StereoApprox.project64to32Ordered false n (fastPreW (BitVec.ofNat 16 d.val) (BitVec.ofNat 16 m.val)) =
+      specializedCoordinate n (fastPreW (BitVec.ofNat 16 d.val) (BitVec.ofNat 16 m.val)) := by
+  unfold StereoApprox.project64to32Ordered specializedCoordinate StereoApprox.reciprocalProductOrdered
+  change evalFpCvt64To32 (fpMul64 (evalFpCvt32To64 n) (evalFp2Op64 1 0x3ff0000000000000 (evalFpCvt32To64 (fastPreW _ _)))) = _
+  change _ = evalFpCvt64To32 (fpMul64 (evalFp2Op64 1 0x3ff0000000000000 (evalFpCvt32To64 (fastPreW _ _))) (evalFpCvt32To64 n))
+  unfold fastPreW
+  split
+  · rw [← (denominator_exact d).1,(denominator_exact d).2]
+    have H := ordered_inputs _ hn d
+    exact congrArg evalFpCvt64To32 (mul_comm_order _ _ H.1 H.2)
+  · have he : evalFpCvt32To64 0x41200000 = fallbackDenominator64 16 := by decide +kernel
+    rw [he]
+    have H := ordered_inputs _ hn ⟨16,by decide⟩
+    exact congrArg evalFpCvt64To32 (mul_comm_order _ _ H.1 H.2)
+
+/-- Fast vector head: exact precomputed float arrays and widened broadcast
+Y/Z, with the actual measured row kernel registers and permissions. -/
+structure FastVectorHead (s : Arm64.State) (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start : Nat) : Prop where
+  hw : s.mem.canRead (s.regs.read 10) 16 = true
+  hx : s.mem.canRead (s.regs.read 11) 16 = true
+  ho : s.mem.canWrite (s.regs.read 12) 48 = true
+  one : s.readVReg128 2 = 0x3ff00000000000003ff0000000000000
+  y : lane64 (s.readVReg128 0) 0 = evalFpCvt32To64 (axis32 height.val y.val)
+  z : lane64 (s.readVReg128 1) 0 = evalFpCvt32To64 0x447a0000
+  x : ∀ i<4, lane32 (s.mem.read128 (s.regs.read 11)) i = axis32 width.val (start+i)
+  w : ∀ i<4, lane32 (s.mem.read128 (s.regs.read 10)) i = fastPreW (BitVec.ofNat 16 (src (start+i)).val) (BitVec.ofNat 16 m.val)
+
+/-- The actual FP64 vector iteration writes the source caller's pre-fallback
+array bits and advances its output base by 48 bytes. -/
+theorem fast_vector_exact_step (s : Arm64.State) (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start : Nat)
+    (h : FastVectorHead s width height y src m start) (hp : s.pc=0x105cc#64) :
+    ExactStep vBase 12 (fastPreWord width height y m src start) s (vectorLeft s) := by
+  have F := vector64_iteration_frame s hp (vector64_block_frame s h.hw h.hx h.ho)
+  have P := fast_vector_store s (axis32 height.val y.val) 0x447a0000 h.hw h.hx h.ho h.one h.y h.z
+  have Q := vector64_phase_frame s hp (vector64_block_frame s h.hw h.hx h.ho)
+  refine ⟨Q.base_next,Q.other,?_⟩
+  intro j hj
+  have hi : j/3<4 := by omega
+  have hc : j%3<3 := by omega
+  have he : 12*(j/3)+4*(j%3)=4*j := by omega
+  have R := P (j/3) hi (j%3) hc
+  rw [he,h.x (j/3) hi,h.w (j/3) hi] at R
+  unfold vectorLeft vector64Iteration
+  rw [exec_append,vector64_control_effect]
+  change (execWords vector64Block s).mem.read32 _ = _
+  unfold vBase
+  rw [R]
+  unfold fastPreWord fastPrePixel
+  dsimp only
+  by_cases h0 : j%3=0 <;> by_cases h1 : j%3=1 <;> simp [h0,h1]
+
+/-- Fast scalar head, with the differing input register assignment of the
+measured scalar tail. -/
+structure FastScalarHead (s : Arm64.State) (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start : Nat) : Prop where
+  hw : s.mem.canRead (s.regs.read 12) 4 = true
+  hx : s.mem.canRead (s.regs.read 10) 4 = true
+  ho0 : s.mem.canWrite (s.regs.read 11+(-8#64)) 8 = true
+  ho1 : s.mem.canWrite (s.regs.read 11) 4 = true
+  one : s.readVReg64 2 = 0x3ff0000000000000
+  y : s.readVReg64 0 = evalFpCvt32To64 (axis32 height.val y.val)
+  z : s.readVReg64 1 = evalFpCvt32To64 0x447a0000
+  x : s.mem.read32 (s.regs.read 10) = axis32 width.val start
+  w : s.mem.read32 (s.regs.read 12) = fastPreW (BitVec.ofNat 16 (src start).val) (BitVec.ofNat 16 m.val)
+
+theorem fast_scalar_exact_step (s : Arm64.State) (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start : Nat)
+    (h : FastScalarHead s width height y src m start) (hp : s.pc=0x1064c#64) (hs : start<2592) :
+    ExactStep sBase 3 (fastPreWord width height y m src start) s (scalarLeft s) := by
+  have Q := scalar64_phase_frame s hp (scalar64_block_frame s h.hw h.hx h.ho0 h.ho1)
+  have P := fast_scalar_store s (axis32 height.val y.val) 0x447a0000 h.hw h.hx h.ho0 h.ho1 h.one h.y h.z
+  refine ⟨Q.base_next,Q.other,?_⟩
+  intro j hj
+  have R := P j hj
+  rw [h.x,h.w] at R
+  unfold scalarLeft scalar64Iteration
+  rw [exec_append,scalar64_control_effect]
+  change (execWords scalar64Block s).mem.read32 _ = _
+  unfold sBase
+  rw [R]
+  have hd : j/3=0 := by omega
+  have hm : j%3=j := Nat.mod_eq_of_lt hj
+  unfold fastPreWord fastPrePixel
+  rw [hd,hm,Nat.add_zero]
+  have hc : j=0 ∨ j=1 ∨ j=2 := by omega
+  rcases hc with rfl|rfl|rfl
+  · exact pre_order_exact _ _ _ (axis_finite width ⟨start,hs⟩)
+  · exact pre_order_exact _ _ _ (axis_finite height y)
+  · rfl
+
+def FastVectorAdmitted (width height : Fin 2593) (y : Fin 2592) (src : Nat → Fin 65536) (m : Fin 65536) :
+    Nat → Nat → Arm64.State → Prop
+  | _,0,_ => True
+  | start,n+1,s => FastVectorHead s width height y src m start ∧ s.pc=0x105cc#64 ∧
+      FastVectorAdmitted width height y src m (start+4) n (vectorLeft s)
+
+def FastScalarAdmitted (width height : Fin 2593) (y : Fin 2592) (src : Nat → Fin 65536) (m : Fin 65536) :
+    Nat → Nat → Arm64.State → Prop
+  | _,0,_ => True
+  | start,n+1,s => FastScalarHead s width height y src m start ∧ s.pc=0x1064c#64 ∧ start<2592 ∧
+      FastScalarAdmitted width height y src m (start+1) n (scalarLeft s)
+
+theorem fast_vector_trace (width height : Fin 2593) (y : Fin 2592) (src : Nat → Fin 65536) (m : Fin 65536)
+    (start n : Nat) (s : Arm64.State) (h : FastVectorAdmitted width height y src m start n s) :
+    ExactTrace vectorLeft vBase 12 n (fastPreWord width height y m src start) s := by
+  induction n generalizing start s with
+  | zero => trivial
+  | succ n ih =>
+    refine ⟨fast_vector_exact_step s width height y src m start h.1 h.2.1,?_⟩
+    have he : (fun j => fastPreWord width height y m src start (j+12)) = fastPreWord width height y m src (start+4) := by
+      funext j
+      unfold fastPreWord
+      rw [show start+(j+12)/3=start+4+j/3 by omega,show (j+12)%3=j%3 by omega]
+    rw [he]
+    exact ih (start+4) (vectorLeft s) h.2.2
+
+theorem fast_scalar_trace (width height : Fin 2593) (y : Fin 2592) (src : Nat → Fin 65536) (m : Fin 65536)
+    (start n : Nat) (s : Arm64.State) (h : FastScalarAdmitted width height y src m start n s) :
+    ExactTrace scalarLeft sBase 3 n (fastPreWord width height y m src start) s := by
+  induction n generalizing start s with
+  | zero => trivial
+  | succ n ih =>
+    refine ⟨fast_scalar_exact_step s width height y src m start h.1 h.2.1 h.2.2.1,?_⟩
+    have he : (fun j => fastPreWord width height y m src start (j+3)) = fastPreWord width height y m src (start+1) := by
+      funext j
+      unfold fastPreWord
+      rw [show start+(j+3)/3=start+1+j/3 by omega,show (j+3)%3=j%3 by omega]
+    rw [he]
+    exact ih (start+1) (scalarLeft s) h.2.2.2
+
+/-- Exact specialized row composition, at its actual vector and scalar
+phase heads. The caller's admitted placeholder array is the reference until
+fallback overwrites its rejected pixels. -/
+theorem fast_row_phases (width height : Fin 2593) (y : Fin 2592) (src : Nat → Fin 65536) (m : Fin 65536)
+    (g n : Nat) (a c : Arm64.State) (hsize : 4*g+n=width.val)
+    (hv : FastVectorAdmitted width height y src m 0 g a)
+    (hs : FastScalarAdmitted width height y src m (4*g) n c)
+    (hm : c.mem = (runN vectorLeft g a).mem)
+    (hb : sBase c = vBase a+BitVec.ofNat 64 (48*g)) :
+    let f := runN scalarLeft n c
+    (∀ j < 3*width.val, f.mem.read32 (vBase a+BitVec.ofNat 64 (4*j)) = fastPreWord width height y m src 0 j) ∧
+    (∀ p, 12*width.val ≤ (p-vBase a).toNat → f.mem.read8 p = a.mem.read8 p) := by
+  have V := exact_phase vectorLeft vBase 12 g _ a (by have := width.isLt; omega)
+    (fast_vector_trace width height y src m 0 g a hv)
+  have S := exact_phase scalarLeft sBase 3 n _ c (by have := width.isLt; omega)
+    (fast_scalar_trace width height y src m (4*g) n c hs)
+  have hr : fastPreWord width height y m src (4*g) = fun j => fastPreWord width height y m src 0 (12*g+j) := by
+    funext j
+    unfold fastPreWord
+    rw [show 4*g+j/3=0+(12*g+j)/3 by omega,show (12*g+j)%3=j%3 by omega]
+  rw [hr] at S
+  have H := exact_phase_join vBase sBase 12 3 g n _ _ _ _ _ V S hm hb (by have := width.isLt; omega)
+  exact ⟨fun j hj => H.1 j (by omega),fun p hp => H.2 p (by omega)⟩
+
+end StereoApprox.Canonical

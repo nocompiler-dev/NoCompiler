@@ -39,7 +39,7 @@ theorem axis_finite (width : Fin 2593) (pixel : Fin 2592) :
 
 /-- Neither the widened finite numerator nor the reciprocal of any signed
 short disparity is an incoming NaN; zero disparity yields infinity. -/
-private theorem ordered_inputs (a : BitVec 64) (ha : Finite64 a) (d : Fin 65536) :
+theorem ordered_inputs (a : BitVec 64) (ha : Finite64 a) (d : Fin 65536) :
     let r := evalFp2Op64 1 0x3ff0000000000000 (fallbackDenominator64 (BitVec.ofNat 16 d.val))
     processNaNs2 fpFormat64 a r = none ∧ processNaNs2 fpFormat64 r a = none := by
   dsimp only

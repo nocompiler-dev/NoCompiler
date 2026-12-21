@@ -24,7 +24,8 @@ theorem vector_final (s : Arm64.State) (ha : s.spAligned = true)
     let t := execWords vectorFinalWords s
     t.readVReg128 26 = vectorOutputX s ∧ t.readVReg128 27 = vectorOutputY s ∧
     t.readVReg128 28 = vectorOutputZ s ∧
-    t.regs = s.regs ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = s.status ∧ t.pc = s.pc+72#64 := by
+    t.regs = s.regs ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = s.status ∧ t.pc = s.pc+72#64 ∧
+    t.readVReg128 10 = 0x0000000200000002 ∧ t.readVReg128 12 = s.readVReg128 12 := by
   let a := execWords [0x4e080e0f] s
   let b := execWords [0x3dc027fa] a
   let c := execWords vectorPostFirstWords b
@@ -56,7 +57,7 @@ theorem vector_final (s : Arm64.State) (ha : s.spAligned = true)
     rw [CF.regs,BF.regs,AF.regs]
   have T := vector_post_last u
   dsimp only at T
-  change t.readVReg128 26 = _ ∧ t.readVReg128 27 = _ ∧ t.readVReg128 28 = _ at T
+  change t.readVReg128 26 = _ ∧ t.readVReg128 27 = _ ∧ t.readVReg128 28 = _ ∧ t.readVReg128 10 = _ at T
   rw [UF.live 9 (by decide),UF.live 13 (by decide),UF.live 10 (by decide),UF.live 14 (by decide),UF.live 11 (by decide),u15,
     C.1,C.2.1,C.2.2.1,C.2.2.2.1,C.2.2.2.2] at T
   have TF := postLastFrame u
@@ -65,10 +66,11 @@ theorem vector_final (s : Arm64.State) (ha : s.spAligned = true)
       exec_append,exec_append,exec_append,exec_append]
   dsimp only
   rw [H]
-  refine ⟨T.1,T.2.1,T.2.2,TF.regs.trans (UF.regs.trans (CF.regs.trans (BF.regs.trans AF.regs))),
+  refine ⟨T.1,T.2.1,T.2.2.1,TF.regs.trans (UF.regs.trans (CF.regs.trans (BF.regs.trans AF.regs))),
     TF.mem.trans (UF.mem.trans (CF.mem.trans (BF.mem.trans AF.mem))),
     TF.sp.trans (UF.sp.trans (CF.sp.trans (BF.sp.trans AF.sp))),
-    TF.status.trans (UF.status.trans (CF.status.trans (BF.status.trans AF.status))),?_⟩
-  rw [TF.pc,UF.pc,CF.pc,BF.pc,AF.pc]; bv_omega
+    TF.status.trans (UF.status.trans (CF.status.trans (BF.status.trans AF.status))),?_,T.2.2.2,?_⟩
+  · rw [TF.pc,UF.pc,CF.pc,BF.pc,AF.pc]; bv_omega
+  · exact (TF.live 12 (by decide)).trans ((UF.live 12 (by decide)).trans ((CF.live 12 (by decide)).trans ((BF.live 12 (by decide)).trans (AF.live 12 (by decide)))))
 
 end StereoApprox.Canonical

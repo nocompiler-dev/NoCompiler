@@ -123,7 +123,7 @@ theorem vector_post_last (s : Arm64.State) :
     t.readVReg128 26 = narrow (multiply (s.readVReg128 9) (s.readVReg128 13)) ∧
     t.readVReg128 27 = narrow (multiply (s.readVReg128 9) (s.readVReg128 10)) ∧
     t.readVReg128 28 = bitSelect (low64 (xtnMask (~~~s.readVReg128 14) ||| xtnMask (~~~s.readVReg128 14)))
-      (s.readVReg128 11) (s.readVReg128 15) := by
+      (s.readVReg128 11) (s.readVReg128 15) ∧ t.readVReg128 10 = 0x0000000200000002 := by
   simp (config := {decide := true}) only [vectorPostLastWords,standardVectorWords,List.drop,List.take,exec_cons,
     read_6e2059ce, read_0ea129ce, read_6e6ddd2d, read_6e6add29, read_0f00044a, read_0eae1ddc, read_2e6f1d7c, read_0e61693b, read_0e6169ba, multiply,narrow,ite_true,ite_false]
 

@@ -162,7 +162,7 @@ private theorem subs_zero (a d : BitVec 64) : (AddWithCarry64 a (~~~d) true).2.z
   rw [awc64_sub]
   bv_decide
 
-private theorem counted_effect (s : Arm64.State) (r : BitVec 5) (d : BitVec 12) (offset : BitVec 64)
+theorem counted_effect (s : Arm64.State) (r : BitVec 5) (d : BitVec 12) (offset : BitVec 64)
     (hr : (r==31#5)=false) :
     exec (.bCond .NE offset) (exec (.addSubImm .W64 .SUBS (.gpr r) (.gpr r) d false) s) =
       countedResult s r (d.zeroExtend 64) offset := by

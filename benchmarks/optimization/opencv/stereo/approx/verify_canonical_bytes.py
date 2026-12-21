@@ -24,7 +24,8 @@ def verify(elf: pathlib.Path) -> int:
     phoff = struct.unpack_from("<Q", data, 32)[0]
     entsize, count = struct.unpack_from("<HH", data, 54)
     scalar_offset = None
-    for name, address in [("standardScalarWords", 0x1581C0), ("standardVectorWords", 0x15838C)]:
+    for name, address in [("standardScalarWords", 0x1581C0), ("standardVectorWords", 0x15838C),
+                          ("standardVectorExitWords", 0x158460), ("standardScalarEntryWords", 0x1581A8)]:
         body = re.search(rf"def {name} .*? := \[(.*?)\]", words, re.S)
         expected = b"".join(struct.pack("<I", int(word, 16)) for word in re.findall(r"0x[0-9a-f]+", body[1]))
         for i in range(count):

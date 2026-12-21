@@ -18,6 +18,12 @@ theorem standard_vector_store (s : Arm64.State) (h : s.mem.canWrite (s.regs.read
     ((s.setMem (standardVectorStored s)).writeReg64 (.gpr 11) (s.regs.read 11+24#64)).advancePC) = _
   simp only [h,Bool.not_true,Bool.false_eq_true,ite_false]
 
+theorem standard_vector_store_frame (s : Arm64.State) (h : s.mem.canWrite (s.regs.read 11) 24 = true) :
+    let t := execWords [0x0c9f497a] s
+    t.mem = standardVectorStored s ∧ t.regs = s.regs.write 11 (s.regs.read 11+24#64) ∧
+    t.status = s.status ∧ t.pc = s.pc+4#64 ∧ t.vregs = s.vregs := by
+  rw [standard_vector_store s h]; exact ⟨rfl,rfl,rfl,rfl,rfl⟩
+
 /-- The two-lane ST3 chunk has two scalar words in the same register/pixel
 order as the four-lane ST3 of the specialized function. -/
 theorem standard_chunk_lane (s : Arm64.State) (k j : Nat) (hk : k < 3) (hj : j < 2) :

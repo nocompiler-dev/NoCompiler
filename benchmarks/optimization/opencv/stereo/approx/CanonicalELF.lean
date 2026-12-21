@@ -34,4 +34,7 @@ def standardVectorWords : List (BitVec 32) := [
   0x54fff981
 ]
 
+def standardVectorExitWords : List (BitVec 32) := [0xf94033ea,0xeb1c015f,0x1e6e1009,0x54fff000,0x17ffff4f]
+def standardScalarEntryWords : List (BitVec 32) := [0xaa1f03ea,0x5280018b,0x9bab6d4b,0x9100116b,0xd503201f,0xd503201f]
+
 end StereoApprox.Canonical

@@ -9,7 +9,7 @@ set_option maxRecDepth 10000
 /-- Unsigned pixel and row index conversion for the measured standard loop. -/
 def index64 (i : Nat) : BitVec 64 := evalIntToFp64_32 true (BitVec.ofNat 32 i)
 
-private theorem index_facts : ∀ i : Fin 2592,
+theorem index_facts : ∀ i : Fin 2592,
     fpVal fpFormat64 (index64 i.val) = some i.val ∧
     fpFma64 0 0x3ff0000000000000 (index64 i.val) = index64 i.val ∧
     (fpIsZero fpFormat64 (index64 i.val) = true → index64 i.val = 0) := by

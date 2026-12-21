@@ -1,0 +1,72 @@
+import CanonicalVectorRun
+
+namespace StereoApprox.Canonical
+open Arm64 StereoApprox.Row
+set_option maxHeartbeats 2000000
+set_option maxRecDepth 10000
+
+/-- Join exact phase summaries of contiguous output ranges, with arbitrary
+memory-preserving setup between them. The final row has one reference word
+sequence, and no earlier word can be overwritten by the suffix. -/
+theorem exact_phase_join (vbase sbase : Arm64.State → BitVec 64) (vw sw g n : Nat)
+    (ref : Nat → BitVec 32) (a b c d : Arm64.State)
+    (hV : ExactPhase vbase vw g ref a b)
+    (hS : ExactPhase sbase sw n (fun j => ref (vw*g+j)) c d)
+    (hm : c.mem = b.mem) (hb : sbase c = vbase a+BitVec.ofNat 64 (4*vw*g))
+    (hsize : 4*vw*g+4*sw*n < 2^64) :
+    (∀ j < vw*g+sw*n, d.mem.read32 (vbase a+BitVec.ofNat 64 (4*j)) = ref j) ∧
+      (∀ p, 4*vw*g+4*sw*n ≤ (p-vbase a).toNat → d.mem.read8 p = a.mem.read8 p) := by
+  simp only [Nat.mul_assoc] at hsize hb ⊢
+  constructor
+  · intro j hj
+    by_cases hfirst : j < vw*g
+    · have H : d.mem.read32 (vbase a+BitVec.ofNat 64 (4*j)) = b.mem.read32 (vbase a+BitVec.ofNat 64 (4*j)) := by
+        rw [← hm]
+        apply read32_preserved
+        intro i hi
+        apply hS.other
+        rw [Nat.mul_assoc,hb,add_offsets]
+        have he : vbase a+BitVec.ofNat 64 (4*j+i)-(vbase a+BitVec.ofNat 64 (4*(vw*g))) =
+          BitVec.ofNat 64 (4*j+i)-BitVec.ofNat 64 (4*(vw*g)) := by bv_omega
+        rw [he,BitVec.toNat_sub,BitVec.toNat_ofNat,BitVec.toNat_ofNat]
+        rw [Nat.mod_eq_of_lt (show 4*j+i<2^64 by omega),Nat.mod_eq_of_lt (show 4*(vw*g)<2^64 by omega)]
+        omega
+      exact H.trans (hV.outputs j hfirst)
+    · have hrem : j-vw*g<sw*n := by omega
+      have he : 4*j=4*(vw*g)+4*(j-vw*g) := by omega
+      have H : vbase a+BitVec.ofNat 64 (4*j) = sbase c+BitVec.ofNat 64 (4*(j-vw*g)) := by rw [hb,add_offsets,← he]
+      rw [H,hS.outputs _ hrem]
+      congr 1; omega
+  · intro p hp
+    have he : p-(vbase a+BitVec.ofNat 64 (4*(vw*g))) = (p-vbase a)-BitVec.ofNat 64 (4*(vw*g)) := by bv_omega
+    have hout : 4*(sw*n) ≤ (p-sbase c).toNat := by
+      rw [hb,he,BitVec.toNat_sub,BitVec.toNat_ofNat,Nat.mod_eq_of_lt (show 4*(vw*g) < 2^64 by omega)]
+      have H := (p-vbase a).isLt
+      omega
+    have H := hS.other p (by simpa [Nat.mul_assoc] using hout)
+    rw [hm] at H
+    exact H.trans (hV.other p (by rw [Nat.mul_assoc]; omega))
+
+/-- The reference row is composed from its actual two-pixel loop and scalar
+remainder when the measured dispatch supplies the stated phase heads. -/
+theorem standard_row_phase (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (g n : Nat) (a c : Arm64.State)
+    (hsize : 2*g+n=width.val)
+    (hv : StandardVectorAdmitted width height y m src 0 g a)
+    (hs : StandardScalarAdmitted width height y m src (2*g) n c)
+    (hm : c.mem = (runN standardVectorStep g a).mem)
+    (hb : scalarOutBase c = standardVectorBase a+BitVec.ofNat 64 (24*g)) :
+    let f := runN standardScalarStep n c
+    (∀ j < 3*width.val, f.mem.read32 (standardVectorBase a+BitVec.ofNat 64 (4*j)) = rowWord width height y m src 0 j) ∧
+    (∀ p, 12*width.val ≤ (p-standardVectorBase a).toNat → f.mem.read8 p = a.mem.read8 p) := by
+  have V := standard_vector_phase width height y m src 0 g a (by omega) hv
+  have S := standard_scalar_phase width height y m src (2*g) n c (by omega) hs
+  have hr : rowWord width height y m src (2*g) = fun j => rowWord width height y m src 0 (6*g+j) := by
+    funext j
+    unfold rowWord
+    rw [show 2*g+j/3 = 0+(6*g+j)/3 by omega,show (6*g+j)%3=j%3 by omega]
+  rw [hr] at S
+  have H := exact_phase_join standardVectorBase scalarOutBase 6 3 g n _ _ _ _ _ V S hm hb (by have := width.isLt; omega)
+  exact ⟨fun j hj => H.1 j (by omega),fun p hp => H.2 p (by omega)⟩
+
+end StereoApprox.Canonical

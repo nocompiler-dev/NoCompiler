@@ -12,7 +12,7 @@ private theorem add64 (a b : BitVec 64) : (AddWithCarry64 a b false).1 = a+b := 
 private theorem sub64 (a b : BitVec 64) : (AddWithCarry64 a (~~~b) true).1 = a-b := by
   change ((1#65 + ((~~~b).zeroExtend 65 + a.zeroExtend 65)).truncate 64) = _
   bv_decide
-private theorem cmp64_zero (a b : BitVec 64) : (AddWithCarry64 a (~~~b) true).2.z = (a == b) := by
+theorem cmp64_zero (a b : BitVec 64) : (AddWithCarry64 a (~~~b) true).2.z = (a == b) := by
   change ((AddWithCarry64 a (~~~b) true).1 == 0#64) = _
   rw [sub64]
   bv_decide
