@@ -138,4 +138,73 @@ theorem convert_vector_rewind (s : Arm64.State) (hp : s.pc=0x141614)
 
 #print axioms convert_vector_rewind
 
+theorem convert_vector_copy_index (s : Arm64.State) (pc : s.pc=0x1415cc) :
+    let t := execWords [0x2a0f03f0] s
+    t.regs.read 16=((s.regs.read 15).truncate 32).zeroExtend 64 ∧
+    t.mem=s.mem ∧ t.status=s.status ∧ t.sp=s.sp ∧
+    (∀ r : BitVec 5, r≠16 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, t.readVReg128 r=s.readVReg128 r) ∧ t.pc=0x1415d0 := by
+  have E : execWords [0x2a0f03f0] s=(s.writeReg64 (.gpr 16) ((s.regs.read 15).truncate 32 |>.zeroExtend 64)).advancePC := by
+    change (s.writeReg .W32 (.gpr 16)
+      (((0#64 ||| shiftVal .W32 (((s.regs.read 15).truncate 32).zeroExtend 64) .LSL 0).truncate 32).zeroExtend 64)).advancePC=_
+    simp [shiftVal,shift32,State.writeReg]
+  rw [E]
+  refine ⟨rfl,rfl,rfl,rfl,?_,fun _ => rfl,?_⟩
+  · intro r hr; change (if r=16 then _ else s.regs.read r)=_; rw [ite_eq_right hr]
+  · change s.pc+4#64=_; rw [pc]; decide
+
+#print axioms convert_vector_copy_index
+
+private theorem sle_nat32 (a b : Nat) (ha : a<2^31) (hb : b<2^31) :
+    (BitVec.ofNat 32 a).sle (BitVec.ofNat 32 b)=decide (a≤b) := by
+  unfold BitVec.sle
+  rw [BitVec.toInt_eq_toNat_of_lt (by simp [Nat.mod_eq_of_lt (show a<2^32 by omega)]; omega),
+    BitVec.toInt_eq_toNat_of_lt (by simp [Nat.mod_eq_of_lt (show b<2^32 by omega)]; omega)]
+  simp [Nat.mod_eq_of_lt (show a<2^32 by omega),Nat.mod_eq_of_lt (show b<2^32 by omega)]
+
+theorem convert_advance_bounded (s : Arm64.State) (i width : Nat)
+    (pc : s.pc=0x141600) (bound : i+8≤width) (hw : width≤2592)
+    (index : s.regs.read 16=BitVec.ofNat 64 i)
+    (widthReg : (s.regs.read 6).truncate 32=BitVec.ofNat 32 width) :
+    let t := execWords (convertVectorControlWords.take 3) s
+    t.regs.read 15=BitVec.ofNat 64 (i+8) ∧
+    t.mem=s.mem ∧ t.status=s.status ∧ t.sp=s.sp ∧
+    (∀ r : BitVec 5, r≠15 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, t.readVReg128 r=s.readVReg128 r) ∧
+    t.pc=(if i+8=width then 0x14162c else 0x14160c) := by
+  have A := convert_vector_advance s pc
+  have I : (s.regs.read 16).truncate 32+8#32=BitVec.ofNat 32 (i+8) := by
+    rw [index,BitVec.ofNat_add]; simp
+  have C : ((s.regs.read 6).truncate 32).sle ((s.regs.read 16).truncate 32+8#32)=decide (i+8=width) := by
+    rw [widthReg,I,sle_nat32 _ _ (by omega) (by omega)]
+    by_cases e : i+8=width
+    · rw [e]; simp
+    · simp [e,show ¬width≤i+8 by omega]
+  refine ⟨?_,A.2.1,A.2.2.1,A.2.2.2.1,A.2.2.2.2.1,A.2.2.2.2.2.1,?_⟩
+  · rw [A.1,I]
+    apply BitVec.eq_of_toNat_eq
+    simp [BitVec.toNat_setWidth,Nat.mod_eq_of_lt (show i+8<2^32 by omega),Nat.mod_eq_of_lt (show i+8<2^64 by omega)]
+  · rw [A.2.2.2.2.2.2,C]
+    by_cases e : i+8=width <;> simp [e]
+
+theorem convert_limit_bounded (s : Arm64.State) (i width : Nat)
+    (pc : s.pc=0x14160c) (bound : i≤width) (hw : width≤2592)
+    (index : s.regs.read 15=BitVec.ofNat 64 i)
+    (limit : (s.regs.read 10).truncate 32=BitVec.ofNat 32 (width-8)) :
+    let t := execWords [0x6b0a01ff,0x54fffded] s
+    t.regs=s.regs ∧ t.mem=s.mem ∧ t.status=s.status ∧ t.sp=s.sp ∧
+    (∀ r : BitVec 5, t.readVReg128 r=s.readVReg128 r) ∧
+    t.pc=(if i≤width-8 then 0x1415cc else 0x141614) := by
+  have A := convert_vector_limit_dispatch s pc
+  have C : ((s.regs.read 15).truncate 32).sle ((s.regs.read 10).truncate 32)=decide (i≤width-8) := by
+    rw [index,limit]
+    have E : (BitVec.ofNat 64 i).truncate 32=BitVec.ofNat 32 i := by simp
+    rw [E,sle_nat32 _ _ (by omega) (by omega)]
+  refine ⟨A.1,A.2.1,A.2.2.1,A.2.2.2.1,A.2.2.2.2.1,?_⟩
+  rw [A.2.2.2.2.2,C]
+  by_cases e : i≤width-8 <;> simp [e]
+
+#print axioms convert_advance_bounded
+#print axioms convert_limit_bounded
+
 end StereoApprox.Canonical
