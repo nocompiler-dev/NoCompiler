@@ -62,7 +62,7 @@ theorem w_derives_y_contract (width height : Fin 2593) (y : Fin 2592)
   have L := w_preparation_live s width.val
   change wLive t=wLive s at L
   simp only [wLive,Prod.mk.injEq] at L
-  obtain ⟨sp,r3,r8,r19,r21,r22,r23,r25,r26,r28,r29,v8,v13,v14,_,_,_,_,_⟩ := L
+  obtain ⟨sp,r3,r8,r19,r21,r22,r23,r25,r26,r28,r29,v8,v13,v14,_,_,_,_,_,_⟩ := L
   have M := w_preparation_mono s width.val
   have R (p : BitVec 64) (n : Nat) : s.mem.canRead p n=true → t.mem.canRead p n=true := mono_read M p n
   have W (p : BitVec 64) (n : Nat) : t.mem.canWrite p n=s.mem.canWrite p n := mono_write M p n

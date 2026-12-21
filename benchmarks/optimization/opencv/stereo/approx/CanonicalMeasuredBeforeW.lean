@@ -15,7 +15,7 @@ theorem w_output_geometry (width height : Fin 2593) (y : Fin 2592)
   have L := w_preparation_live s width.val
   change wLive t=wLive s at L
   simp only [wLive,Prod.mk.injEq] at L
-  obtain ⟨sp,_,_,_,_,_,_,_,_,r28,_,_,_,_,_,_,_,_,_⟩ := L
+  obtain ⟨sp,_,_,_,_,_,_,_,_,r28,_,_,_,_,_,_,_,_,_,_⟩ := L
   have R (off : Nat) (h : off=96 ∨ off=104) :
       t.mem.read64 (s.sp+BitVec.ofNat 64 off)=s.mem.read64 (s.sp+BitVec.ofNat 64 off) := by
     have B (i : Nat) (hi : i<8) : t.mem.read8 (s.sp+BitVec.ofNat 64 off+BitVec.ofNat 64 i)=
