@@ -93,7 +93,7 @@ structure WPreparationInput (width : Fin 2593) (m : Fin 65536) (src : Nat → Fi
   stackSeparate : ∀ off : Nat, off=112 ∨ off=120 → ∀ i<8,
     4*width.val≤(s.sp+BitVec.ofNat 64 off+BitVec.ofNat 64 i-s.regs.read 23).toNat
 
-private theorem w_prepare_small_cut (s d a : Arm64.State)
+theorem w_prepare_small_cut (s d a : Arm64.State)
     (hd : d=execWords callerWDispatchWords s) (ha : a=execWords callerWSmallWords d)
     (width : Fin 2593) (m : Fin 65536) (src : Nat → Fin 65536)
     (h : WPreparationInput width m src s) (small : width.val<8) :
@@ -208,7 +208,7 @@ private theorem w_shift_offset (k : Nat) (n : Nat) :
   apply BitVec.eq_of_toNat_eq
   simp [BitVec.toNat_shiftLeft,Nat.shiftLeft_eq,Nat.mul_mod_mod]
 
-private theorem w_prepare_vector_cut (s d a : Arm64.State)
+theorem w_prepare_vector_cut (s d a : Arm64.State)
     (hd : d=execWords callerWDispatchWords s) (ha : a=execWords callerWVectorSetupWords d)
     (width : Fin 2593) (m : Fin 65536) (src : Nat → Fin 65536)
     (h : WPreparationInput width m src s) (large : 8≤width.val) :
