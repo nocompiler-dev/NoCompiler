@@ -485,4 +485,43 @@ theorem row_entry64_vector_regs (g : Nat) (s : Arm64.State) (hg : g≠0) :
   · change c.regs.read 8 &&& 0x7ffffffc=_
     rw [c8]
 
+/-- Positive scalar remainder after the vector exit (or short-row entry). -/
+theorem row_transition64_tail (g n : Nat) (s : Arm64.State) (hn : n≠0)
+    (hp : s.pc=(if g=0 then 0x10630 else 0x10628))
+    (hd : s.regs.read 9≠s.regs.read 8) :
+    let t := rowTransition64 g n s
+    t.pc=0x1064c ∧ t.mem=s.mem ∧
+    t.regs.read 11=s.regs.read 2+((s.regs.read 9).truncate 32).zeroExtend 64*12+8 ∧
+    t.regs.read 10=s.regs.read 0+(s.regs.read 9 <<< 2) ∧
+    t.regs.read 12=s.regs.read 1+(s.regs.read 9 <<< 2) ∧
+    t.regs.read 8=s.regs.read 8-s.regs.read 9 ∧
+    t.readVReg64 2=0x3ff0000000000000 ∧
+    t.readVReg64 0=s.readVReg64 0 ∧ t.readVReg64 1=s.readVReg64 1 := by
+  let q := if g=0 then s else execWords ((row64Words.drop 38).take 2) s
+  have Q : q.pc=0x10630 ∧ q.mem=s.mem ∧ q.regs=s.regs ∧ q.vregs=s.vregs := by
+    dsimp only [q]
+    by_cases hg : g=0
+    · rw [ite_eq_left hg]
+      exact ⟨hp.trans (ite_eq_left hg),rfl,rfl,rfl⟩
+    · rw [ite_eq_right hg]
+      have E := vector_exit64 s
+      have R := vector_exit64_regs s
+      refine ⟨?_,E.2,R,?_⟩
+      · rw [E.1,ite_eq_right hd,hp,ite_eq_right hg]; rfl
+      · change (exec (.bCond .EQ 88) (exec (.addSubShift .W64 .SUBS .xzr (.gpr 9) (.gpr 8) .LSL 0) s)).vregs=_
+        rw [exit_branch _ _ _ _ (by decide) (by decide)]; split <;> rfl
+  have T := tail_setup64 q
+  dsimp only [rowTransition64]
+  rw [ite_eq_right hn]
+  change (execWords tailSetup64 q).pc=_ ∧ _
+  refine ⟨by rw [tail_setup64_pc,Q.1]; rfl, Q.2.1,?_,?_,?_,?_,T.2.2.2.2,?_,?_⟩
+  · rw [T.1,Q.2.2.1]
+  · rw [T.2.1,Q.2.2.1]
+  · rw [T.2.2.1,Q.2.2.1]
+  · rw [T.2.2.2.1,Q.2.2.1]
+  · change (q.vregs.read 0).truncate 64=_
+    rw [Q.2.2.2]; rfl
+  · change (q.vregs.read 1).truncate 64=_
+    rw [Q.2.2.2]; rfl
+
 end StereoApprox.Row
