@@ -1416,7 +1416,7 @@ def simdThreeSameFpMnemonic (u : Bool) (size : BitVec 2) (opcode : BitVec 5) : O
   match opcode with
   | 0b11000#5 => some (if !u then (if !s1 then "FMAXNM" else "FMINNM") else (if !s1 then "FMAXNMP" else "FMINNMP"))
   | 0b11001#5 => if !u then some (if !s1 then "FMLA" else "FMLS") else some "BFMLA/BFMLS"
-  | 0b11010#5 => if !u then some (if !s1 then "FADD" else "FSUB") else (if !s1 then some "FADDP" else some "BFDOT")
+  | 0b11010#5 => if !u then some (if !s1 then "FADD" else "FSUB") else (if !s1 then some "FADDP" else some "FABD")
   | 0b11011#5 => if !s1 then some (if !u then "FMULX" else "FMUL") else none
   | 0b11100#5 => if !u then (if !s1 then some "FCMEQ" else none) else some (if !s1 then "FCMGE" else "FCMGT")
   | 0b11101#5 => if u then some (if !s1 then "FACGE" else "FACGT") else some "FMLAL2/FMLSL2"
@@ -1456,6 +1456,50 @@ def simdFp3Lane (dbl sub : Bool) (d n m : BitVec 128) : BitVec 128 × BitVec 32 
   else
     ((evalFp3Op32 false sub (n.truncate 32) (m.truncate 32) (d.truncate 32)).zeroExtend 128,
       evalFp3OpFlags32 false sub (n.truncate 32) (m.truncate 32) (d.truncate 32))
+
+/-- Extra vector FP operations with the same-format lane result and FPSR
+aggregation. Keep these separate from the relationally lifted arithmetic. -/
+def simdFpCompareAbsOk (q u : Bool) (size : BitVec 2) (opcode : BitVec 5) : Bool :=
+  let dbl := size.getLsbD 0
+  let a := size.getLsbD 1
+  u && !(dbl && !q) && ((opcode == 0b11010#5 && a) || (opcode == 0b11100#5 && !a))
+
+def simdFpCompareAbs (q : Bool) (size : BitVec 2) (opcode : BitVec 5) (vn vm : BitVec 128) :
+    BitVec 128 × BitVec 32 :=
+  let dbl := size.getLsbD 0
+  let esize := if dbl then 64 else 32
+  let lane (i : Nat) : BitVec 128 × BitVec 32 :=
+    let a := getSimdLane vn esize i
+    let b := getSimdLane vm esize i
+    if dbl then
+      let r := if opcode == 0b11010#5 then fpAbsDiff fpFormat64 (a.truncate 64) (b.truncate 64)
+        else fpCmpGE fpFormat64 (a.truncate 64) (b.truncate 64)
+      (r.1.zeroExtend 128, r.2)
+    else
+      let r := if opcode == 0b11010#5 then fpAbsDiff fpFormat32 (a.truncate 32) (b.truncate 32)
+        else fpCmpGE fpFormat32 (a.truncate 32) (b.truncate 32)
+      (r.1.zeroExtend 128, r.2)
+  (genSimdLanes q esize (fun i => (lane i).1),
+    (List.range ((if q then 128 else 64) / esize)).foldl (fun acc i => acc ||| (lane i).2) 0#32)
+
+/-- Vector floating-point equality lanes (FCMEQ), with quiet comparison
+and architectural per-lane exception flags. -/
+def simdFpCompareEq (q dbl : Bool) (vn vm : BitVec 128) : BitVec 128 × BitVec 32 :=
+  let esize := if dbl then 64 else 32
+  let lane (i : Nat) : BitVec 128 × BitVec 32 :=
+    let a := getSimdLane vn esize i
+    let b := getSimdLane vm esize i
+    if dbl then
+      let r := fpCmpEQ fpFormat64 (a.truncate 64) (b.truncate 64)
+      (r.1.zeroExtend 128,r.2)
+    else
+      let r := fpCmpEQ fpFormat32 (a.truncate 32) (b.truncate 32)
+      (r.1.zeroExtend 128,r.2)
+  (genSimdLanes q esize (fun i => (lane i).1),
+    (List.range ((if q then 128 else 64) / esize)).foldl (fun acc i => acc ||| (lane i).2) 0#32)
+
+def simdFpCompareEqOk (q u : Bool) (size : BitVec 2) (opcode : BitVec 5) : Bool :=
+  !u && !size.getLsbD 1 && !(size.getLsbD 0 && !q) && opcode == 0b11100#5
 
 /-- The vector floating-point `simdThreeSame` encodings modeled (`size = a:sz`, `sz = 1` double;
     `sz = 1, q = 0` is reserved): `FADD`/`FSUB` (`u = 0`, opcode `11010`), `FADDP` (`u = 1`,
@@ -1606,6 +1650,10 @@ def evalSimdThreeSameExt (q u : Bool) (size : BitVec 2) (opcode : BitVec 5)
     .ok res
   else if simdFpThreeSameOk q u size opcode then
     .ok (simdFpThreeSame q u size opcode vd vn vm).1
+  else if simdFpCompareAbsOk q u size opcode then
+    .ok (simdFpCompareAbs q size opcode vn vm).1
+  else if simdFpCompareEqOk q u size opcode then
+    .ok (simdFpCompareEq q (size.getLsbD 0) vn vm).1
   else
     match simdThreeSameFpMnemonic u size opcode with
     | some mnem =>
@@ -1647,8 +1695,25 @@ def evalSimdThreeSameExtSatFlags (q u : Bool) (size : BitVec 2) (opcode : BitVec
     some (if sat then fpsrQC else 0#32)
   else if simdFpThreeSameOk q u size opcode then
     some (simdFpThreeSame q u size opcode vd vn vm).2
+  else if simdFpCompareAbsOk q u size opcode then
+    some (simdFpCompareAbs q size opcode vn vm).2
+  else if simdFpCompareEqOk q u size opcode then
+    some (simdFpCompareEq q (size.getLsbD 0) vn vm).2
   else
     none
+
+/-- Vector integer-to-floating-point conversion (`SCVTF`/`UCVTF`, no
+fixed-point scale), using the scalar IEEE rounding and unioned FPSR flags. -/
+def simdIntToFp (q unsigned dbl : Bool) (vn : BitVec 128) : BitVec 128 × BitVec 32 :=
+  let esize := if dbl then 64 else 32
+  let g (i : Nat) : BitVec 128 × BitVec 32 :=
+    let a := getSimdLane vn esize i
+    if dbl then
+      ((evalIntToFp64_64 unsigned (a.truncate 64)).zeroExtend 128, evalIntToFpFlags64_64 unsigned (a.truncate 64))
+    else
+      ((evalIntToFp32_32 unsigned (a.truncate 32)).zeroExtend 128, evalIntToFpFlags32_32 unsigned (a.truncate 32))
+  (genSimdLanes q esize (fun i => (g i).1),
+    (List.range ((if q then 128 else 64) / esize)).foldl (fun acc i => acc ||| (g i).2) 0#32)
 
 /-- Name the vector-FP mnemonic in `simdTwoRegMisc` when known. -/
 def simdTwoRegMiscFpMnemonic (u : Bool) (size : BitVec 2) (opcode : BitVec 5) : Option String :=
@@ -1775,6 +1840,8 @@ def evalSimdTwoRegMiscExt (q u : Bool) (size : BitVec 2) (opcode : BitVec 5)
           let r := (b + 1) / 2
           (BitVec.ofNat 128 r) <<< 23)
     .ok res
+  else if opcode == 0b11101#5 && !size.getLsbD 1 && !(size.getLsbD 0 && !q) then
+    .ok (simdIntToFp q u (size.getLsbD 0) vn).1
   else
     match simdTwoRegMiscFpMnemonic u size opcode with
     | some mnem =>
@@ -1807,6 +1874,8 @@ def evalSimdTwoRegMiscExtSatFlags (q u : Bool) (size : BitVec 2) (opcode : BitVe
       if !u then aslSignedSatFlag esize (simdLaneSInt (2 * esize) wide)
       else aslUnsignedSatFlag esize (simdLaneUInt (2 * esize) wide))
     some (if sat then fpsrQC else 0#32)
+  else if opcode == 0b11101#5 && !size.getLsbD 1 && !(size.getLsbD 0 && !q) then
+    some (simdIntToFp q u (size.getLsbD 0) vn).2
   else
     none
 
@@ -2336,6 +2405,14 @@ def execInstWithSvc (svc : State → State) (inst : Instr) (s : State) : State :
         (s.writeVReg128 rd res).advancePC
       else
         { s with status := .Exception s!"unsupported AdvSIMD: simdInsDup (q={if q then 1 else 0} op={if op then 1 else 0} imm5={imm5.toNat} imm4={imm4.toNat}) — architecturally UNDEFINED" }
+
+  | .simdScalarFabd dbl rm rn rd =>
+    if dbl then
+      let r := fpAbsDiff fpFormat64 (s.readVReg64 rn) (s.readVReg64 rm)
+      ((s.writeVReg64 rd r.1).orFpsr r.2).advancePC
+    else
+      let r := fpAbsDiff fpFormat32 (s.readVReg32 rn) (s.readVReg32 rm)
+      ((s.writeVReg32 rd r.1).orFpsr r.2).advancePC
 
   | .simdThreeSame q u size rm opcode rn rd =>
     let vn := s.readVReg128 rn

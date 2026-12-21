@@ -66,6 +66,7 @@ Specialized FP32 reprojection reduced a separate native 3WAY D=64 run from 151.4
 - Integrated experiments replayed ten ELF-bound exact region proofs, two FP32 approximation proofs and new integer/actual instruction-lane bounds. The conditional winner audit found zero wrong certificates but certified fewer than 0.05% of candidates.
 - The [core proof review](approx/CORE_PROOF_REVIEW.md) proves conditional decoded-ELF loop equivalence for both StereoBM short-SAD clones, including writeback and branch control, and adds sound UABD lifting with 192 focused QEMU oracle cases. Caller invariant, exit scratch liveness and Step/Reach linkage remain open; full aggregation machine proofs remain open.
 - The measured FP64-to-FP32 reprojection row symbols have a conditional decoded-execution proof of the 0.0001 absolute XYZ coordinate bound, including vector groups and scalar tails. The caller invariant and fetched-execution/ABI-return linkage remain open.
+- Canonical FP64 specialization has conditional exact XYZ bit equality for the measured AArch64 row paths, including fetched row execution from the geometry entry, denominator preparation and fallback. Whole-frame entry, reference conversion/minimum-scan linkage and outer-loop invariants remain open. See [exact canonical-Q proof scope](approx/README.md#exact-canonical-q-proof-review-in-progress).
 
 ## Details and reproduction
 

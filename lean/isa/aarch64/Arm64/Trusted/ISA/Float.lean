@@ -350,6 +350,12 @@ def fpSub (fmt : FpFormat) (rm : FpRoundMode) (a b : BitVec fmt.width) :
   | some res => res
   | none => fpAdd fmt rm a (fpNeg fmt b)
 
+/-- Floating-point absolute difference (`FABD`, FPCR=0). Round the
+subtraction before clearing the sign bit, preserving its exception flags. -/
+def fpAbsDiff (fmt : FpFormat) (a b : BitVec fmt.width) : BitVec fmt.width × BitVec 32 :=
+  let r := fpSub fmt .RNE a b
+  (fpAbs fmt r.1, r.2)
+
 /-- Format-generic IEEE-754 multiplication (`FMUL`) returning `(result, fpsrFlags)`. -/
 def fpMul (fmt : FpFormat) (rm : FpRoundMode) (a b : BitVec fmt.width) :
     BitVec fmt.width × BitVec 32 :=
@@ -598,6 +604,17 @@ def fpCmp (fmt : FpFormat) (signalNaN : Bool) (a b : BitVec fmt.width) : PState 
     else
       if fpIsSignalingNaN fmt a || fpIsSignalingNaN fmt b then fpsrIOC else 0#32
   (pstate, flags)
+
+/-- Floating-point vector greater-than-or-equal comparison (`FCMGE`).
+Unordered operands yield a zero lane, with the architectural comparison flags. -/
+def fpCmpGE (fmt : FpFormat) (a b : BitVec fmt.width) : BitVec fmt.width × BitVec 32 :=
+  let r := fpCmp fmt true a b
+  (if !r.1.v && !r.1.n then ~~~0#(fmt.width) else 0#(fmt.width), r.2)
+
+/-- Floating-point vector equality (`FCMEQ`): NaNs compare unequal, with
+invalid flagged for signaling NaNs. -/
+def fpCmpEQ (fmt : FpFormat) (a b : BitVec fmt.width) : BitVec fmt.width × BitVec 32 :=
+  (if fpEq fmt a b then ~~~0#(fmt.width) else 0#(fmt.width), (fpCmp fmt false a b).2)
 
 /-- Format-generic 1-source scalar dispatch (`FMOV`, `FABS`, `FNEG`, `FSQRT`, `FRINT*`). -/
 def fp1Op (fmt : FpFormat) (opcode : BitVec 6) (x : BitVec fmt.width) : BitVec fmt.width × BitVec 32 :=

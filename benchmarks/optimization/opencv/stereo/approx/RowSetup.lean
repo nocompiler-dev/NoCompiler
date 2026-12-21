@@ -416,4 +416,224 @@ theorem row_entry32_pc (g : Nat) (s : Arm64.State) (hp : s.pc = 0x10690#64)
   · rename_i h; rw [(short_setup32 c).2.1]; simp [h] at hc; rw [hc]; rfl
   · rename_i h; rw [vector_setup32_pc c]; simp [h] at hc; rw [hc]; rfl
 
+theorem row64_width_count : ∀ w : Fin 2593,
+    ((BitVec.ofNat 32 w.val).zeroExtend 64 &&& 0x7ffffffc) = BitVec.ofNat 64 (4*(w.val/4)) := by native_decide
+theorem row64_width_dispatch : ∀ w : Fin 2593, 0<w.val →
+    (BitVec.ofNat 32 w.val).slt 1#32=false ∧
+    (4#32).ule (BitVec.ofNat 32 w.val)=decide (w.val/4≠0) := by native_decide
+
+/-- Positive-count entry transfers the ABI arguments into the vector-loop registers. -/
+theorem row_entry64_vector_regs (g : Nat) (s : Arm64.State) (hg : g≠0) :
+    let t := rowEntry64 g s
+    t.regs.read 12=s.regs.read 2 ∧
+    t.regs.read 13=(((s.regs.read 3).truncate 32).zeroExtend 64 &&& 0x7ffffffc) ∧
+    t.regs.read 10=s.regs.read 1 ∧ t.regs.read 11=s.regs.read 0 ∧
+    t.readVReg128 2=0x3ff00000000000003ff0000000000000 ∧
+    t.readVReg64 0=evalFpCvt32To64 (s.readVReg32 0) ∧
+    t.readVReg64 1=evalFpCvt32To64 (s.readVReg32 1) ∧
+    t.regs.read 8=((s.regs.read 3).truncate 32).zeroExtend 64 ∧
+    t.regs.read 9=(((s.regs.read 3).truncate 32).zeroExtend 64 &&& 0x7ffffffc) := by
+  let a := execWords (row64Words.take 2) s
+  let b := execWords widenPrefix64 a
+  let c := execWords [0x7100107f,0x54000062] b
+  have A := guard64_regs s
+  have B := prefix64 a
+  have C := vector_setup64 c
+  have CE : c = if (4#32).ule ((b.regs.read 3).truncate 32) then
+      ((b.setPState (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2).advancePC).setPC (b.pc+4#64+12#64)
+      else ((b.setPState (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2).advancePC).advancePC := by
+    change (execWords [0x7100107f,0x54000062] b)=_
+    rw [exec_cons,cmp_four_effect]
+    change (execWords [0x54000062] ((b.setPState (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2).advancePC))=_
+    change (if ConditionHolds .CS (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2 then _ else _) = _
+    rw [cmp_four_ge]
+    rfl
+  have CR : c.regs=b.regs := by rw [CE]; split <;> rfl
+  have CV (r : BitVec 5) : c.readVReg64 r=b.readVReg64 r := by rw [CE]; split <;> rfl
+  have AV (r : BitVec 5) : a.readVReg32 r=s.readVReg32 r := by
+    change (execWords (row64Words.take 2) s).readVReg32 r=_
+    rw [show row64Words.take 2=[0x7100047f,0x5400078b] by decide,exec_cons,cmp_effect]
+    change (exec (.bCond .LT 240) _).readVReg32 r=_
+    rw [guard_branch]; split <;> rfl
+  have BR (r : BitVec 5) (hr : r≠8) : b.regs.read r=s.regs.read r := by
+    change (if r=8 then _ else a.regs.read r)=_
+    rw [ite_eq_right hr,A]
+  have c8 : c.regs.read 8=((s.regs.read 3).truncate 32).zeroExtend 64 := by
+    rw [CR,B.2.1,A]
+  dsimp only [rowEntry64]
+  rw [ite_eq_right hg]
+  change (execWords vectorSetup64 c).regs.read 12=s.regs.read 2 ∧
+    (execWords vectorSetup64 c).regs.read 13=(((s.regs.read 3).truncate 32).zeroExtend 64 &&& 0x7ffffffc) ∧
+    (execWords vectorSetup64 c).regs.read 10=s.regs.read 1 ∧
+    (execWords vectorSetup64 c).regs.read 11=s.regs.read 0 ∧
+    (execWords vectorSetup64 c).readVReg128 2=0x3ff00000000000003ff0000000000000 ∧
+    (execWords vectorSetup64 c).readVReg64 0=evalFpCvt32To64 (s.readVReg32 0) ∧
+    (execWords vectorSetup64 c).readVReg64 1=evalFpCvt32To64 (s.readVReg32 1) ∧
+    (execWords vectorSetup64 c).regs.read 8=((s.regs.read 3).truncate 32).zeroExtend 64 ∧
+    (execWords vectorSetup64 c).regs.read 9=(((s.regs.read 3).truncate 32).zeroExtend 64 &&& 0x7ffffffc)
+  refine ⟨?_,?_,?_,?_,C.2.2.2.2.2,?_,?_,?_,?_⟩
+  · rw [C.2.1,CR,BR 2 (by decide)]
+  · rw [C.2.2.1,c8]
+  · rw [C.2.2.2.1,CR,BR 1 (by decide)]
+  · rw [C.2.2.2.2.1,CR,BR 0 (by decide)]
+  · change c.readVReg64 0=_
+    rw [CV,B.2.2.1,AV]
+  · change c.readVReg64 1=_
+    rw [CV,B.2.2.2,AV]
+  · change c.regs.read 8=_
+    exact c8
+  · change c.regs.read 8 &&& 0x7ffffffc=_
+    rw [c8]
+
+/-- Both entry paths preserve original ABI pointers for the scalar setup. -/
+theorem row_entry64_original_ptrs (g : Nat) (s : Arm64.State) (r : BitVec 5)
+    (hr : r=0 ∨ r=1 ∨ r=2) : (rowEntry64 g s).regs.read r=s.regs.read r := by
+  let a := execWords (row64Words.take 2) s
+  let b := execWords widenPrefix64 a
+  let c := execWords [0x7100107f,0x54000062] b
+  have A := guard64_regs s
+  have BR : b.regs.read r=s.regs.read r := by
+    have h8 : r≠8 := by rcases hr with e|e|e <;> subst r <;> decide
+    change (if r=8 then _ else a.regs.read r)=_
+    rw [ite_eq_right h8,A]
+  have CR : c.regs=b.regs := by
+    change (execWords [0x7100107f,0x54000062] b).regs=b.regs
+    rw [exec_cons,cmp_four_effect]
+    let q := (b.setPState (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2).advancePC
+    change (if ConditionHolds .CS (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2
+      then q.setPC (q.pc+12#64) else q.advancePC).regs=b.regs
+    split <;> rfl
+  unfold rowEntry64
+  split
+  · change (execWords ((row64Words.drop 7).take 2) c).regs.read r=_
+    rcases hr with e|e|e <;> subst r <;> (change c.regs.read _=_; rw [CR]; exact BR)
+  · change (execWords vectorSetup64 c).regs.read r=_
+    rcases hr with e|e|e <;> subst r <;> (change c.regs.read _=_; rw [CR]; exact BR)
+
+/-- Positive scalar remainder after the vector exit (or short-row entry). -/
+theorem row_transition64_tail (g n : Nat) (s : Arm64.State) (hn : n≠0)
+    (hp : s.pc=(if g=0 then 0x10630 else 0x10628))
+    (hd : s.regs.read 9≠s.regs.read 8) :
+    let t := rowTransition64 g n s
+    t.pc=0x1064c ∧ t.mem=s.mem ∧
+    t.regs.read 11=s.regs.read 2+((s.regs.read 9).truncate 32).zeroExtend 64*12+8 ∧
+    t.regs.read 10=s.regs.read 0+(s.regs.read 9 <<< 2) ∧
+    t.regs.read 12=s.regs.read 1+(s.regs.read 9 <<< 2) ∧
+    t.regs.read 8=s.regs.read 8-s.regs.read 9 ∧
+    t.readVReg64 2=0x3ff0000000000000 ∧
+    t.readVReg64 0=s.readVReg64 0 ∧ t.readVReg64 1=s.readVReg64 1 := by
+  let q := if g=0 then s else execWords ((row64Words.drop 38).take 2) s
+  have Q : q.pc=0x10630 ∧ q.mem=s.mem ∧ q.regs=s.regs ∧ q.vregs=s.vregs := by
+    dsimp only [q]
+    by_cases hg : g=0
+    · rw [ite_eq_left hg]
+      exact ⟨hp.trans (ite_eq_left hg),rfl,rfl,rfl⟩
+    · rw [ite_eq_right hg]
+      have E := vector_exit64 s
+      have R := vector_exit64_regs s
+      refine ⟨?_,E.2,R,?_⟩
+      · rw [E.1,ite_eq_right hd,hp,ite_eq_right hg]; rfl
+      · change (exec (.bCond .EQ 88) (exec (.addSubShift .W64 .SUBS .xzr (.gpr 9) (.gpr 8) .LSL 0) s)).vregs=_
+        rw [exit_branch _ _ _ _ (by decide) (by decide)]; split <;> rfl
+  have T := tail_setup64 q
+  dsimp only [rowTransition64]
+  rw [ite_eq_right hn]
+  change (execWords tailSetup64 q).pc=_ ∧ _
+  refine ⟨by rw [tail_setup64_pc,Q.1]; rfl, Q.2.1,?_,?_,?_,?_,T.2.2.2.2,?_,?_⟩
+  · rw [T.1,Q.2.2.1]
+  · rw [T.2.1,Q.2.2.1]
+  · rw [T.2.2.1,Q.2.2.1]
+  · rw [T.2.2.2.1,Q.2.2.1]
+  · change (q.vregs.read 0).truncate 64=_
+    rw [Q.2.2.2]; rfl
+  · change (q.vregs.read 1).truncate 64=_
+    rw [Q.2.2.2]; rfl
+
+set_option maxHeartbeats 3000000 in
+/-- Short-row entry bypasses the vector body and preserves the widened arguments. -/
+theorem row_entry64_short_regs (s : Arm64.State) :
+    let t := rowEntry64 0 s
+    t.regs.read 8=((s.regs.read 3).truncate 32).zeroExtend 64 ∧ t.regs.read 9=0 ∧
+    t.readVReg64 0=evalFpCvt32To64 (s.readVReg32 0) ∧
+    t.readVReg64 1=evalFpCvt32To64 (s.readVReg32 1) := by
+  let a := execWords (row64Words.take 2) s
+  let b := execWords widenPrefix64 a
+  let c := execWords [0x7100107f,0x54000062] b
+  let q := (b.setPState (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2).advancePC
+  have CE : c=if ConditionHolds .CS (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2
+      then q.setPC (q.pc+12#64) else q.advancePC := by
+    change (execWords [0x7100107f,0x54000062] b)=_
+    rw [exec_cons,cmp_four_effect]; rfl
+  have CR : c.regs=b.regs := by rw [CE]; split <;> rfl
+  have CV (r : BitVec 5) : c.readVReg64 r=b.readVReg64 r := by
+    rw [CE]
+    split <;> rfl
+  have AV (r : BitVec 5) : a.readVReg32 r=s.readVReg32 r := by
+    change (execWords (row64Words.take 2) s).readVReg32 r=_
+    rw [show row64Words.take 2=[0x7100047f,0x5400078b] by decide,exec_cons,cmp_effect]
+    change (exec (.bCond .LT 240) _).readVReg32 r=_
+    rw [guard_branch]; split <;> rfl
+  have B := prefix64 a
+  have T := short_setup64 c
+  change (execWords ((row64Words.drop 7).take 2) c).regs.read 8=((s.regs.read 3).truncate 32).zeroExtend 64 ∧
+    (execWords ((row64Words.drop 7).take 2) c).regs.read 9=0 ∧
+    (execWords ((row64Words.drop 7).take 2) c).readVReg64 0=evalFpCvt32To64 (s.readVReg32 0) ∧
+    (execWords ((row64Words.drop 7).take 2) c).readVReg64 1=evalFpCvt32To64 (s.readVReg32 1)
+  refine ⟨?_,T.1,?_,?_⟩
+  · change c.regs.read 8=_
+    rw [CR,B.2.1,guard64_regs]
+  · change c.readVReg64 0=_
+    rw [CV,B.2.2.1,AV]
+  · change c.readVReg64 1=_
+    rw [CV,B.2.2.2,AV]
+
+/-- Neither measured entry path changes the callee-saved GPRs (or LR). -/
+theorem row_entry64_callee_regs (g : Nat) (s : Arm64.State) (r : BitVec 5)
+    (hr : 19≤r.toNat) : (rowEntry64 g s).regs.read r=s.regs.read r := by
+  let a := execWords (row64Words.take 2) s
+  let b := execWords widenPrefix64 a
+  let c := execWords [0x7100107f,0x54000062] b
+  have A := guard64_regs s
+  have BR : b.regs.read r=s.regs.read r := by
+    have h8 : r≠8 := by intro e; subst r; contradiction
+    change (if r=8 then _ else a.regs.read r)=_
+    rw [ite_eq_right h8,A]
+  have CR : c.regs=b.regs := by
+    change (execWords [0x7100107f,0x54000062] b).regs=b.regs
+    rw [exec_cons,cmp_four_effect]
+    let q := (b.setPState (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2).advancePC
+    change (if ConditionHolds .CS (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2
+      then q.setPC (q.pc+12#64) else q.advancePC).regs=b.regs
+    split <;> rfl
+  have h9 : r≠9 := by intro e; subst r; contradiction
+  have h10 : r≠10 := by intro e; subst r; contradiction
+  have h11 : r≠11 := by intro e; subst r; contradiction
+  have h12 : r≠12 := by intro e; subst r; contradiction
+  have h13 : r≠13 := by intro e; subst r; contradiction
+  unfold rowEntry64
+  split
+  · change (if r=9 then _ else c.regs.read r)=_
+    rw [ite_eq_right h9,CR]; exact BR
+  · change (if r=13 then _ else if r=12 then _ else if r=11 then _ else if r=10 then _ else if r=9 then _ else c.regs.read r)=_
+    rw [ite_eq_right h13,ite_eq_right h12,ite_eq_right h11,ite_eq_right h10,ite_eq_right h9,CR]
+    exact BR
+
+theorem transition64_callee_regs (g n : Nat) (s : Arm64.State) (r : BitVec 5)
+    (hr : 19≤r.toNat) : (rowTransition64 g n s).regs.read r=s.regs.read r := by
+  let q := if g=0 then s else execWords ((row64Words.drop 38).take 2) s
+  have Q : q.regs=s.regs := by
+    unfold q
+    split
+    · rfl
+    · exact vector_exit64_regs s
+  have h8 : r≠8 := by intro e; subst r; contradiction
+  have h10 : r≠10 := by intro e; subst r; contradiction
+  have h11 : r≠11 := by intro e; subst r; contradiction
+  have h12 : r≠12 := by intro e; subst r; contradiction
+  change (if n=0 then q else execWords tailSetup64 q).regs.read r=_
+  split
+  · rw [Q]
+  · change (if r=8 then _ else if r=12 then _ else if r=11 then _ else if r=10 then _ else if r=11 then _ else if r=10 then _ else q.regs.read r)=_
+    rw [ite_eq_right h8,ite_eq_right h12,ite_eq_right h11,ite_eq_right h10,ite_eq_right h11,ite_eq_right h10,Q]
+
 end StereoApprox.Row

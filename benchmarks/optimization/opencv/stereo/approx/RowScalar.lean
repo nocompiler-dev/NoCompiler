@@ -323,6 +323,36 @@ theorem scalar64_body_frame (s : Arm64.State)
     read_reg_write, hw, hx, ite_false, BitVec.add_assoc, true_and, and_true]
   rfl
 
+set_option linter.unusedSimpArgs false in
+/-- Every prefix before the scalar stores preserves memory, status and
+the sequential instruction address. -/
+theorem scalar64_body_prefix_frame (s : Arm64.State)
+    (hw : s.mem.canRead (s.regs.read 12) 4=true)
+    (hx : s.mem.canRead (s.regs.read 10) 4=true) (j : Fin 11) :
+    let t := execWords (scalar64Body.take j.val) s
+    t.mem=s.mem ∧ t.pc=s.pc+BitVec.ofNat 64 (4*j.val) ∧ t.status=s.status := by
+  dsimp only
+  have hw' (t : Arm64.State) (h : t.mem.canRead (t.regs.read 12) 4 = true) := frame_load_bc404583 t h
+  have hx' (t : Arm64.State) (h : t.mem.canRead (t.regs.read 10) 4 = true) := frame_load_bc404544 t h
+  have J : j.val=0 ∨ j.val=1 ∨ j.val=2 ∨ j.val=3 ∨ j.val=4 ∨ j.val=5 ∨ j.val=6 ∨ j.val=7 ∨ j.val=8 ∨ j.val=9 ∨ j.val=10 := by omega
+  rcases J with J|J|J|J|J|J|J|J|J|J|J
+  all_goals rw [J]
+  all_goals simp (config := {decide := true}) only [scalar64Body, List.take_succ_cons, List.take_zero, exec_cons,
+    (fun t h => (hw' t h).1), (fun t h => (hw' t h).2.1), (fun t h => (hw' t h).2.2.1), (fun t h => (hw' t h).2.2.2),
+    (fun t h => (hx' t h).1), (fun t h => (hx' t h).2.1), (fun t h => (hx' t h).2.2.1), (fun t h => (hx' t h).2.2.2),
+    (fun t => (frame_1e22c063 t).1), (fun t => (frame_1e22c063 t).2.1), (fun t => (frame_1e22c063 t).2.2.1), (fun t => (frame_1e22c063 t).2.2.2),
+    (fun t => (frame_1e22c084 t).1), (fun t => (frame_1e22c084 t).2.1), (fun t => (frame_1e22c084 t).2.2.1), (fun t => (frame_1e22c084 t).2.2.2),
+    (fun t => (frame_6e180404 t).1), (fun t => (frame_6e180404 t).2.1), (fun t => (frame_6e180404 t).2.2.1), (fun t => (frame_6e180404 t).2.2.2),
+    (fun t => (frame_1e631843 t).1), (fun t => (frame_1e631843 t).2.1), (fun t => (frame_1e631843 t).2.2.1), (fun t => (frame_1e631843 t).2.2.2),
+    (fun t => (frame_4fc39084 t).1), (fun t => (frame_4fc39084 t).2.1), (fun t => (frame_4fc39084 t).2.2.1), (fun t => (frame_4fc39084 t).2.2.2),
+    (fun t => (frame_e616884 t).1), (fun t => (frame_e616884 t).2.1), (fun t => (frame_e616884 t).2.2.1), (fun t => (frame_e616884 t).2.2.2),
+    (fun t => (frame_1e610863 t).1), (fun t => (frame_1e610863 t).2.1), (fun t => (frame_1e610863 t).2.2.1), (fun t => (frame_1e610863 t).2.2.2),
+    (fun t => (frame_1e624063 t).1), (fun t => (frame_1e624063 t).2.1), (fun t => (frame_1e624063 t).2.2.1), (fun t => (frame_1e624063 t).2.2.2),
+    read_reg_write, hw, hx, ite_false, BitVec.add_assoc, true_and, and_true]
+  all_goals try rfl
+  all_goals try (simp [execWords, BitVec.add_zero]; done)
+  all_goals bv_omega
+
 def scalar32Body : List (BitVec 32) := [0xbc404543, 0xbc404504, 0x1e231843, 0x1e230884, 0x1e230805, 0x1e230823]
 
 theorem scalar32_body_outputs (s : Arm64.State) (h1 : s.readVReg32 2 = 0x3f800000)
@@ -354,14 +384,19 @@ theorem scalar32_body_frame (s : Arm64.State)
     read_reg_write, hw, hx, ite_false, BitVec.add_assoc, true_and, and_true]
   rfl
 
-theorem scalar64_body_live (s : Arm64.State) (j : BitVec 5) (hj : j = 0 ∨ j = 1 ∨ j = 2)
+theorem scalar64_body_live_with_fallback (s : Arm64.State) (j : BitVec 5) (hj : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 13 ∨ j = 14)
     (hw : s.mem.canRead (s.regs.read 12) 4 = true) (hx : s.mem.canRead (s.regs.read 10) 4 = true) :
     (execWords scalar64Body s).readVReg128 j = s.readVReg128 j := by
-  rcases hj with rfl | rfl | rfl <;>
+  rcases hj with rfl | rfl | rfl | rfl | rfl <;>
     simp (config := {decide := true}) only [scalar64Body, exec_cons, read_1e22c063, read_1e22c084, insert_read, read_1e631843, read_4fc39084, read_e616884, read_1e610863, read_1e624063,
       read_load_bc404583, read_load_bc404544, (fun t => (frame_1e22c063 t).1), (fun t => (frame_1e22c063 t).2.1),
       (fun t h => (frame_load_bc404583 t h).1), (fun t h => (frame_load_bc404583 t h).2.1),
       read_reg_write, hw, hx, ite_false, ite_true]
+
+theorem scalar64_body_live (s : Arm64.State) (j : BitVec 5) (hj : j = 0 ∨ j = 1 ∨ j = 2)
+    (hw : s.mem.canRead (s.regs.read 12) 4 = true) (hx : s.mem.canRead (s.regs.read 10) 4 = true) :
+    (execWords scalar64Body s).readVReg128 j = s.readVReg128 j :=
+  scalar64_body_live_with_fallback s j (by rcases hj with h|h|h <;> simp [h]) hw hx
 
 theorem scalar32_body_live (s : Arm64.State) (j : BitVec 5) (hj : j = 0 ∨ j = 1 ∨ j = 2)
     (hw : s.mem.canRead (s.regs.read 10) 4 = true) (hx : s.mem.canRead (s.regs.read 8) 4 = true) :

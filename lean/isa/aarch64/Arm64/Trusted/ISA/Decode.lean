@@ -1091,6 +1091,10 @@ def decode (w : BitVec 32) : Option Instr :=
     let rd : BitVec 5 := w.extractLsb' 0 5
     some (.cryptoXar rm imm6 rn rd)
 
+  -- AdvSIMD scalar floating-point absolute difference (S/D forms).
+  else if (w &&& 0xffa0fc00#32) == 0x7ea0d400#32 then
+    some (.simdScalarFabd (w.getLsbD 22) (w.extractLsb' 16 5) (w.extractLsb' 5 5) (w.extractLsb' 0 5))
+
   -- 42. Scalar Floating-Point Data-Processing (1 source)
   else if (w &&& 0xff207c00#32) == 0x1e204000#32 then
     let ftype : BitVec 2 := w.extractLsb' 22 2
