@@ -27,7 +27,7 @@ private theorem write128_mono (mem : Memory) (a : BitVec 64) (v : BitVec 128) :
   exact MemMono.trans (memMono_writeSized mem .X64 a (v.extractLsb' 0 64))
     (memMono_writeSized _ .X64 _ _)
 
-private theorem mono_read {mem mem' : Memory} (h : MemMono mem mem')
+theorem w_mono_read {mem mem' : Memory} (h : MemMono mem mem')
     (p : BitVec 64) (n : Nat) (hr : mem.canRead p n=true) : mem'.canRead p n=true := by
   induction n generalizing p with
   | zero => rfl
@@ -47,7 +47,7 @@ private theorem mono_read {mem mem' : Memory} (h : MemMono mem mem')
         simp at hr
     · exact R.2
 
-private theorem mono_write {mem mem' : Memory} (h : MemMono mem mem') (p : BitVec 64) (n : Nat) :
+theorem w_mono_write {mem mem' : Memory} (h : MemMono mem mem') (p : BitVec 64) (n : Nat) :
     mem'.canWrite p n=mem.canWrite p n := by
   induction n generalizing p with
   | zero => rfl
@@ -56,8 +56,8 @@ private theorem mono_write {mem mem' : Memory} (h : MemMono mem mem') (p : BitVe
     rw [h.1]
     exact congrArg (fun b => (mem.perm p).w && !(mem.perm p).x && b) (ih (p+1#64))
 
-#print axioms mono_read
-#print axioms mono_write
+#print axioms w_mono_read
+#print axioms w_mono_write
 
 theorem w_vector_loop_step (m : Fin 65536) (src : Nat → Fin 65536) (n : Nat)
     (s : Arm64.State) (h : WVectorHead m src (n+1) s) :
@@ -122,7 +122,7 @@ theorem w_vector_loop_step (m : Fin 65536) (src : Nat → Fin 65536) (n : Nat)
   · intro j hj; rw [I.2.2.2.2.2.1 18 (by decide)]; exact h.scale j hj
   · intro j hj; rw [I.2.2.2.2.2.1 19 (by decide)]; exact h.placeholder j hj
   · intro j hj
-    rw [In8]; exact mono_read Mono _ _ (h.reads (j+2) (by omega))
+    rw [In8]; exact w_mono_read Mono _ _ (h.reads (j+2) (by omega))
   · intro j hj
     rw [In2]
     have E : t.mem.read16 (wVectorIn s+BitVec.ofNat 64 (2*(j+8))) =
@@ -132,7 +132,7 @@ theorem w_vector_loop_step (m : Fin 65536) (src : Nat → Fin 65536) (n : Nat)
         F.other _ (by simpa using h.separate (j+8) (by omega) 0 (by omega) 1 (by decide))]
     rw [E,h.values (j+8) (by omega)]
   · intro j hj
-    rw [Out16,mono_write Mono]
+    rw [Out16,w_mono_write Mono]
     exact h.writes (j+2) (by omega)
   · intro j hj k hk i hi
     rw [In2,Out32]
