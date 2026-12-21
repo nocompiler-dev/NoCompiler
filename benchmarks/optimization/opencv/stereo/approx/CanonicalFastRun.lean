@@ -440,6 +440,44 @@ theorem fast_vector_suffix_exit (width height : Fin 2593) (y : Fin 2592)
         fun r hr => (I.2.1 r hr).trans (F.live r hr),M.trans I.2.2.1,
         I.2.2.2.1.trans F.status,I.2.2.2.2.1,I.2.2.2.2.2⟩
 
+/-- The scalar phase reaches RET with zero count and preserves the return register. -/
+theorem fast_scalar_suffix_exit (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start n : Nat) (s : Arm64.State)
+    (hs : start+n ≤ width.val) (h : FastScalarSuffix width height y src m start n s) :
+    let t := runN scalarLeft n s
+    (∀ r : BitVec 5, r≠8 → r≠10 → r≠11 → r≠12 → t.regs.read r=s.regs.read r) ∧
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem t.mem ∧
+    t.status=s.status ∧ t.pc=(if n=0 then s.pc else 0x10684) ∧ t.regs.read 8=0 := by
+  induction n generalizing start s with
+  | zero =>
+    exact ⟨fun _ _ _ _ _ => rfl,NoCompiler.ISA.AArch64.Typed.MemMono.refl _,rfl,rfl,h.count⟩
+  | succ n ih =>
+    let t := scalarLeft s
+    have H := fast_scalar_suffix_head width height y src m start n s h
+    have F := scalar64_iteration_frame s h.pc (scalar64_block_frame s H.hw H.hx H.ho0 H.ho1)
+    have M := scalar64_iteration_mono s H.hw H.hx H.ho0 H.ho1
+    have R (r : BitVec 5) (h8 : r≠8) (h10 : r≠10) (h11 : r≠11) (h12 : r≠12) :
+        t.regs.read r=s.regs.read r := by
+      change (execWords scalar64Iteration s).regs.read r=_
+      rw [F.regs]
+      change (if r=8 then _ else if r=11 then _ else if r=10 then _ else if r=12 then _ else s.regs.read r)=_
+      rw [ite_eq_right h8,ite_eq_right h11,ite_eq_right h10,ite_eq_right h12]
+    have C : t.regs.read 8=BitVec.ofNat 64 n := by
+      change (execWords scalar64Iteration s).regs.read 8=_
+      rw [F.regs]
+      change s.regs.read 8-1#64=_
+      rw [h.count,BitVec.ofNat_add]; bv_omega
+    cases n with
+    | zero =>
+      refine ⟨R,M,F.status,?_,C⟩
+      change (execWords scalar64Iteration s).pc=_
+      rw [F.pc,h.count]; rfl
+    | succ n =>
+      have N := fast_scalar_suffix_next width height y src m start (n+1) s (by omega) (by omega) h
+      have I := ih (start+1) t (by omega) N
+      exact ⟨fun r a b c d => (I.1 r a b c d).trans (R r a b c d),M.trans I.2.1,
+        I.2.2.1.trans F.status,I.2.2.2.1,I.2.2.2.2⟩
+
 theorem fast_vector_trace (width height : Fin 2593) (y : Fin 2592) (src : Nat → Fin 65536) (m : Fin 65536)
     (start n : Nat) (s : Arm64.State) (h : FastVectorAdmitted width height y src m start n s) :
     ExactTrace vectorLeft vBase 12 n (fastPreWord width height y m src start) s := by
