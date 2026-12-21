@@ -1,4 +1,5 @@
 import CanonicalCallerFallback
+import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Store
 
 namespace StereoApprox.Canonical
 open Arm64 NoCompiler.ISA.AArch64 NoCompiler.FP StereoApprox.Row
@@ -16,6 +17,43 @@ def fallbackSelectedZ (s : Arm64.State) : BitVec 32 :=
 def fallbackStored (s : Arm64.State) : Arm64.Memory :=
   (s.mem.write64 (fallbackOutBase s) (s.readVReg64 4)).write32
     (s.regs.read 9) (fallbackSelectedZ s)
+
+/-- Stores preserve deterministic readability, including when they clear lazy-free metadata. -/
+private theorem read_mono {a b : Memory}
+    (h : NoCompiler.ISA.AArch64.Typed.MemMono a b) (p : BitVec 64) (n : Nat)
+    (hr : a.canRead p n = true) : b.canRead p n = true := by
+  induction n generalizing p with
+  | zero => rfl
+  | succ n ih =>
+    simp only [Memory.canRead, Memory.allPerm, Memory.allNoLazyFree, Bool.and_eq_true] at hr ⊢
+    have tail := ih (p+1#64) (by simp only [Memory.canRead, Bool.and_eq_true]; exact ⟨hr.1.2,hr.2.2⟩)
+    simp only [Memory.canRead, Bool.and_eq_true] at tail
+    refine ⟨⟨?_,tail.1⟩,?_,tail.2⟩
+    · rw [h.1 p]; exact hr.1.1
+    · cases e : b.isLazyFree p
+      · rfl
+      · have H := h.2 p e
+        rw [H] at hr
+        simp at hr
+
+theorem fallback_stored_readable (s : Arm64.State) (p : BitVec 64) (n : Nat)
+    (h : s.mem.canRead p n = true) : (fallbackStored s).canRead p n = true := by
+  let a := s.mem.writeSized .X64 (fallbackOutBase s) (s.readVReg64 4)
+  let b := a.writeSized .W32 (s.regs.read 9) ((fallbackSelectedZ s).zeroExtend 64)
+  have H : a.canRead p n = true :=
+    read_mono (NoCompiler.ISA.AArch64.Typed.memMono_writeSized s.mem .X64 (fallbackOutBase s) (s.readVReg64 4)) p n h
+  have J : b.canRead p n = true :=
+    read_mono (NoCompiler.ISA.AArch64.Typed.memMono_writeSized a .W32 (s.regs.read 9) ((fallbackSelectedZ s).zeroExtend 64)) p n H
+  simpa [b,a,Memory.writeSized,fallbackStored] using J
+
+theorem fallback_stored_writable (s : Arm64.State) (p : BitVec 64) (n : Nat) :
+    (fallbackStored s).canWrite p n = s.mem.canWrite p n := by
+  have H := NoCompiler.ISA.AArch64.Lowering.canWrite_after_store
+    (s.mem.writeSized .X64 (fallbackOutBase s) (s.readVReg64 4)) .W32
+    (s.regs.read 9) ((fallbackSelectedZ s).zeroExtend 64) p n
+  have J := NoCompiler.ISA.AArch64.Lowering.canWrite_after_store
+    s.mem .X64 (fallbackOutBase s) (s.readVReg64 4) p n
+  simpa [Memory.writeSized, fallbackStored] using H.trans J
 
 private theorem compare_minimum (s : Arm64.State) : execWords [0x1e622000] s =
     ((s.setPState (evalFpCmp64 false (s.readVReg64 0) (s.readVReg64 2))).orFpsr
