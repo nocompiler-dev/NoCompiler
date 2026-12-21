@@ -81,7 +81,7 @@ theorem standard_mixed_row_phase (width height : Fin 2593) (y : Fin 2592) (m : F
     (hc : s.mem.read64 (s.sp+96#64)=BitVec.ofNat 64 (2*g))
     (sep : ∀ i<8, 24*g≤(s.sp+96#64+BitVec.ofNat 64 i-standardVectorBase s).toNat)
     (Q : ScalarTailConstants s width height y m)
-    (M : ScalarTailMemory s src g n) :
+    (M : ScalarTailMemory s src g n (standardVectorBase s)) :
     let c := execWords (standardVectorExitWords ++ standardScalarEntryWords.drop 1)
       (runN standardVectorStep g s)
     let f := runN standardScalarStep n c
@@ -98,13 +98,94 @@ theorem standard_mixed_row_phase (width height : Fin 2593) (y : Fin 2592) (m : F
   have F := standard_row_phase width height y m src g n s c hs V S D.2.1 D.2.2.2
   exact ⟨F.1,F.2,standard_scalar_phase_exit width height y m src (2*g) n c hn hs S⟩
 
+/-- Derive the scalar-only suffix from the state at the measured zero-index
+setup, using the initial converted source and output access contracts. -/
+private theorem standard_scalar_only_suffix_cut (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (s c : Arm64.State)
+    (hw : 0<width.val) (pc : s.pc=0x1581a8#64)
+    (hwidth : s.regs.read 28=BitVec.ofNat 64 width.val)
+    (Q : ScalarTailConstants s width height y m) (one : s.readVReg64 9=0x3ff0000000000000)
+    (M : ScalarTailMemory s src 0 width.val (s.regs.read 27))
+    (D : c.regs.read 10=0 ∧ c.regs.read 11=s.regs.read 27+4#64 ∧ c.mem=s.mem ∧ c.pc=s.pc+24#64)
+    (F : (∀ r : BitVec 5, r≠10 → r≠11 → c.regs.read r=s.regs.read r) ∧
+      (∀ r : BitVec 5, c.readVReg64 r=s.readVReg64 r)) :
+    StandardScalarSuffix width height y m src 0 width.val c := by
+  have B : scalarOutBase c=s.regs.read 27 := by
+    unfold scalarOutBase
+    rw [D.2.1]
+    bv_omega
+  have A : scalarInputAddr c=s.regs.read 9 := by
+    unfold scalarInputAddr
+    rw [F.1 9 (by decide) (by decide),D.1]
+    simp
+  have V (j : Nat) (hj : j<width.val) :
+      c.mem.read32 (scalarInputAddr c+BitVec.ofNat 64 (4*j))=
+        disparity32 (BitVec.ofNat 16 (src (0+j)).val) := by
+    rw [A,D.2.2.1]
+    simpa only [Nat.mul_zero,Nat.zero_add] using M.source j hj
+  have R (j : Nat) (hj : j<width.val) : c.mem.canRead (scalarInputAddr c+BitVec.ofNat 64 (4*j)) 4=true := by
+    rw [A,D.2.2.1]
+    simpa only [Nat.mul_zero,Nat.zero_add] using M.reads j hj
+  have W (j : Nat) (hj : j<width.val) (k : Nat) (hk : k<3) :
+      c.mem.canWrite (scalarOutBase c+BitVec.ofNat 64 (12*j+4*k)) 4=true := by
+    rw [B,D.2.2.1]
+    simpa only [Nat.mul_zero,Nat.zero_add] using M.writes j hj k hk
+  refine ⟨?_,?_,(F.1 28 (by decide) (by decide)).trans hwidth,V,R,W,?_⟩
+  · intro hx
+    have outY : scalarOutBase c+4#64=c.regs.read 11 := by unfold scalarOutBase; bv_omega
+    have outZ : scalarOutBase c+8#64=c.regs.read 11+4#64 := by unfold scalarOutBase; bv_omega
+    constructor
+    · simpa only [Nat.mul_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero] using R 0 hw
+    · simpa only [Nat.mul_zero,Nat.add_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero] using V 0 hw
+    · exact D.1
+    · rw [F.2 0]; exact Q.y
+    · rw [F.2 8]; exact Q.q0
+    · rw [F.2 9]; exact one
+    · rw [F.2 1]; exact Q.q00
+    · rw [F.2 2]; exact Q.q01
+    · rw [F.2 3]; exact Q.q02
+    · rw [F.2 4]; exact Q.q03
+    · rw [F.2 5]; exact Q.q10
+    · rw [F.2 6]; exact Q.q11
+    · rw [F.2 7]; exact Q.q12
+    · rw [F.2 16]; exact Q.q13
+    · rw [F.2 17]; exact Q.q20
+    · rw [F.2 18]; exact Q.q21
+    · rw [F.2 19]; exact Q.q22
+    · rw [F.2 20]; exact Q.q23
+    · rw [F.2 21]; exact Q.q30
+    · rw [F.2 22]; exact Q.q31
+    · rw [F.2 23]; exact Q.q32
+    · rw [F.2 24]; exact Q.q33
+    · rw [F.2 25]; exact Q.minimum
+    · rw [F.1 16 (by decide) (by decide)]; exact Q.epsilon
+    · rw [F.1 17 (by decide) (by decide)]; exact Q.bigZ
+    · simpa only [Nat.mul_zero,Nat.add_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero] using W 0 hw 0 (by decide)
+    · rw [←outY]; exact W 0 hw 1 (by decide)
+    · rw [←outZ]; exact W 0 hw 2 (by decide)
+  · rw [D.2.2.2,pc]; decide
+  · intro j hj k hk i hi
+    rw [A,B]
+    simpa only [Nat.mul_zero,Nat.zero_add] using M.scalarSeparate j hj k hk i hi
+
+theorem standard_scalar_only_suffix (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (s : Arm64.State)
+    (hw : 0<width.val) (pc : s.pc=0x1581a8#64)
+    (hwidth : s.regs.read 28=BitVec.ofNat 64 width.val)
+    (Q : ScalarTailConstants s width height y m) (one : s.readVReg64 9=0x3ff0000000000000)
+    (M : ScalarTailMemory s src 0 width.val (s.regs.read 27)) :
+    StandardScalarSuffix width height y m src 0 width.val (execWords standardScalarEntryWords s) := by
+  exact standard_scalar_only_suffix_cut width height y m src s (execWords standardScalarEntryWords s)
+    hw pc hwidth Q one M (standard_short_setup s) (standard_short_setup_frame s)
+
 /-- Reference scalar-only dispatch starts at the measured zero-index setup.
 The scalar phase contract is instantiated at its actual successor state. -/
 theorem standard_scalar_only_row (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
     (src : Nat → Fin 65536) (s : Arm64.State)
     (hw : 0<width.val) (pc : s.pc=0x1581a8#64)
-    (tail : StandardScalarSuffix width height y m src 0 width.val
-      (execWords standardScalarEntryWords s)) :
+    (hwidth : s.regs.read 28=BitVec.ofNat 64 width.val)
+    (Q : ScalarTailConstants s width height y m) (one : s.readVReg64 9=0x3ff0000000000000)
+    (M : ScalarTailMemory s src 0 width.val (s.regs.read 27)) :
     let c := execWords standardScalarEntryWords s
     let f := runN standardScalarStep width.val c
     c.pc=0x1581c0#64 ∧
@@ -118,6 +199,7 @@ theorem standard_scalar_only_row (width height : Fin 2593) (y : Fin 2592) (m : F
     unfold scalarOutBase
     rw [D.2.1]
     bv_omega
+  have tail := standard_scalar_only_suffix width height y m src s hw pc hwidth Q one M
   have S := standard_scalar_suffix_admitted width height y m src 0 width.val c (by omega) tail
   have F := standard_scalar_phase width height y m src 0 width.val c (by omega) S
   dsimp only

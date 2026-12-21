@@ -448,17 +448,17 @@ structure ScalarTailConstants (s : Arm64.State) (width height : Fin 2593)
 
 /-- Initial converted-source and output contract for the scalar remainder. -/
 structure ScalarTailMemory (s : Arm64.State) (src : Nat → Fin 65536)
-    (g n : Nat) : Prop where
+    (g n : Nat) (outBase : BitVec 64) : Prop where
   source : ∀ j<n, s.mem.read32 (s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j)))=
     disparity32 (BitVec.ofNat 16 (src (2*g+j)).val)
   reads : ∀ j<n, s.mem.canRead (s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j))) 4=true
   writes : ∀ j<n, ∀ k<3,
-    s.mem.canWrite (standardVectorBase s+BitVec.ofNat 64 (12*(2*g+j)+4*k)) 4=true
+    s.mem.canWrite (outBase+BitVec.ofNat 64 (12*(2*g+j)+4*k)) 4=true
   vectorSeparate : ∀ j<n, ∀ i<4,
-    24*g≤(s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j))+BitVec.ofNat 64 i-standardVectorBase s).toNat
+    24*g≤(s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j))+BitVec.ofNat 64 i-outBase).toNat
   scalarSeparate : ∀ j<n, ∀ k<n, ∀ i<4,
     12≤(s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j))+BitVec.ofNat 64 i-
-      (standardVectorBase s+BitVec.ofNat 64 (12*(2*g+k)))).toNat
+      (outBase+BitVec.ofNat 64 (12*(2*g+k)))).toNat
 
 private theorem scalar_tail_offset (x : Nat) :
     (BitVec.ofNat 64 x <<< 2)=BitVec.ofNat 64 (4*x) := by
@@ -478,7 +478,7 @@ theorem standard_vector_scalar_suffix (width height : Fin 2593) (y : Fin 2592) (
     (hc : s.mem.read64 (s.sp+96#64)=BitVec.ofNat 64 (2*g))
     (sep : ∀ i<8, 24*g≤(s.sp+96#64+BitVec.ofNat 64 i-standardVectorBase s).toNat)
     (Q : ScalarTailConstants s width height y m)
-    (M : ScalarTailMemory s src g n) :
+    (M : ScalarTailMemory s src g n (standardVectorBase s)) :
     StandardScalarSuffix width height y m src (2*g) n
       (execWords (standardVectorExitWords ++ standardScalarEntryWords.drop 1)
         (runN standardVectorStep g s)) := by
