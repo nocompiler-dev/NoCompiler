@@ -19,7 +19,7 @@ def verify(elf: pathlib.Path, caller: bool = False, core: bool = False) -> int:
     regions = [
         ("callerFallbackWords", 0x1028EE4), ("callerFallbackControlWords", 0x1028F30),
         ("callerScalarGuardWords", 0x1028CA0), ("callerVectorGuardWords", 0x1028BE0),
-        ("callerCallWords", 0x1028D28)
+        ("callerScalarSetupWords", 0x1028C78), ("callerCallWords", 0x1028D28)
     ] if caller else [
         ("standardScalarWords", 0x1581C0), ("standardVectorWords", 0x15838C),
         ("standardVectorExitWords", 0x158460), ("standardScalarEntryWords", 0x1581A8)
