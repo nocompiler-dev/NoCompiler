@@ -207,4 +207,75 @@ theorem convert_limit_bounded (s : Arm64.State) (i width : Nat)
 #print axioms convert_advance_bounded
 #print axioms convert_limit_bounded
 
+def convertTailControl (i width : Nat) (s : Arm64.State) :=
+  if i+8=width then s else
+    let a := execWords [0x6b0a01ff,0x54fffded] s
+    if i+8≤width-8 then execWords [0x2a0f03f0] a
+    else execWords [0x340000cf,0xeb04001f,0x2a0a03f0,0x54fffd81] a
+
+private theorem convert_tail_control_cut (s a t : Arm64.State) (i width : Nat)
+    (ha : a=execWords [0x6b0a01ff,0x54fffded] s)
+    (ht : t=if i+8≤width-8 then execWords [0x2a0f03f0] a
+      else execWords [0x340000cf,0xeb04001f,0x2a0a03f0,0x54fffd81] a)
+    (bound : i+8<width) (hw : width≤2592)
+    (pc : s.pc=0x14160c)
+    (index : s.regs.read 15=BitVec.ofNat 64 (i+8))
+    (limit : (s.regs.read 10).truncate 32=BitVec.ofNat 32 (width-8))
+    (separate : s.regs.read 0≠s.regs.read 4) :
+    t.regs.read 16=BitVec.ofNat 64 (min (i+8) (width-8)) ∧
+    t.mem=s.mem ∧ t.status=s.status ∧ t.sp=s.sp ∧
+    (∀ r : BitVec 5, r≠16 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, t.readVReg128 r=s.readVReg128 r) ∧ t.pc=0x1415d0 := by
+  have A : a.regs=s.regs ∧ a.mem=s.mem ∧ a.status=s.status ∧ a.sp=s.sp ∧
+      (∀ r : BitVec 5, a.readVReg128 r=s.readVReg128 r) ∧
+      a.pc=(if i+8≤width-8 then 0x1415cc else 0x141614) := by
+    rw [ha]; exact convert_limit_bounded s (i+8) width pc (by omega) hw index limit
+  by_cases h : i+8≤width-8
+  · rw [ite_eq_left h] at ht
+    have B : t.regs.read 16=((a.regs.read 15).truncate 32).zeroExtend 64 ∧
+        t.mem=a.mem ∧ t.status=a.status ∧ t.sp=a.sp ∧
+        (∀ r : BitVec 5, r≠16 → t.regs.read r=a.regs.read r) ∧
+        (∀ r : BitVec 5, t.readVReg128 r=a.readVReg128 r) ∧ t.pc=0x1415d0 := by
+      rw [ht]; exact convert_vector_copy_index a (A.2.2.2.2.2.trans (ite_eq_left h))
+    refine ⟨?_,B.2.1.trans A.2.1,B.2.2.1.trans A.2.2.1,B.2.2.2.1.trans A.2.2.2.1,?_,?_,B.2.2.2.2.2.2⟩
+    · rw [B.1,A.1,index,Nat.min_eq_left h]
+      apply BitVec.eq_of_toNat_eq
+      simp [BitVec.toNat_setWidth,Nat.mod_eq_of_lt (show i+8<2^32 by omega),Nat.mod_eq_of_lt (show i+8<2^64 by omega)]
+    · intro r hr; rw [B.2.2.2.2.1 r hr,A.1]
+    · intro r; rw [B.2.2.2.2.2.1 r,A.2.2.2.2.1 r]
+  · rw [ite_eq_right h] at ht
+    have NZ : (a.regs.read 15).truncate 32≠0 := by
+      rw [A.1,index]
+      intro E
+      have E' := congrArg BitVec.toNat E
+      simp [BitVec.toNat_setWidth,Nat.mod_eq_of_lt (show i+8<2^32 by omega),Nat.mod_eq_of_lt (show i+8<2^64 by omega)] at E'
+    have B : t.regs.read 16=((a.regs.read 10).truncate 32).zeroExtend 64 ∧
+        t.mem=a.mem ∧ t.status=a.status ∧ t.sp=a.sp ∧
+        (∀ r : BitVec 5, r≠16 → t.regs.read r=a.regs.read r) ∧
+        (∀ r : BitVec 5, t.readVReg128 r=a.readVReg128 r) ∧ t.pc=0x1415d0 := by
+      rw [ht]; exact convert_vector_rewind a (A.2.2.2.2.2.trans (ite_eq_right h)) NZ (by rw [A.1]; exact separate)
+    refine ⟨?_,B.2.1.trans A.2.1,B.2.2.1.trans A.2.2.1,B.2.2.2.1.trans A.2.2.2.1,?_,?_,B.2.2.2.2.2.2⟩
+    · rw [B.1,A.1,limit,Nat.min_eq_right (by omega)]
+      apply BitVec.eq_of_toNat_eq
+      simp [BitVec.toNat_setWidth,Nat.mod_eq_of_lt (show width-8<2^32 by omega),Nat.mod_eq_of_lt (show width-8<2^64 by omega)]
+    · intro r hr; rw [B.2.2.2.2.1 r hr,A.1]
+    · intro r; rw [B.2.2.2.2.2.1 r,A.2.2.2.2.1 r]
+
+theorem convert_tail_control (s : Arm64.State) (i width : Nat)
+    (bound : i+8<width) (hw : width≤2592)
+    (pc : s.pc=0x14160c)
+    (index : s.regs.read 15=BitVec.ofNat 64 (i+8))
+    (limit : (s.regs.read 10).truncate 32=BitVec.ofNat 32 (width-8))
+    (separate : s.regs.read 0≠s.regs.read 4) :
+    let t := convertTailControl i width s
+    t.regs.read 16=BitVec.ofNat 64 (min (i+8) (width-8)) ∧
+    t.mem=s.mem ∧ t.status=s.status ∧ t.sp=s.sp ∧
+    (∀ r : BitVec 5, r≠16 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, t.readVReg128 r=s.readVReg128 r) ∧ t.pc=0x1415d0 := by
+  dsimp only [convertTailControl]
+  rw [ite_eq_right (by omega : i+8≠width)]
+  exact convert_tail_control_cut s _ _ i width rfl rfl bound hw pc index limit separate
+
+#print axioms convert_tail_control
+
 end StereoApprox.Canonical
