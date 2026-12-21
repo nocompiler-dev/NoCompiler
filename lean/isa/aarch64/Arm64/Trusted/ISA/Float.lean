@@ -611,6 +611,11 @@ def fpCmpGE (fmt : FpFormat) (a b : BitVec fmt.width) : BitVec fmt.width × BitV
   let r := fpCmp fmt true a b
   (if !r.1.v && !r.1.n then ~~~0#(fmt.width) else 0#(fmt.width), r.2)
 
+/-- Floating-point vector equality (`FCMEQ`): NaNs compare unequal, with
+invalid flagged for signaling NaNs. -/
+def fpCmpEQ (fmt : FpFormat) (a b : BitVec fmt.width) : BitVec fmt.width × BitVec 32 :=
+  (if fpEq fmt a b then ~~~0#(fmt.width) else 0#(fmt.width), (fpCmp fmt false a b).2)
+
 /-- Format-generic 1-source scalar dispatch (`FMOV`, `FABS`, `FNEG`, `FSQRT`, `FRINT*`). -/
 def fp1Op (fmt : FpFormat) (opcode : BitVec 6) (x : BitVec fmt.width) : BitVec fmt.width × BitVec 32 :=
   match opcode.toNat with

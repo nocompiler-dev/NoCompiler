@@ -1482,6 +1482,25 @@ def simdFpCompareAbs (q : Bool) (size : BitVec 2) (opcode : BitVec 5) (vn vm : B
   (genSimdLanes q esize (fun i => (lane i).1),
     (List.range ((if q then 128 else 64) / esize)).foldl (fun acc i => acc ||| (lane i).2) 0#32)
 
+/-- Vector floating-point equality lanes (FCMEQ), with quiet comparison
+and architectural per-lane exception flags. -/
+def simdFpCompareEq (q dbl : Bool) (vn vm : BitVec 128) : BitVec 128 × BitVec 32 :=
+  let esize := if dbl then 64 else 32
+  let lane (i : Nat) : BitVec 128 × BitVec 32 :=
+    let a := getSimdLane vn esize i
+    let b := getSimdLane vm esize i
+    if dbl then
+      let r := fpCmpEQ fpFormat64 (a.truncate 64) (b.truncate 64)
+      (r.1.zeroExtend 128,r.2)
+    else
+      let r := fpCmpEQ fpFormat32 (a.truncate 32) (b.truncate 32)
+      (r.1.zeroExtend 128,r.2)
+  (genSimdLanes q esize (fun i => (lane i).1),
+    (List.range ((if q then 128 else 64) / esize)).foldl (fun acc i => acc ||| (lane i).2) 0#32)
+
+def simdFpCompareEqOk (q u : Bool) (size : BitVec 2) (opcode : BitVec 5) : Bool :=
+  !u && !size.getLsbD 1 && !(size.getLsbD 0 && !q) && opcode == 0b11100#5
+
 /-- The vector floating-point `simdThreeSame` encodings modeled (`size = a:sz`, `sz = 1` double;
     `sz = 1, q = 0` is reserved): `FADD`/`FSUB` (`u = 0`, opcode `11010`), `FADDP` (`u = 1`,
     `11010`, `a = 0`), `FMUL` (`u = 1`, `11011`, `a = 0`), `FDIV` (`u = 1`, `11111`, `a = 0`),
@@ -1633,6 +1652,8 @@ def evalSimdThreeSameExt (q u : Bool) (size : BitVec 2) (opcode : BitVec 5)
     .ok (simdFpThreeSame q u size opcode vd vn vm).1
   else if simdFpCompareAbsOk q u size opcode then
     .ok (simdFpCompareAbs q size opcode vn vm).1
+  else if simdFpCompareEqOk q u size opcode then
+    .ok (simdFpCompareEq q (size.getLsbD 0) vn vm).1
   else
     match simdThreeSameFpMnemonic u size opcode with
     | some mnem =>
@@ -1676,6 +1697,8 @@ def evalSimdThreeSameExtSatFlags (q u : Bool) (size : BitVec 2) (opcode : BitVec
     some (simdFpThreeSame q u size opcode vd vn vm).2
   else if simdFpCompareAbsOk q u size opcode then
     some (simdFpCompareAbs q size opcode vn vm).2
+  else if simdFpCompareEqOk q u size opcode then
+    some (simdFpCompareEq q (size.getLsbD 0) vn vm).2
   else
     none
 
