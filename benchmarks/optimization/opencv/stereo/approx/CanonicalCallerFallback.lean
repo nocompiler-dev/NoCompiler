@@ -297,4 +297,27 @@ theorem fallback_denominator_pc (s : Arm64.State) :
   simp only [List.mem_cons,List.not_mem_nil,or_false] at hw
   rcases hw with rfl|rfl|rfl|rfl <;> rfl
 
+theorem fallback_after_load_prefix (s : State) (j : Fin 9) :
+    let t := execWords (fallbackArithmeticWords.take j.val) s
+    t.mem=s.mem ∧ t.status=s.status ∧ t.pc=s.pc+BitVec.ofNat 64 (4*j.val) := by
+  have H : ∀ w ∈ fallbackArithmeticWords, ∀ q, preservesFallback q (execWords [w] q) := by
+    intro w hw q
+    rw [show fallbackArithmeticWords = [0x1e22c084,0x6e180424,0x1e6319c3,0x4fc39084,
+      0x0e616884,0x9e6702a5,0x1e650863,0x1e624063] by decide] at hw
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at hw
+    rcases hw with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> exact ⟨rfl,rfl,rfl,rfl,rfl⟩
+  have F := preserves_words (fallbackArithmeticWords.take j.val) s
+    (fun w hw q => H w (List.mem_of_mem_take hw) q)
+  refine ⟨F.2.1,F.2.2.1,?_⟩
+  have P := pc_words (fallbackArithmeticWords.take j.val) s (fun w hw q => by
+    have K := List.mem_of_mem_take hw
+    rw [show fallbackArithmeticWords = [0x1e22c084,0x6e180424,0x1e6319c3,0x4fc39084,
+      0x0e616884,0x9e6702a5,0x1e650863,0x1e624063] by decide] at K
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at K
+    rcases K with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> rfl)
+  have L : (fallbackArithmeticWords.take j.val).length=j.val := by
+    simp [fallbackArithmeticWords,callerFallbackWords]; have := j.isLt; omega
+  rw [L] at P
+  exact P
+
 end StereoApprox.Canonical
