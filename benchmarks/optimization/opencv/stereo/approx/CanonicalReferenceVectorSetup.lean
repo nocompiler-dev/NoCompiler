@@ -167,6 +167,108 @@ theorem reference_vector_entry_effect (s : Arm64.State) (ha : s.spAligned=true)
     0xf94033ec,0xfd4023ec] by decide,exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D,
     exec_cons,E,exec_cons,F,exec_cons,G,exec_cons,H,exec_cons,I,exec_cons,J,exec_cons,K,L]
 
+/-- The intermediate pair of vector-entry scratch stores. -/
+def referenceVectorPairStack (s : State) : Memory :=
+  (s.mem.write128 (s.sp+160#64) (broadcast64 (s.readVReg64 24))).write128
+    (s.sp+176#64) (broadcast64 (s.readVReg64 20))
+
+theorem reference_vector_pair_stack_mono (s : State) :
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem (referenceVectorPairStack s) :=
+  (reference_write128_mono _ _ _).trans (reference_write128_mono _ _ _)
+
+theorem reference_vector_entry_prefix_frame (s : State) (ha : s.spAligned=true)
+    (w0 : s.mem.canWrite (s.sp+160#64) 16=true)
+    (w1 : s.mem.canWrite (s.sp+176#64) 16=true)
+    (w2 : s.mem.canWrite (s.sp+144#64) 16=true)
+    (r0 : s.mem.canRead (s.sp+96#64) 8=true)
+    (_r1 : s.mem.canRead (s.sp+64#64) 8=true) (j0 : Fin 12) :
+    let t := execWords (standardVectorEntryWords.take j0.val) s
+    (t.mem=s.mem ∨ t.mem=referenceVectorPairStack s ∨ t.mem=referenceVectorStack s) ∧
+    t.status=s.status ∧ t.pc=s.pc+BitVec.ofNat 64 (4*j0.val) := by
+  let a := (s.writeVReg128 27 (broadcast64 (s.readVReg64 20))).advancePC
+  let b := (a.writeVReg128 26 (broadcast64 (s.readVReg64 24))).advancePC
+  let m := (s.mem.write128 (s.sp+160#64) (broadcast64 (s.readVReg64 24))).write128
+    (s.sp+176#64) (broadcast64 (s.readVReg64 20))
+  let c := (b.setMem m).advancePC
+  let d := (c.writeReg64 (.gpr 10) (s.regs.read 9)).advancePC
+  let e := (d.writeVReg128 26 (broadcast64 (s.readVReg64 25))).advancePC
+  let f := (e.setMem (referenceVectorStack s)).advancePC
+  let g := (f.writeVReg128 29 (broadcast64 (s.readVReg64 16))).advancePC
+  let h := (g.writeReg64 (.gpr 11) (s.regs.read 27)).advancePC
+  let i := (h.writeVReg128 30 (broadcast64 (s.readVReg64 4))).advancePC
+  let j := (i.writeVReg128 31 (broadcast64 (s.readVReg64 0))).advancePC
+  let k := (j.writeReg64 (.gpr 12) ((referenceVectorStack s).read64 (s.sp+96#64))).advancePC
+  have A : execWords [0x4e08069b] s=a := reference_dup64 s _ 20 27 (by decide)
+  have B : execWords [0x4e08071a] a=b := by rw [reference_dup64 a _ 24 26 (by decide)]; rfl
+  have C : execWords [0xad056ffa] b=c := by
+    rw [reference_vector_store_pair b ha w0 w1]
+    rfl
+  have D : execWords [0xaa0903ea] c=d := by rw [reference_vector_source]; rfl
+  have E : execWords [0x4e08073a] d=e := by rw [reference_dup64 d _ 25 26 (by decide)]; rfl
+  have M : NoCompiler.ISA.AArch64.Typed.MemMono s.mem m :=
+    (reference_write128_mono _ _ _).trans (reference_write128_mono _ _ _)
+  have W : e.mem.canWrite (e.sp+144#64) 16=true := by
+    change m.canWrite (s.sp+144#64) 16=true
+    rw [reference_mem_write_mono M]; exact w2
+  have F : execWords [0x3d8027fa] e=f := by rw [reference_vector_store_minimum e ha W]; rfl
+  have G : execWords [0x4e08061d] f=g := by rw [reference_dup64 f _ 16 29 (by decide)]; rfl
+  have H : execWords [0xaa1b03eb] g=h := by rw [reference_vector_output]; rfl
+  have I : execWords [0x4e08049e] h=i := by rw [reference_dup64 h _ 4 30 (by decide)]; rfl
+  have J : execWords [0x4e08041f] i=j := by rw [reference_dup64 i _ 0 31 (by decide)]; rfl
+  have R0 : j.mem.canRead (j.sp+96#64) 8=true :=
+    reference_mem_read_mono (reference_vector_stack_mono s) _ _ r0
+  have K : execWords [0xf94033ec] j=k := by rw [reference_vector_load_count j ha R0]; rfl
+  have N : j0.val=0 ∨ j0.val=1 ∨ j0.val=2 ∨ j0.val=3 ∨ j0.val=4 ∨ j0.val=5 ∨ j0.val=6 ∨ j0.val=7 ∨ j0.val=8 ∨ j0.val=9 ∨ j0.val=10 ∨ j0.val=11 := by omega
+  rcases N with N|N|N|N|N|N|N|N|N|N|N|N
+  all_goals dsimp only; rw [N]
+  · refine ⟨Or.inl rfl,rfl,?_⟩
+    change s.pc=_
+    bv_omega
+  · rw [show standardVectorEntryWords.take 1=[0x4e08069b] by decide,A]
+    refine ⟨Or.inl rfl,rfl,?_⟩
+    change s.pc+4#64=_
+    bv_omega
+  · rw [show standardVectorEntryWords.take 2=[0x4e08069b,0x4e08071a] by decide,exec_cons,A,B]
+    refine ⟨Or.inl rfl,rfl,?_⟩
+    change s.pc+4#64+4#64=_
+    bv_omega
+  · rw [show standardVectorEntryWords.take 3=[0x4e08069b,0x4e08071a,0xad056ffa] by decide,exec_cons,A,exec_cons,B,C]
+    refine ⟨Or.inr (Or.inl rfl),rfl,?_⟩
+    change s.pc+4#64+4#64+4#64=_
+    bv_omega
+  · rw [show standardVectorEntryWords.take 4=[0x4e08069b,0x4e08071a,0xad056ffa,0xaa0903ea] by decide,exec_cons,A,exec_cons,B,exec_cons,C,D]
+    refine ⟨Or.inr (Or.inl rfl),rfl,?_⟩
+    change s.pc+4#64+4#64+4#64+4#64=_
+    bv_omega
+  · rw [show standardVectorEntryWords.take 5=[0x4e08069b,0x4e08071a,0xad056ffa,0xaa0903ea,0x4e08073a] by decide,exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D,E]
+    refine ⟨Or.inr (Or.inl rfl),rfl,?_⟩
+    change s.pc+4#64+4#64+4#64+4#64+4#64=_
+    bv_omega
+  · rw [show standardVectorEntryWords.take 6=[0x4e08069b,0x4e08071a,0xad056ffa,0xaa0903ea,0x4e08073a,0x3d8027fa] by decide,exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D,exec_cons,E,F]
+    refine ⟨Or.inr (Or.inr rfl),rfl,?_⟩
+    change s.pc+4#64+4#64+4#64+4#64+4#64+4#64=_
+    bv_omega
+  · rw [show standardVectorEntryWords.take 7=[0x4e08069b,0x4e08071a,0xad056ffa,0xaa0903ea,0x4e08073a,0x3d8027fa,0x4e08061d] by decide,exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D,exec_cons,E,exec_cons,F,G]
+    refine ⟨Or.inr (Or.inr rfl),rfl,?_⟩
+    change s.pc+4#64+4#64+4#64+4#64+4#64+4#64+4#64=_
+    bv_omega
+  · rw [show standardVectorEntryWords.take 8=[0x4e08069b,0x4e08071a,0xad056ffa,0xaa0903ea,0x4e08073a,0x3d8027fa,0x4e08061d,0xaa1b03eb] by decide,exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D,exec_cons,E,exec_cons,F,exec_cons,G,H]
+    refine ⟨Or.inr (Or.inr rfl),rfl,?_⟩
+    change s.pc+4#64+4#64+4#64+4#64+4#64+4#64+4#64+4#64=_
+    bv_omega
+  · rw [show standardVectorEntryWords.take 9=[0x4e08069b,0x4e08071a,0xad056ffa,0xaa0903ea,0x4e08073a,0x3d8027fa,0x4e08061d,0xaa1b03eb,0x4e08049e] by decide,exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D,exec_cons,E,exec_cons,F,exec_cons,G,exec_cons,H,I]
+    refine ⟨Or.inr (Or.inr rfl),rfl,?_⟩
+    change s.pc+4#64+4#64+4#64+4#64+4#64+4#64+4#64+4#64+4#64=_
+    bv_omega
+  · rw [show standardVectorEntryWords.take 10=[0x4e08069b,0x4e08071a,0xad056ffa,0xaa0903ea,0x4e08073a,0x3d8027fa,0x4e08061d,0xaa1b03eb,0x4e08049e,0x4e08041f] by decide,exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D,exec_cons,E,exec_cons,F,exec_cons,G,exec_cons,H,exec_cons,I,J]
+    refine ⟨Or.inr (Or.inr rfl),rfl,?_⟩
+    change s.pc+4#64+4#64+4#64+4#64+4#64+4#64+4#64+4#64+4#64+4#64=_
+    bv_omega
+  · rw [show standardVectorEntryWords.take 11=[0x4e08069b,0x4e08071a,0xad056ffa,0xaa0903ea,0x4e08073a,0x3d8027fa,0x4e08061d,0xaa1b03eb,0x4e08049e,0x4e08041f,0xf94033ec] by decide,exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D,exec_cons,E,exec_cons,F,exec_cons,G,exec_cons,H,exec_cons,I,exec_cons,J,K]
+    refine ⟨Or.inr (Or.inr rfl),rfl,?_⟩
+    change s.pc+4#64+4#64+4#64+4#64+4#64+4#64+4#64+4#64+4#64+4#64+4#64=_
+    bv_omega
+
 private theorem readLE_view16 (m : Memory) (a : BitVec 64) :
     NoCompiler.readLE (view m) a 16=(m.read128 a).toNat := by
   simp only [Memory.read128,Memory.read64,toNat_app,NoCompiler.readLE,view,one64',
@@ -203,6 +305,21 @@ theorem reference_vector_stack_other (s : Arm64.State) (p : BitVec 64)
     have H := (p-(s.sp+144#64)).isLt
     omega
   · omega
+
+theorem reference_vector_pair_stack_other (s : State) (p : BitVec 64)
+    (hp : 48≤(p-(s.sp+144#64)).toNat) :
+    (referenceVectorPairStack s).read8 p=s.mem.read8 p := by
+  change view (referenceVectorPairStack s) p=view s.mem p
+  unfold referenceVectorPairStack
+  rw [view_write128,view_write128,NoCompiler.writeLE_other,NoCompiler.writeLE_other]
+  · have E : p-(s.sp+160#64)=(p-(s.sp+144#64))-16#64 := by bv_omega
+    rw [E,BitVec.toNat_sub,BitVec.toNat_ofNat]
+    have H := (p-(s.sp+144#64)).isLt
+    omega
+  · have E : p-(s.sp+176#64)=(p-(s.sp+144#64))-32#64 := by bv_omega
+    rw [E,BitVec.toNat_sub,BitVec.toNat_ofNat]
+    have H := (p-(s.sp+144#64)).isLt
+    omega
 
 private theorem stack_slots_separate (sp : BitVec 64) (a b : Nat)
     (ha : a=144 ∨ a=160 ∨ a=176) (hb : b=144 ∨ b=160 ∨ b=176) (hne : a≠b) :
