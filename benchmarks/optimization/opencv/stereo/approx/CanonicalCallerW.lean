@@ -319,4 +319,46 @@ theorem caller_w_select_frame (s : Arm64.State) :
 
 #print axioms caller_w_select_frame
 
+private theorem caller_w_prefix_frame (s : Arm64.State) :
+    let t := execWords callerWPrefixWords s
+    t.regs.read 9 = s.regs.read 9 ∧
+    t.regs.read 20 = s.regs.read 20 ∧
+    t.readVReg64 0 = s.readVReg64 0 ∧
+    t.readVReg32 9 = s.readVReg32 9 ∧
+    t.readVReg32 10 = s.readVReg32 10 ∧
+    t.pc = s.pc + 24#64 := by
+  dsimp only
+  rw [show callerWPrefixWords = [0x5100414d,0x1e230141,0x1e630142,0x1e290821,0x1e622000,0x12003daa] by decide,
+    exec_cons,prefix_sub]
+  refine ⟨rfl,rfl,rfl,rfl,rfl,?_⟩
+  change s.pc+4#64+4#64+4#64+4#64+4#64+4#64 = _
+  bv_omega
+
+theorem caller_w_arithmetic_frame (s : Arm64.State) :
+    let t := execWords ((callerScalarGuardWords.drop 1).take 8) s
+    t.regs.read 9 = s.regs.read 9 ∧
+    t.regs.read 20 = s.regs.read 20 ∧
+    t.readVReg64 0 = s.readVReg64 0 ∧
+    t.readVReg32 9 = s.readVReg32 9 ∧
+    t.readVReg32 10 = s.readVReg32 10 ∧
+    t.pc = s.pc + 32#64 := by
+  dsimp only
+  rw [show (callerScalarGuardWords.drop 1).take 8 = callerWPrefixWords ++ callerWSelectWords by decide]
+  let a := execWords callerWPrefixWords s
+  change (execWords callerWSelectWords a).regs.read 9 = _ ∧ _
+  have P := caller_w_prefix_frame s
+  have Q := caller_w_select_frame a
+  refine ⟨(congrArg (fun r => r.read 9) Q.1).trans P.1,
+    (congrArg (fun r => r.read 20) Q.1).trans P.2.1, ?_, ?_, ?_, ?_⟩
+  · exact (congrArg (fun v : BitVec 128 => v.truncate 64) (Q.2.2.2.1 0 (by decide))).trans P.2.2.1
+  · exact (congrArg (fun v : BitVec 128 => v.truncate 32) (Q.2.2.2.1 9 (by decide))).trans P.2.2.2.1
+  · exact (congrArg (fun v : BitVec 128 => v.truncate 32) (Q.2.2.2.1 10 (by decide))).trans P.2.2.2.2.1
+  · change (execWords callerWSelectWords a).pc = _
+    rw [Q.2.2.2.2]
+    change (execWords callerWPrefixWords s).pc + 8#64 = _
+    rw [P.2.2.2.2.2]
+    bv_omega
+
+#print axioms caller_w_arithmetic_frame
+
 end StereoApprox.Canonical
