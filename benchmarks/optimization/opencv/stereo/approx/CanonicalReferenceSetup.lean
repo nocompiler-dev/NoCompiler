@@ -89,4 +89,118 @@ theorem reference_q_loads (s : Arm64.State) (ha : s.spAligned=true)
   simp only [referenceQPairs,List.mem_cons,List.not_mem_nil,or_false] at hp
   rcases hp with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
 
+/-- All sixteen scalar Q coefficients are loaded in row-major order,
+preserving the original memory, GPRs, SP and running status. -/
+theorem reference_q_loaded_values (s : Arm64.State) (ha : s.spAligned=true)
+    (hr : ∀ p∈referenceQPairs, s.mem.canRead (s.sp+p.2.2.2) 8=true ∧
+      s.mem.canRead (s.sp+p.2.2.2+8#64) 8=true) :
+    let t := execWords ((standardRowConstantsWords.drop 1).take 8) s
+    t.readVReg64 1=s.mem.read64 (s.sp+224#64) ∧
+    t.readVReg64 2=s.mem.read64 (s.sp+232#64) ∧
+    t.readVReg64 3=s.mem.read64 (s.sp+240#64) ∧
+    t.readVReg64 4=s.mem.read64 (s.sp+248#64) ∧
+    t.readVReg64 5=s.mem.read64 (s.sp+256#64) ∧
+    t.readVReg64 6=s.mem.read64 (s.sp+264#64) ∧
+    t.readVReg64 7=s.mem.read64 (s.sp+272#64) ∧
+    t.readVReg64 16=s.mem.read64 (s.sp+280#64) ∧
+    t.readVReg64 17=s.mem.read64 (s.sp+288#64) ∧
+    t.readVReg64 18=s.mem.read64 (s.sp+296#64) ∧
+    t.readVReg64 19=s.mem.read64 (s.sp+304#64) ∧
+    t.readVReg64 20=s.mem.read64 (s.sp+312#64) ∧
+    t.readVReg64 21=s.mem.read64 (s.sp+320#64) ∧
+    t.readVReg64 22=s.mem.read64 (s.sp+328#64) ∧
+    t.readVReg64 23=s.mem.read64 (s.sp+336#64) ∧
+    t.readVReg64 24=s.mem.read64 (s.sp+344#64) ∧
+    t.mem=s.mem ∧ t.regs=s.regs ∧ t.sp=s.sp ∧ t.status=s.status ∧
+    t.pc=s.pc+32#64 := by
+  dsimp only
+  rw [reference_q_loads s ha hr]
+  simp (config := {decide := true}) only [referenceQPairs,List.foldl_cons,List.foldl_nil,
+    referenceQWrite,State.writeVReg64,State.writeVReg128,State.readVReg64,State.readVReg128,
+    State.advancePC,VRegFile.write,VRegFile.read,BitVec.add_assoc,ite_true,ite_false,
+    BitVec.truncate_eq_setWidth]
+  all_goals simp (config := {decide := true})
+
+/-- Actual unsigned row-index conversion at PC 0x158158. -/
+theorem reference_row_y (s : Arm64.State) (y : Fin 2592)
+    (hy : (s.regs.read 24).truncate 32=BitVec.ofNat 32 y.val) :
+    let t := execWords [0x1e630300] s
+    t.readVReg64 0=index64 y.val ∧ t.mem=s.mem ∧ t.regs=s.regs ∧
+    t.sp=s.sp ∧ t.pc=s.pc+4#64 := by
+  have E : execWords [0x1e630300] s =
+      ((s.writeVReg64 0 (evalIntToFp64_32 true ((s.regs.read 24).truncate 32))).orFpsr
+        (evalIntToFpFlags64_32 true ((s.regs.read 24).truncate 32))).advancePC := rfl
+  dsimp only
+  rw [E,hy]
+  unfold index64
+  simp [State.writeVReg64,State.writeVReg128,State.readVReg64,State.readVReg128,
+    State.advancePC,State.orFpsr,VRegFile.write,VRegFile.read]
+
+/-- Actual scalar minimum load at PC 0x158180. -/
+theorem reference_row_minimum (s : Arm64.State) (ha : s.spAligned=true)
+    (hr : s.mem.canRead (s.sp+192#64) 8=true) :
+    let t := execWords [0xfd4063f9] s
+    t.readVReg64 25=s.mem.read64 (s.sp+192#64) ∧ t.mem=s.mem ∧ t.regs=s.regs ∧
+    t.sp=s.sp ∧ t.pc=s.pc+4#64 := by
+  have E : execWords [0xfd4063f9] s =
+      (s.writeVReg64 25 (s.mem.read64 (s.sp+192#64))).advancePC := by
+    change (if !s.spAligned then s.setStatus (.Exception "SP alignment fault") else
+      if !(s.mem.canRead (s.sp+192#64) 8) then s.setStatus (.Exception "permission fault") else
+      (s.writeVReg64 25 (s.mem.read64 (s.sp+192#64))).advancePC) = _
+    simp only [ha,hr,Bool.not_true,Bool.false_eq_true,ite_false]
+  dsimp only
+  rw [E]
+  simp [State.writeVReg64,State.writeVReg128,State.readVReg64,State.readVReg128,
+    State.advancePC,VRegFile.write,VRegFile.read]
+
+private theorem reference_width_cmp (s : Arm64.State) :
+    execWords [0x7100075f] s =
+      (s.setPState (AddWithCarry32 ((s.regs.read 26).truncate 32) (~~~1#32) true).2).advancePC := by
+  change execAddSubImm .W32 .SUBS .xzr (.gpr 26) 1 false s = _
+  have H : (s.readReg .W32 (.gpr 26)).truncate 32 = (s.regs.read 26).truncate 32 := by
+    change (((s.regs.read 26).truncate 32).zeroExtend 64).truncate 32 = _
+    simp
+  unfold execAddSubImm evalAddSub
+  dsimp only
+  rw [H]
+  rfl
+
+private theorem reference_width_eq (a : BitVec 32) :
+    (AddWithCarry32 a (~~~1#32) true).2.z=(a==1#32) := by
+  change (((1#33+((~~~1#32).zeroExtend 33+a.zeroExtend 33)).truncate 32)==0#32) = _
+  bv_decide
+
+private theorem reference_width_branch (s : Arm64.State) :
+    execWords [0x54000120] s =
+      if s.pstate.z then s.setPC (s.pc+36#64) else s.advancePC := by rfl
+
+/-- Measured width-one branch and scalar minimum load. -/
+theorem reference_minimum_dispatch (s : Arm64.State) (ha : s.spAligned=true)
+    (hr : s.mem.canRead (s.sp+192#64) 8=true) :
+    let t := execWords (standardRowConstantsWords.drop 9) s
+    t.readVReg64 25=s.mem.read64 (s.sp+192#64) ∧ t.mem=s.mem ∧ t.regs=s.regs ∧
+    t.pc=(if (s.regs.read 26).truncate 32=1#32 then s.pc+44#64 else s.pc+12#64) := by
+  let a := (s.setPState (AddWithCarry32 ((s.regs.read 26).truncate 32) (~~~1#32) true).2).advancePC
+  let b := (a.writeVReg64 25 (a.mem.read64 (a.sp+192#64))).advancePC
+  have E : execWords [0xfd4063f9] a=b := by
+    change (if !a.spAligned then a.setStatus (.Exception "SP alignment fault") else
+      if !(a.mem.canRead (a.sp+192#64) 8) then a.setStatus (.Exception "permission fault") else b)=_
+    have A : a.spAligned=true := ha
+    have R : a.mem.canRead (a.sp+192#64) 8=true := hr
+    simp only [A,R,Bool.not_true,Bool.false_eq_true,ite_false]
+  have Z : b.pstate.z=((s.regs.read 26).truncate 32==1#32) := reference_width_eq _
+  dsimp only
+  rw [show standardRowConstantsWords.drop 9=[0x7100075f,0xfd4063f9,0x54000120] by decide,
+    exec_cons,reference_width_cmp,exec_cons,E,reference_width_branch,Z]
+  simp only [beq_iff_eq]
+  split
+  · refine ⟨?_,rfl,rfl,?_⟩
+    · simp [b,a,State.setPC,State.writeVReg64,State.writeVReg128,State.readVReg64,
+        State.readVReg128,State.advancePC,State.setPState,VRegFile.write,VRegFile.read]
+    · change s.pc+4#64+4#64+36#64=_; bv_omega
+  · refine ⟨?_,rfl,rfl,?_⟩
+    · simp [b,a,State.writeVReg64,State.writeVReg128,State.readVReg64,
+        State.readVReg128,State.advancePC,State.setPState,VRegFile.write,VRegFile.read]
+    · change s.pc+4#64+4#64+4#64=_; bv_omega
+
 end StereoApprox.Canonical
