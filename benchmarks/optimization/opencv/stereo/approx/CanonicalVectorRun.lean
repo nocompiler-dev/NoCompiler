@@ -273,4 +273,26 @@ theorem standard_vector_phase_exit (width height : Fin 2593) (y : Fin 2592) (m :
       rfl
     · exact ih (start+2) (standardVectorStep s) (by omega) ht
 
+/-- The counted reference vector loop preserves all non-pointer/count GPRs
+and the stack pointer needed by the measured scalar dispatch. -/
+theorem standard_vector_phase_frame (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State)
+    (h : StandardVectorAdmitted width height y m src start n s) :
+    (∀ r : BitVec 5, r≠10 → r≠11 → r≠12 →
+      (runN standardVectorStep n s).regs.read r=s.regs.read r) ∧
+    (runN standardVectorStep n s).sp=s.sp := by
+  induction n generalizing start s with
+  | zero => exact ⟨fun _ _ _ _ => rfl,rfl⟩
+  | succ n ih =>
+    obtain ⟨hx,H,hw,hpc,_,hn⟩ := h
+    have F := vector_iteration_pixel s width height ⟨start,hx⟩ y src m H hw hpc
+    have I := ih (start+2) (standardVectorStep s) hn
+    refine ⟨?_,I.2.trans (vector_iteration_sp s width height ⟨start,hx⟩ y src m H hw)⟩
+    intro r h10 h11 h12
+    refine (I.1 r h10 h11 h12).trans ?_
+    change (execWords standardVectorWords s).regs.read r=_
+    rw [F.2.1]
+    change (if r=12 then _ else if r=11 then _ else if r=10 then _ else s.regs.read r)=_
+    rw [ite_eq_right h12,ite_eq_right h11,ite_eq_right h10]
+
 end StereoApprox.Canonical
