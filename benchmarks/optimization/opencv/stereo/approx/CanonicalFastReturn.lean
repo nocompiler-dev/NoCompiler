@@ -66,4 +66,73 @@ theorem fast_kernel_return_exact (width height : Fin 2593) (y : Fin 2592)
   exact ⟨H.1,H.2.1,fast_kernel_callee_regs width height y src m s h hw 30 (by decide),
     fun r hr => fast_kernel_callee_regs width height y src m s h hw r hr⟩
 
+/-- The counted vector phase preserves the two live fallback SIMD constants. -/
+theorem fast_vector_fallback_live (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start n : Nat) (s : Arm64.State)
+    (hs : start+4*n≤width.val) (h : FastVectorSuffix width height y src m start n s)
+    (r : BitVec 5) (hr : r=13 ∨ r=14) :
+    (runN vectorLeft n s).readVReg128 r=s.readVReg128 r := by
+  induction n generalizing start s with
+  | zero => rfl
+  | succ n ih =>
+    have H := fast_vector_suffix_head width height y src m start n s h
+    have F := vector64_iteration_fallback_live s r hr H.hw H.hx H.ho
+    cases n with
+    | zero => exact F
+    | succ n =>
+      have N := fast_vector_suffix_next width height y src m start (n+1) s (by omega) (by omega) h
+      exact (ih (start+4) (vectorLeft s) (by omega) N).trans F
+
+theorem fast_scalar_fallback_live (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start n : Nat) (s : Arm64.State)
+    (hs : start+n≤width.val) (h : FastScalarSuffix width height y src m start n s)
+    (r : BitVec 5) (hr : r=13 ∨ r=14) :
+    (runN scalarLeft n s).readVReg128 r=s.readVReg128 r := by
+  induction n generalizing start s with
+  | zero => rfl
+  | succ n ih =>
+    have H := fast_scalar_suffix_head width height y src m start n s h
+    have F := scalar64_iteration_fallback_live s r hr H.hw H.hx H.ho0 H.ho1
+    cases n with
+    | zero => exact F
+    | succ n =>
+      have N := fast_scalar_suffix_next width height y src m start (n+1) s (by omega) (by omega) h
+      exact (ih (start+1) (scalarLeft s) (by omega) N).trans F
+
+/-- Whole-kernel memory permission monotonicity, including the empty scalar
+or vector phases and the decoded RET. -/
+theorem fast_kernel_return_mono (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (s : Arm64.State)
+    (h : FastKernelEntry width height y src m s) (hw : 0<width.val) :
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem (fastKernelReturn width.val s).mem := by
+  let g := width.val/4
+  let n := width.val%4
+  let a := rowEntry64 g s
+  let b := runN vectorLeft g a
+  let c := rowTransition64 g n b
+  have A : NoCompiler.ISA.AArch64.Typed.MemMono s.mem a.mem := by
+    rw [row_entry64_mem]; exact NoCompiler.ISA.AArch64.Typed.MemMono.refl _
+  have B : NoCompiler.ISA.AArch64.Typed.MemMono a.mem b.mem := by
+    by_cases hg : g=0
+    · simp only [b,hg,runN]; exact NoCompiler.ISA.AArch64.Typed.MemMono.refl _
+    · have V := fast_vector_entry width height y src m s h (by omega : 0<width.val/4)
+      exact (fast_vector_suffix_exit width height y src m 0 g a (by omega) V).2.2.1
+  have C : NoCompiler.ISA.AArch64.Typed.MemMono b.mem c.mem := by
+    rw [transition64_mem]; exact NoCompiler.ISA.AArch64.Typed.MemMono.refl _
+  have D : NoCompiler.ISA.AArch64.Typed.MemMono c.mem (runN scalarLeft n c).mem := by
+    by_cases hn : n=0
+    · simp only [hn,runN]; exact NoCompiler.ISA.AArch64.Typed.MemMono.refl _
+    · have S : FastScalarSuffix width height y src m (4*g) n c := by
+        by_cases hg : g=0
+        · exact fast_scalar_short_row width height y src m s h hg (by omega)
+        · exact fast_scalar_after_vector width height y src m s h (by omega) (by omega)
+      exact (fast_scalar_suffix_exit width height y src m (4*g) n c (by omega) S).2.1
+  have E (q : Arm64.State) : (execWords (row64Words.drop 61) q).mem=q.mem := by
+    rw [show row64Words.drop 61=[0xd65f03c0] by decide]
+    have J : execWords [0xd65f03c0] q=q.setPC (q.regs.read 30) := rfl
+    rw [J]; rfl
+  unfold fastKernelReturn
+  rw [E]
+  exact A.trans (B.trans (C.trans D))
+
 end StereoApprox.Canonical
