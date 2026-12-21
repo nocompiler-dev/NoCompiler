@@ -8,10 +8,9 @@ set_option maxRecDepth 10000
 
 /-- Readable data and live constants at kernel return, before the actual
 fallback setup. The source and output bases are obtained from caller slots. -/
-structure FallbackReturnInputs (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+structure FallbackInitialData (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
     (src : Nat → Fin 65536) (s : Arm64.State) : Prop where
   setup : CallerFallbackSetupMemory s
-  pc : s.pc=0x1028d40#64
   count : s.mem.read32 (s.regs.read 22+12#64)=BitVec.ofNat 32 width.val
   positive : (s.mem.read32 (s.regs.read 22+12#64)).slt 1#32=false
   cap : s.readVReg64 13=0x3fe4000000000000
@@ -36,6 +35,119 @@ structure FallbackReturnInputs (width height : Fin 2593) (y : Fin 2592) (m : Fin
   separateX : ∀ j<width.val, ∀ k<width.val, ∀ i<4,
     12 ≤ (s.regs.read 19+BitVec.ofNat 64 (4*j)+BitVec.ofNat 64 i-
       (s.mem.read64 (s.sp+88#64)+BitVec.ofNat 64 (12*k))).toNat
+
+structure FallbackReturnInputs (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (s : Arm64.State) extends FallbackInitialData width height y m src s where
+  pc : s.pc=0x1028d40#64
+
+/-- Kernel output is separated from every read by the post-return setup and
+fallback. The stack interval covers the four measured caller slots. -/
+structure FallbackProtected (width : Fin 2593) (s : Arm64.State) : Prop where
+  out : s.mem.read64 (s.sp+88#64)=s.regs.read 2
+  stack : ∀ i<56, 12*width.val≤(s.sp+88#64+BitVec.ofNat 64 i-s.regs.read 2).toNat
+  minimum : ∀ i<8, 12*width.val≤(s.regs.read 29+(-56#64)+BitVec.ofNat 64 i-s.regs.read 2).toNat
+  widthField : ∀ i<4, 12*width.val≤(s.regs.read 22+12#64+BitVec.ofNat 64 i-s.regs.read 2).toNat
+  source : ∀ j<width.val, ∀ i<2, 12*width.val≤(s.mem.read64 (s.sp+120#64)+
+    s.mem.read64 (s.sp+112#64)*s.regs.read 28+BitVec.ofNat 64 (2*j)+BitVec.ofNat 64 i-s.regs.read 2).toNat
+  coord : ∀ j<width.val, ∀ i<4,
+    12*width.val≤(s.regs.read 19+BitVec.ofNat 64 (4*j)+BitVec.ofNat 64 i-s.regs.read 2).toNat
+
+private theorem fallback_read16_frame (a b : Memory) (p : BitVec 64)
+    (h : ∀ i<2, a.read8 (p+BitVec.ofNat 64 i)=b.read8 (p+BitVec.ofNat 64 i)) :
+    a.read16 p=b.read16 p := by
+  unfold Memory.read16
+  rw [h 0 (by decide),h 1 (by decide)]
+
+private theorem fallback_read64_frame (a b : Memory) (p : BitVec 64)
+    (h : ∀ i<8, a.read8 (p+BitVec.ofNat 64 i)=b.read8 (p+BitVec.ofNat 64 i)) :
+    a.read64 p=b.read64 p := by
+  unfold Memory.read64
+  rw [h 0 (by decide),h 1 (by decide),h 2 (by decide),h 3 (by decide),
+    h 4 (by decide),h 5 (by decide),h 6 (by decide),h 7 (by decide)]
+
+private theorem fallback_read128_frame (a b : Memory) (p : BitVec 64)
+    (h : ∀ i<16, a.read8 (p+BitVec.ofNat 64 i)=b.read8 (p+BitVec.ofNat 64 i)) :
+    a.read128 p=b.read128 p := by
+  unfold Memory.read128
+  rw [fallback_read64_frame a b p (by intro i hi; exact h i (by omega))]
+  rw [fallback_read64_frame a b (p+8#64) (by
+    intro i hi
+    rw [show 8#64=BitVec.ofNat 64 8 by rfl,add_offsets]
+    exact h (8+i) (by omega))]
+
+/-- A return state with a verified callee frame and output-only writes
+inherits the initial fallback data. -/
+theorem fallback_return_data_frame (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (s t : Arm64.State)
+    (H : FallbackInitialData width height y m src s) (P : FallbackProtected width s)
+    (pc : t.pc=0x1028d40#64) (sp : t.sp=s.sp)
+    (regs : ∀ r : BitVec 5, 19≤r.toNat → r≠30 → t.regs.read r=s.regs.read r)
+    (simd : ∀ r : BitVec 5, r=13 ∨ r=14 → t.readVReg64 r=s.readVReg64 r)
+    (mono : NoCompiler.ISA.AArch64.Typed.MemMono s.mem t.mem)
+    (frame : ∀ p, 12*width.val≤(p-s.regs.read 2).toNat → t.mem.read8 p=s.mem.read8 p) :
+    FallbackReturnInputs width height y m src t ∧ t.mem.read64 (t.sp+88#64)=s.regs.read 2 := by
+  have stack (off bytes : Nat) (hs : 88≤off) (he : off+bytes≤144) :
+      ∀ i<bytes, t.mem.read8 (s.sp+BitVec.ofNat 64 off+BitVec.ofNat 64 i)=
+        s.mem.read8 (s.sp+BitVec.ofNat 64 off+BitVec.ofNat 64 i) := by
+    intro i hi
+    apply frame
+    have E : s.sp+BitVec.ofNat 64 off+BitVec.ofNat 64 i=
+        s.sp+88#64+BitVec.ofNat 64 (off-88+i) := by
+      rw [show 88#64=BitVec.ofNat 64 88 by rfl,add_offsets,add_offsets,
+        show off+i=88+(off-88+i) by omega]
+    rw [E]
+    exact P.stack (off-88+i) (by omega)
+  have stack64 (off : Nat) (hs : 88≤off) (he : off+8≤144) :
+      t.mem.read64 (t.sp+BitVec.ofNat 64 off)=s.mem.read64 (s.sp+BitVec.ofNat 64 off) := by
+    rw [sp]
+    exact fallback_read64_frame _ _ _ (stack off 8 hs he)
+  have out : t.mem.read64 (t.sp+88#64)=s.mem.read64 (s.sp+88#64) := stack64 88 (by decide) (by decide)
+  have step : t.mem.read64 (t.sp+112#64)=s.mem.read64 (s.sp+112#64) := stack64 112 (by decide) (by decide)
+  have srcBase : t.mem.read64 (t.sp+120#64)=s.mem.read64 (s.sp+120#64) := stack64 120 (by decide) (by decide)
+  have coordY : t.mem.read128 (t.sp+128#64)=s.mem.read128 (s.sp+128#64) := by
+    rw [sp]; exact fallback_read128_frame _ _ _ (stack 128 16 (by decide) (by decide))
+  have min : t.mem.read64 (t.regs.read 29+(-56#64))=s.mem.read64 (s.regs.read 29+(-56#64)) := by
+    rw [regs 29 (by decide) (by decide)]
+    exact fallback_read64_frame _ _ _ (fun i hi => frame _ (P.minimum i hi))
+  have count : t.mem.read32 (t.regs.read 22+12#64)=s.mem.read32 (s.regs.read 22+12#64) := by
+    rw [regs 22 (by decide) (by decide)]
+    exact read32_preserved _ _ _ (fun i hi => frame _ (P.widthField i hi))
+  have sourceAddr (j : Nat) :
+      t.mem.read64 (t.sp+120#64)+t.mem.read64 (t.sp+112#64)*t.regs.read 28+BitVec.ofNat 64 (2*j)=
+      s.mem.read64 (s.sp+120#64)+s.mem.read64 (s.sp+112#64)*s.regs.read 28+BitVec.ofNat 64 (2*j) := by
+    rw [srcBase,step,regs 28 (by decide) (by decide)]
+  refine ⟨⟨?_,pc⟩,out.trans P.out⟩
+  constructor
+  · constructor
+    · unfold State.spAligned; rw [sp]; exact H.setup.aligned
+    · rw [regs 22 (by decide) (by decide)]; exact reference_mem_read_mono mono _ _ H.setup.widthRead
+    · rw [regs 29 (by decide) (by decide)]; exact reference_mem_read_mono mono _ _ H.setup.minRead
+    · rw [sp]; exact reference_mem_read_mono mono _ _ H.setup.yRead
+    · rw [sp]; exact reference_mem_read_mono mono _ _ H.setup.outRead
+    · rw [sp]; exact reference_mem_read_mono mono _ _ H.setup.sourceStepRead
+    · rw [sp]; exact reference_mem_read_mono mono _ _ H.setup.sourceBaseRead
+  · rw [count]; exact H.count
+  · rw [count]; exact H.positive
+  · rw [simd 13 (by decide)]; exact H.cap
+  · rw [simd 14 (by decide)]; exact H.one
+  · rw [regs 21 (by decide) (by decide)]; exact H.z
+  · rw [regs 25 (by decide) (by decide)]; exact H.sentinel
+  · rw [min]; exact H.min
+  · rw [coordY]; exact H.coordY
+  · intro j hj
+    rw [sourceAddr]
+    change (t.mem.read16 _).signExtend 64=_
+    rw [fallback_read16_frame _ _ _ (fun i hi => frame _ (P.source j hj i hi))]
+    exact H.source j hj
+  · intro j hj; rw [sourceAddr]; exact reference_mem_read_mono mono _ _ (H.sourceRead j hj)
+  · intro j hj
+    rw [regs 19 (by decide) (by decide),read32_preserved _ _ _ (fun i hi => frame _ (P.coord j hj i hi))]
+    exact H.coordX j hj
+  · intro j hj; rw [regs 19 (by decide) (by decide)]; exact reference_mem_read_mono mono _ _ (H.coordRead j hj)
+  · intro j hj; rw [out,reference_mem_write_mono mono]; exact H.outPair j hj
+  · intro j hj; rw [out,reference_mem_write_mono mono]; exact H.outZ j hj
+  · intro j hj k hk i hi; rw [sourceAddr,out]; exact H.separateSource j hj k hk i hi
+  · intro j hj k hk i hi; rw [regs 19 (by decide) (by decide),out]; exact H.separateX j hj k hk i hi
 
 /-- The measured post-RET setup derives the complete fallback loop input
 contract without assuming any reached fallback head. -/
