@@ -299,4 +299,24 @@ theorem caller_w_advance (s : Arm64.State) (hp : s.pc=0x1028cc8) :
     · change s.pc+4#64+(-44#64)=_
       rw [hp]; decide
 
+/-- The compare/select pair preserves the loop-invariant registers. -/
+theorem caller_w_select_frame (s : Arm64.State) :
+    let t := execWords callerWSelectWords s
+    t.regs = s.regs ∧ t.mem = s.mem ∧ t.status = s.status ∧
+    (∀ r : BitVec 5, r ≠ 1 → t.readVReg128 r = s.readVReg128 r) ∧
+    t.pc = s.pc + 8#64 := by
+  dsimp only
+  rw [compare_select, compare_effect]
+  cases h : s.pstate.z <;> simp only [h,Bool.not_false,Bool.not_true,Bool.false_eq_true,ite_true,ite_false] <;>
+    refine ⟨rfl,rfl,rfl,?_,?_⟩
+  all_goals
+    first
+    | intro r hr
+      change (if r = 1 then _ else s.readVReg128 r) = _
+      rw [ite_eq_right hr]
+    | change s.pc + 4#64 + 4#64 = _
+      bv_omega
+
+#print axioms caller_w_select_frame
+
 end StereoApprox.Canonical
