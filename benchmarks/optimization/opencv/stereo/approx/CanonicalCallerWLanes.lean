@@ -143,4 +143,55 @@ theorem cmhi16_lane (s : Arm64.State) (i : Nat) (hi : i<4) :
 #print axioms add16_lane
 #print axioms cmhi16_lane
 
+theorem uzp1_mask_lane (s : Arm64.State) (i : Nat) (hi : i<4) :
+    lane32 ((execWords [0x4e8718c6] s).readVReg128 6) i =
+      if i<2 then (lane64 (s.readVReg128 6) i).truncate 32
+      else (lane64 (s.readVReg128 7) (i-2)).truncate 32 := by
+  have H (a b : BitVec 128) (j : Nat) (hj : j<4) :
+      lane32 ((0#128 ||| getSimdLane a 32 0 ||| (getSimdLane b 32 0 <<< 64)) |||
+        (getSimdLane a 32 2 <<< 32) ||| (getSimdLane b 32 2 <<< 96)) j =
+        if j<2 then (lane64 a j).truncate 32 else (lane64 b (j-2)).truncate 32 := by
+    have J : j=0 ∨ j=1 ∨ j=2 ∨ j=3 := by omega
+    rcases J with rfl|rfl|rfl|rfl <;>
+      unfold lane32 lane64 getSimdLane <;> bv_decide
+  have E : (execWords [0x4e8718c6] s).readVReg128 6 =
+      (List.range' 0 2).foldl (fun acc j => acc |||
+        (getSimdLane (s.readVReg128 6) 32 (2*j) <<< (j*32)) |||
+        (getSimdLane (s.readVReg128 7) 32 (2*j) <<< ((2+j)*32))) 0#128 := by
+    change (Id.run (do
+      let mut acc : BitVec 128 := 0
+      for j in [0:2] do
+        acc := acc ||| (getSimdLane (s.readVReg128 6) 32 (2*j) <<< (j*32))
+        acc := acc ||| (getSimdLane (s.readVReg128 7) 32 (2*j) <<< ((2+j)*32))
+      return acc)) = _
+    simp [Std.Legacy.Range.forIn_eq_forIn_range',Std.Legacy.Range.size]
+  rw [E,show List.range' 0 2=[0,1] by decide]
+  simp only [List.foldl_cons,List.foldl_nil,Nat.mul_zero,Nat.mul_one,Nat.zero_add,Nat.reduceAdd,Nat.reduceMul,BitVec.shiftLeft_zero]
+
+  exact H (s.readVReg128 6) (s.readVReg128 7) i hi
+
+theorem bic_mask_lane (s : Arm64.State) (i : Nat) (hi : i<4) :
+    lane32 ((execWords [0x4e661c42] s).readVReg128 2) i =
+      lane32 (s.readVReg128 2) i &&& ~~~lane32 (s.readVReg128 6) i := by
+  have H (a b : BitVec 128) (j : Nat) (hj : j<4) :
+      lane32 (a &&& ~~~b) j = lane32 a j &&& ~~~lane32 b j := by
+    have J : j=0 ∨ j=1 ∨ j=2 ∨ j=3 := by omega
+    rcases J with rfl|rfl|rfl|rfl <;> unfold lane32 getSimdLane <;> bv_decide
+  exact H _ _ i hi
+
+theorem bsl_mask_lane (s : Arm64.State) (i : Nat) (hi : i<4) :
+    lane32 ((execWords [0x6e731c82] s).readVReg128 2) i =
+      (((lane32 (s.readVReg128 4) i ^^^ lane32 (s.readVReg128 19) i) &&&
+        lane32 (s.readVReg128 2) i) ^^^ lane32 (s.readVReg128 19) i) := by
+  have H (a b m : BitVec 128) (j : Nat) (hj : j<4) :
+      lane32 (((a ^^^ b) &&& m) ^^^ b) j =
+        (((lane32 a j ^^^ lane32 b j) &&& lane32 m j) ^^^ lane32 b j) := by
+    have J : j=0 ∨ j=1 ∨ j=2 ∨ j=3 := by omega
+    rcases J with rfl|rfl|rfl|rfl <;> unfold lane32 getSimdLane <;> bv_decide
+  exact H _ _ _ i hi
+
+#print axioms uzp1_mask_lane
+#print axioms bic_mask_lane
+#print axioms bsl_mask_lane
+
 end StereoApprox.Canonical
