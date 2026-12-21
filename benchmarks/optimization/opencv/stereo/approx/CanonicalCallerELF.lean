@@ -30,6 +30,10 @@ def callerXAxisCenterWords : List (BitVec 32) := [0x1e03fe80]
 
 def callerXVectorWords : List (BitVec 32) := [0x6e21d845, 0x4ea38446, 0x6e21d8c6, 0x4ea1d4a5, 0x4ea1d4c6, 0xad3f9925, 0x4ea48442, 0xf100214a, 0x91008129, 0x54fffee1]
 
+def callerXVectorTailWords : List (BitVec 32) := [0xeb14011f, 0x54000160]
+
+def callerXScalarPadWords : List (BitVec 32) := [0xd503201f, 0xd503201f, 0xd503201f, 0xd503201f]
+
 def callerXScalarWords : List (BitVec 32) := [0x1e230101, 0x1e203821, 0xbc287a61, 0x91000508, 0xeb08029f, 0x54ffff61]
 
 def callerYSetupWords : List (BitVec 32) := [0x1e230380, 0xa94627ea, 0x9b1c2542, 0x1e220101, 0x1e280821, 0x1e212800]
