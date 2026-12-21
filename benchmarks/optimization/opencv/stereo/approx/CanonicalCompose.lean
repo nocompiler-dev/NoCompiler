@@ -255,4 +255,53 @@ theorem standard_vector_only_from_setup (width height : Fin 2593) (y : Fin 2592)
   · intro p hp hscratch
     exact (S.2.1 p (by rw [base]; exact hp)).trans (by rw [mem]; exact reference_vector_stack_other s p hscratch)
 
+/-- The actual mixed reference row from the measured vector setup PC.
+All projection and scalar-tail contracts are derived from this initial state. -/
+theorem standard_mixed_from_setup (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (g n : Nat) (s : Arm64.State)
+    (hg : 0<g) (hn : 0<n) (hs : 2*g+n=width.val) (pc : s.pc=0x15835c#64)
+    (hwidth : s.regs.read 28=BitVec.ofNat 64 width.val)
+    (Q : ScalarTailConstants s width height y m)
+    (M : ReferenceVectorEntryMemory s src g)
+    (tail : ScalarTailMemory s src g n (s.regs.read 27))
+    (sep : ∀ i<8, 24*g≤(s.sp+96#64+BitVec.ofNat 64 i-s.regs.read 27).toNat)
+    (tailScratch : ∀ j<n, ∀ i<4, 48≤(s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j))+
+      BitVec.ofNat 64 i-(s.sp+144#64)).toNat) :
+    let a := execWords standardVectorEntryWords s
+    let b := runN standardVectorStep g a
+    let c := execWords (standardVectorExitWords ++ standardScalarEntryWords.drop 1) b
+    let f := runN standardScalarStep n c
+    (∀ j<3*width.val, f.mem.read32 (s.regs.read 27+BitVec.ofNat 64 (4*j)) =
+      rowWord width height y m src 0 j) ∧
+    (∀ p, 12*width.val≤(p-s.regs.read 27).toNat →
+      48≤(p-(s.sp+144#64)).toNat → f.mem.read8 p=s.mem.read8 p) ∧
+    f.pc=0x15826c#64 := by
+  have E := reference_vector_entry_effect s M.stackAligned (M.scratchWrite 160 (by decide))
+    (M.scratchWrite 176 (by decide)) (M.scratchWrite 144 (by decide)) M.countRead M.indexRead
+  have H := reference_vector_entry_suffix s width height y m src g pc Q M
+  let a := execWords standardVectorEntryWords s
+  have EA : a=referenceVectorEntryModel s := E
+  have F := reference_vector_entry_frame s
+  obtain ⟨r10,r11,r12,v12,v29,v30,v31,memFrame,spFrame,PC,status,regs,simd⟩ := F
+  have base : standardVectorBase a=s.regs.read 27 := by unfold standardVectorBase; rw [EA]; exact r11
+  have baseReg : a.regs.read 27=standardVectorBase a := by rw [base,EA]; exact regs 27 (by decide) (by decide) (by decide)
+  have sp : a.sp=s.sp := by rw [EA]; exact spFrame
+  have mem : a.mem=referenceVectorStack s := by rw [EA]; exact memFrame
+  have widthReg : a.regs.read 28=BitVec.ofNat 64 width.val := by
+    rw [EA,regs 28 (by decide) (by decide) (by decide),hwidth]
+  have R : a.mem.canRead (a.sp+96#64) 8=true := by
+    rw [sp,mem]
+    exact reference_mem_read_mono (reference_vector_stack_mono s) _ _ M.countRead
+  have count : a.mem.read64 (a.sp+96#64)=BitVec.ofNat 64 (2*g) := by
+    rw [sp,mem]
+    exact (reference_vector_stack_count s).trans M.count
+  have T := reference_vector_entry_tail s width height y m src g n Q M tail tailScratch
+  have S := standard_mixed_row_phase width height y m src g n a hg hn hs H baseReg widthReg R count
+    (by rw [sp,base]; exact sep) T.1 T.2
+  dsimp only
+  refine ⟨?_,?_,S.2.2⟩
+  · intro j hj; rw [←base]; exact S.1 j hj
+  · intro p hp hscratch
+    exact (S.2.1 p (by rw [base]; exact hp)).trans (by rw [mem]; exact reference_vector_stack_other s p hscratch)
+
 end StereoApprox.Canonical
