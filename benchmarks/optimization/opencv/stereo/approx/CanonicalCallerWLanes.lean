@@ -328,4 +328,25 @@ theorem vector_w_product (s : Arm64.State) (i : Nat) (hi : i<4) :
 
 #print axioms vector_w_product
 
+theorem vector_w_final_select (s : Arm64.State) (i : Nat) (hi : i<4)
+    (d m : Fin 65536)
+    (hr : lane32 (s.readVReg128 2) i =
+      if BitVec.ofNat 16 d.val - 16#16 < 4081#16 then ~~~0#32 else 0#32)
+    (he : 16 ≤ (BitVec.ofNat 16 d.val).toInt → (BitVec.ofNat 16 d.val).toInt ≤ 4096 →
+      lane32 (s.readVReg128 6) i = if d=m then ~~~0#32 else 0#32)
+    (hp : 16 ≤ (BitVec.ofNat 16 d.val).toInt → (BitVec.ofNat 16 d.val).toInt ≤ 4096 →
+      lane32 (s.readVReg128 4) i = specializedDenominator32 (BitVec.ofNat 16 d.val))
+    (hh : lane32 (s.readVReg128 19) i=0x41200000#32) :
+    lane32 ((execWords [0x4e661c42,0x6e731c82] s).readVReg128 2) i =
+      fastPreW (BitVec.ofNat 16 d.val) (BitVec.ofNat 16 m.val) := by
+  rw [exec_cons,bsl_mask_lane _ i hi]
+  let a := execWords [0x4e661c42] s
+  change (((lane32 (a.readVReg128 4) i ^^^ lane32 (a.readVReg128 19) i) &&&
+    lane32 (a.readVReg128 2) i) ^^^ lane32 (a.readVReg128 19) i) = _
+  rw [show a.readVReg128 4=s.readVReg128 4 by rfl,show a.readVReg128 19=s.readVReg128 19 by rfl,hh]
+  rw [bic_mask_lane s i hi]
+  exact vector_w_select d m _ _ _ hr he hp
+
+#print axioms vector_w_final_select
+
 end StereoApprox.Canonical
