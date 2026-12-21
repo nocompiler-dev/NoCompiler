@@ -164,4 +164,118 @@ theorem convert_scalar_iteration (s : Arm64.State)
 
 #print axioms convert_scalar_iteration
 
+structure ConvertScalarHead (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State) : Prop where
+  pc : s.pc=0x141724
+  index : s.regs.read 18=BitVec.ofNat 64 start
+  endReg : s.regs.read 11=BitVec.ofNat 64 (start+n)
+  bound : start+n≤2592
+  scale : s.readVReg32 0=0x3d800000
+  bias : s.readVReg32 1=0
+  reads : ∀ j<n, s.mem.canRead (convertIn s+BitVec.ofNat 64 (2*j)) 2=true
+  values : ∀ j<n, s.mem.read16 (convertIn s+BitVec.ofNat 64 (2*j))=BitVec.ofNat 16 (src j).val
+  writes : ∀ j<n, s.mem.canWrite (convertOut s+BitVec.ofNat 64 (4*j)) 4=true
+  separate : ∀ j<n, ∀ k<n, ∀ i<2,
+    4≤(convertIn s+BitVec.ofNat 64 (2*j)+BitVec.ofNat 64 i-
+      (convertOut s+BitVec.ofNat 64 (4*k))).toNat
+
+private theorem convert_in_next (a b : BitVec 64) : a+((b+1#64)<<<1)=a+(b<<<1)+2#64 := by bv_decide
+
+theorem convert_scalar_loop_step (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State)
+    (h : ConvertScalarHead src start (n+1) s) :
+    let t := convertScalarStep s
+    ExactStep convertOut 1 (fun j => disparity32 (BitVec.ofNat 16 (src j).val)) s t ∧
+    t.status=s.status ∧ t.pc=(if n=0 then 0x141740 else 0x141724) ∧
+    t.regs.read 18=BitVec.ofNat 64 (start+1) ∧
+    (0<n → ConvertScalarHead (fun j => src (j+1)) (start+1) n t) := by
+  have R := h.reads 0 (by omega)
+  have V := h.values 0 (by omega)
+  have W := h.writes 0 (by omega)
+  simp only [Nat.mul_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero] at R V W
+  have I := convert_scalar_iteration s (src 0) h.pc R V W h.scale h.bias
+  let t := convertScalarStep s
+  have C : t.regs.read 18=BitVec.ofNat 64 (start+1) := by rw [I.2.2.1,h.index,BitVec.ofNat_add]
+  have P : t.pc=(if n=0 then 0x141740 else 0x141724) := by
+    rw [I.2.2.2.2.2.2.2,h.endReg,h.index,← BitVec.ofNat_add]
+    have J : BitVec.ofNat 64 (start+(n+1))=BitVec.ofNat 64 (start+1) ↔ n=0 := by
+      constructor
+      · intro e
+        have H := congrArg BitVec.toNat e
+        have := h.bound
+        simp [Nat.mod_eq_of_lt (show start+(n+1)<2^64 by omega),Nat.mod_eq_of_lt (show start+1<2^64 by omega)] at H
+        omega
+      · intro e; rw [e]
+    by_cases z : n=0
+    · rw [ite_eq_left (J.mpr z),ite_eq_left z]
+    · rw [ite_eq_right (fun he => z (J.mp he)),ite_eq_right z]
+  have F : ExactStep convertOut 1 (fun j => disparity32 (BitVec.ofNat 16 (src j).val)) s t := by
+    refine ⟨I.1.next,I.1.other,?_⟩
+    intro j hj
+    have J : j=0 := by omega
+    subst j
+    exact I.1.outputs 0 (by decide)
+  have A : convertIn t=convertIn s+2#64 := by
+    unfold convertIn
+    rw [I.2.2.2.2.1 0 (by decide) (by decide),I.2.2.1]
+    exact convert_in_next _ _
+  have SA (j : Nat) : convertIn t+BitVec.ofNat 64 (2*j)=convertIn s+BitVec.ofNat 64 (2*(j+1)) := by
+    rw [A,Nat.mul_succ,BitVec.ofNat_add]; bv_omega
+  have SB (j : Nat) : convertOut t+BitVec.ofNat 64 (4*j)=convertOut s+BitVec.ofNat 64 (4*(j+1)) := by
+    rw [F.next,Nat.mul_succ,BitVec.ofNat_add]; bv_omega
+  refine ⟨F,I.2.2.2.1,P,C,?_⟩
+  intro hn
+  refine ⟨by rw [P,ite_eq_right (by omega)],C,?_,by have := h.bound; omega,?_,?_,?_,?_,?_,?_⟩
+  · rw [I.2.2.2.2.1 11 (by decide) (by decide),h.endReg,show start+1+n=start+(n+1) by omega]
+  · exact I.2.2.2.2.2.1.trans h.scale
+  · exact I.2.2.2.2.2.2.1.trans h.bias
+  · intro j hj
+    rw [SA,I.2.1]
+    exact w_read_permission _ _ _ _ (h.reads (j+1) (by omega))
+  · intro j hj
+    rw [SA,I.2.1]
+    have E : (s.mem.write32 (convertOut s) (disparity32 (BitVec.ofNat 16 (src 0).val))).read16
+        (convertIn s+BitVec.ofNat 64 (2*(j+1)))=s.mem.read16 (convertIn s+BitVec.ofNat 64 (2*(j+1))) := by
+      unfold Memory.read16
+      rw [w_other_byte _ _ _ _ (by simpa using h.separate (j+1) (by omega) 0 (by omega) 0 (by decide)),
+        w_other_byte _ _ _ _ (by simpa using h.separate (j+1) (by omega) 0 (by omega) 1 (by decide))]
+    rw [E,h.values (j+1) (by omega)]
+  · intro j hj
+    rw [SB,I.2.1]
+    have H (mem : Memory) (a p : BitVec 64) (v : BitVec 32) :
+        (mem.write32 a v).canWrite p 4=mem.canWrite p 4 := by
+      simpa only [Memory.writeSized,show (v.zeroExtend 64).truncate 32=v by simp] using
+        NoCompiler.ISA.AArch64.Lowering.canWrite_after_store mem .W32 a (v.zeroExtend 64) p 4
+    rw [H]
+    exact h.writes (j+1) (by omega)
+  · intro j hj k hk i hi
+    rw [SA,SB]
+    exact h.separate (j+1) (by omega) (k+1) (by omega) i hi
+
+#print axioms convert_scalar_loop_step
+
+theorem convert_scalar_loop_trace (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State)
+    (h : ConvertScalarHead src start (n+1) s) :
+    ExactTrace convertScalarStep convertOut 1 (n+1) (fun j => disparity32 (BitVec.ofNat 16 (src j).val)) s ∧
+    (runN convertScalarStep (n+1) s).pc=0x141740 ∧
+    (runN convertScalarStep (n+1) s).status=s.status := by
+  induction n generalizing s src start with
+  | zero =>
+    have H := convert_scalar_loop_step src start 0 s h
+    exact ⟨⟨H.1,trivial⟩,H.2.2.1,H.2.1⟩
+  | succ n ih =>
+    have H := convert_scalar_loop_step src start (n+1) s h
+    have R := ih (fun j => src (j+1)) (start+1) (convertScalarStep s) (H.2.2.2.2 (by omega))
+    exact ⟨⟨H.1,R.1⟩,R.2.1,R.2.2.trans H.2.1⟩
+
+theorem convert_scalar_loop_exact (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State)
+    (h : ConvertScalarHead src start (n+1) s) :
+    ExactPhase convertOut 1 (n+1) (fun j => disparity32 (BitVec.ofNat 16 (src j).val)) s
+      (runN convertScalarStep (n+1) s) ∧
+    (runN convertScalarStep (n+1) s).pc=0x141740 ∧
+    (runN convertScalarStep (n+1) s).status=s.status := by
+  have T := convert_scalar_loop_trace src start n s h
+  have B : 4*1*(n+1)<2^64 := by have := h.bound; omega
+  exact ⟨exact_phase convertScalarStep convertOut 1 (n+1) _ s B T.1,T.2⟩
+
+#print axioms convert_scalar_loop_exact
+
 end StereoApprox.Canonical
