@@ -48,4 +48,41 @@ theorem reference_vector_store_pair (s : Arm64.State)
   rw [BitVec.add_assoc]
   simp only [ha,h0,show 160#64+16#64=176#64 by decide,h1,Bool.and_self,Bool.not_true,Bool.false_eq_true,ite_false]
 
+theorem reference_vector_store_minimum (s : Arm64.State)
+    (ha : s.spAligned=true) (hr : s.mem.canWrite (s.sp+144#64) 16=true) :
+    execWords [0x3d8027fa] s =
+      (s.setMem (s.mem.write128 (s.sp+144#64) (s.readVReg128 26))).advancePC := by
+  change (if !s.spAligned then s.setStatus (.Exception "SP alignment fault") else
+    if !(s.mem.canWrite (s.sp+144#64) 16) then s.setStatus (.Exception "permission fault") else
+    (s.setMem (s.mem.write128 (s.sp+144#64) (s.readVReg128 26))).advancePC)=_
+  simp only [ha,hr,Bool.not_true,Bool.false_eq_true,ite_false]
+
+theorem reference_vector_load_count (s : Arm64.State)
+    (ha : s.spAligned=true) (hr : s.mem.canRead (s.sp+96#64) 8=true) :
+    execWords [0xf94033ec] s =
+      (s.writeReg64 (.gpr 12) (s.mem.read64 (s.sp+96#64))).advancePC := by
+  change (if !s.spAligned then s.setStatus (.Exception "SP alignment fault") else
+    if !(s.mem.canRead (s.sp+96#64) 8) then s.setStatus (.Exception "permission fault") else
+    (s.writeReg64 (.gpr 12) (s.mem.read64 (s.sp+96#64))).advancePC)=_
+  simp only [ha,hr,Bool.not_true,Bool.false_eq_true,ite_false]
+
+theorem reference_vector_load_indices (s : Arm64.State)
+    (ha : s.spAligned=true) (hr : s.mem.canRead (s.sp+64#64) 8=true) :
+    execWords [0xfd4023ec] s =
+      (s.writeVReg64 12 (s.mem.read64 (s.sp+64#64))).advancePC := by
+  change (if !s.spAligned then s.setStatus (.Exception "SP alignment fault") else
+    if !(s.mem.canRead (s.sp+64#64) 8) then s.setStatus (.Exception "permission fault") else
+    (s.writeVReg64 12 (s.mem.read64 (s.sp+64#64))).advancePC)=_
+  simp only [ha,hr,Bool.not_true,Bool.false_eq_true,ite_false]
+
+theorem reference_vector_source (s : Arm64.State) :
+    execWords [0xaa0903ea] s=(s.writeReg64 (.gpr 10) (s.regs.read 9)).advancePC := by
+  change (s.writeReg64 (.gpr 10) (0#64 ||| shiftVal .W64 (s.regs.read 9) .LSL 0)).advancePC=_
+  simp [shiftVal,shift64]
+
+theorem reference_vector_output (s : Arm64.State) :
+    execWords [0xaa1b03eb] s=(s.writeReg64 (.gpr 11) (s.regs.read 27)).advancePC := by
+  change (s.writeReg64 (.gpr 11) (0#64 ||| shiftVal .W64 (s.regs.read 27) .LSL 0)).advancePC=_
+  simp [shiftVal,shift64]
+
 end StereoApprox.Canonical
