@@ -72,4 +72,68 @@ theorem x_vector_advance (s : Arm64.State) (hp : s.pc=0x1028a78) :
 
 #print axioms x_vector_advance
 
+private def XPrefixFrame (s t : Arm64.State) : Prop :=
+    t.mem=s.mem ∧ t.status=s.status ∧ t.regs=s.regs ∧ t.pc=s.pc+4#64 ∧
+    (∀ r : BitVec 5, r≠5 → r≠6 → t.readVReg128 r=s.readVReg128 r)
+
+private theorem x_prefix_single (s : Arm64.State) :
+    XPrefixFrame s (execWords [0x6e21d845] s) ∧
+    XPrefixFrame s (execWords [0x4ea38446] s) ∧
+    XPrefixFrame s (execWords [0x6e21d8c6] s) ∧
+    XPrefixFrame s (execWords [0x4ea1d4a5] s) ∧
+    XPrefixFrame s (execWords [0x4ea1d4c6] s) := by
+  refine ⟨⟨rfl,rfl,rfl,rfl,?_⟩,⟨rfl,rfl,rfl,rfl,?_⟩,⟨rfl,rfl,rfl,rfl,?_⟩,
+    ⟨rfl,rfl,rfl,rfl,?_⟩,⟨rfl,rfl,rfl,rfl,?_⟩⟩
+  all_goals intro r h5 h6
+  · change (if r=5 then _ else s.readVReg128 r)=_; rw [ite_eq_right h5]
+  · change (if r=6 then _ else s.readVReg128 r)=_; rw [ite_eq_right h6]
+  · change (if r=6 then _ else s.readVReg128 r)=_; rw [ite_eq_right h6]
+  · change (if r=5 then _ else s.readVReg128 r)=_; rw [ite_eq_right h5]
+  · change (if r=6 then _ else s.readVReg128 r)=_; rw [ite_eq_right h6]
+
+private theorem x_prefix_compose (s a b c d e : Arm64.State)
+    (A : XPrefixFrame s a) (B : XPrefixFrame a b) (C : XPrefixFrame b c)
+    (D : XPrefixFrame c d) (E : XPrefixFrame d e) :
+    e.mem=s.mem ∧ e.status=s.status ∧ e.regs=s.regs ∧
+    e.pc=s.pc+20#64 ∧
+    (∀ r : BitVec 5, r≠5 → r≠6 → e.readVReg128 r=s.readVReg128 r) := by
+  refine ⟨E.1.trans (D.1.trans (C.1.trans (B.1.trans A.1))),
+    E.2.1.trans (D.2.1.trans (C.2.1.trans (B.2.1.trans A.2.1))),
+    E.2.2.1.trans (D.2.2.1.trans (C.2.2.1.trans (B.2.2.1.trans A.2.2.1))),?_,?_⟩
+  · rw [E.2.2.2.1,D.2.2.2.1,C.2.2.2.1,B.2.2.2.1,A.2.2.2.1]
+    bv_omega
+  · intro r h5 h6
+    rw [E.2.2.2.2 r h5 h6,D.2.2.2.2 r h5 h6,C.2.2.2.2 r h5 h6,
+      B.2.2.2.2 r h5 h6,A.2.2.2.2 r h5 h6]
+
+theorem x_vector_prefix_frame (s : Arm64.State) :
+    let t := execWords (callerXVectorWords.take 5) s
+    t.mem=s.mem ∧ t.status=s.status ∧ t.regs=s.regs ∧
+    t.pc=s.pc+20#64 ∧
+    (∀ r : BitVec 5, r≠5 → r≠6 → t.readVReg128 r=s.readVReg128 r) := by
+  let a := execWords [0x6e21d845] s
+  let b := execWords [0x4ea38446] a
+  let c := execWords [0x6e21d8c6] b
+  let d := execWords [0x4ea1d4a5] c
+  let e := execWords [0x4ea1d4c6] d
+  have R := x_prefix_compose s a b c d e (x_prefix_single s).1 (x_prefix_single a).2.1
+    (x_prefix_single b).2.2.1 (x_prefix_single c).2.2.2.1 (x_prefix_single d).2.2.2.2
+  dsimp only
+  rw [show callerXVectorWords.take 5=[0x6e21d845,0x4ea38446,0x6e21d8c6,0x4ea1d4a5,0x4ea1d4c6] by decide]
+  simp only [exec_cons]
+  exact R
+
+#print axioms x_vector_prefix_frame
+
+theorem x_vector_store_frame (s : Arm64.State)
+    (h0 : s.mem.canWrite (xVectorOut s) 16=true)
+    (h1 : s.mem.canWrite (s.regs.read 9) 16=true) :
+    let t := execWords [0xad3f9925] s
+    t.status=s.status ∧ t.regs=s.regs ∧ t.pc=s.pc+4#64 ∧
+    (∀ r : BitVec 5, t.readVReg128 r=s.readVReg128 r) := by
+  rw [x_vector_store s h0 h1]
+  exact ⟨rfl,rfl,rfl,fun _ => rfl⟩
+
+#print axioms x_vector_store_frame
+
 end StereoApprox.Canonical
