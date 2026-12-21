@@ -19,8 +19,8 @@ theorem caller_y_mode_exact (s : State) (height : Fin 2593) (row : Fin 2592)
     (w0 : s.mem.canWrite (s.sp+88#64) 8=true)
     (w1 : s.mem.canWrite (s.sp+128#64) 16=true)
     (hy : (s.regs.read 28).truncate 32=BitVec.ofNat 32 row.val)
-    (hh : (s.regs.read 8).truncate 32= -BitVec.ofNat 32 height.val)
-    (hc : s.readVReg32 8=0x3f000000#32)
+    (hh : (s.regs.read 8).truncate 32=BitVec.ofNat 32 height.val)
+    (hc : s.readVReg32 8=0xbf000000#32)
     (mode : (s.regs.read 26).truncate 32=0#32) :
     let t := callerYModeEntry s
     t.pc=0x1028d28 ∧ t.status=s.status ∧ t.sp=s.sp ∧

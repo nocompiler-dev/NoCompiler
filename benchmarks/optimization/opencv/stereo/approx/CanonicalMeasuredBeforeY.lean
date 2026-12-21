@@ -37,7 +37,7 @@ theorem measured_row_before_y_exact (width height : Fin 2593) (y : Fin 2592)
     a.pc=0x15826c#64 ∧ b.pc=0x1028b64#64 := by
   let u := callerYModeEntry t
   have E := caller_y_mode_exact t height y K.pc K.aligned K.strideRead K.baseRead
-    K.outSlot K.ySlot K.rowIndex K.negHeight K.half K.mode
+    K.outSlot K.ySlot K.rowIndex K.heightReg K.negHalf K.mode
   obtain ⟨_,_,_,out,_,_,_,_,_,frame⟩ := E
   have U := caller_y_derives_kernel_contract width height y src m t K
   have V := caller_y_derives_fallback_contract width height y src m t K F

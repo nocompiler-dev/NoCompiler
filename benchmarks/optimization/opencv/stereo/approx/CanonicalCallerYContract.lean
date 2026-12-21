@@ -23,8 +23,8 @@ structure CallerBeforeY (width height : Fin 2593) (y : Fin 2592)
   outSlot : s.mem.canWrite (s.sp+88#64) 8=true
   ySlot : s.mem.canWrite (s.sp+128#64) 16=true
   rowIndex : (s.regs.read 28).truncate 32=BitVec.ofNat 32 y.val
-  negHeight : (s.regs.read 8).truncate 32= -BitVec.ofNat 32 height.val
-  half : s.readVReg32 8=0x3f000000#32
+  heightReg : (s.regs.read 8).truncate 32=BitVec.ofNat 32 height.val
+  negHalf : s.readVReg32 8=0xbf000000#32
   mode : (s.regs.read 26).truncate 32=0#32
   targetSep : CallerYStackSeparated s (s.sp+80#64) 8
   coordsSep : ∀ r : BitVec 5, r=19 ∨ r=23 → ∀ j<width.val,
@@ -69,7 +69,7 @@ theorem caller_y_mode_mono (width height : Fin 2593) (y : Fin 2592)
   let a := execWords callerYSetupWords s
   let t := callerYModeEntry s
   change Typed.MemMono s.mem t.mem
-  have Y := caller_y_setup s height y H.pc H.aligned H.strideRead H.baseRead H.rowIndex H.negHeight H.half
+  have Y := caller_y_setup s height y H.pc H.aligned H.strideRead H.baseRead H.rowIndex H.heightReg H.negHalf
   obtain ⟨_,_,am,_,ap⟩ := Y
   have L := caller_y_setup_liveouts s H.aligned H.strideRead H.baseRead
   obtain ⟨asp,ag,_⟩ := L
@@ -90,7 +90,7 @@ theorem caller_y_derives_kernel_contract (width height : Fin 2593) (y : Fin 2592
   let a := execWords callerYSetupWords s
   let t := callerYModeEntry s
   have E := caller_y_mode_exact s height y H.pc H.aligned H.strideRead H.baseRead
-    H.outSlot H.ySlot H.rowIndex H.negHeight H.half H.mode
+    H.outSlot H.ySlot H.rowIndex H.heightReg H.negHalf H.mode
   obtain ⟨pc,st,sp,out,cy,_,_,g,_,frame⟩ := E
   have mm := caller_y_mode_mono width height y src m s H
   have R (p : BitVec 64) (n : Nat) : s.mem.canRead p n=true → t.mem.canRead p n=true :=

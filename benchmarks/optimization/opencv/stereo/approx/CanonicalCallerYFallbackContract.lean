@@ -62,7 +62,7 @@ theorem caller_y_derives_fallback_contract (width height : Fin 2593) (y : Fin 25
       FallbackProtected width (callerYModeEntry s) := by
   let t := callerYModeEntry s
   have E := caller_y_mode_exact s height y H.pc H.aligned H.strideRead H.baseRead
-    H.outSlot H.ySlot H.rowIndex H.negHeight H.half H.mode
+    H.outSlot H.ySlot H.rowIndex H.heightReg H.negHalf H.mode
   obtain ⟨pc,st,sp,out,cy,os,ys,g,v,frame⟩ := E
   have K := caller_y_derives_kernel_contract width height y src m s H
   have M := caller_y_mode_mono width height y src m s H

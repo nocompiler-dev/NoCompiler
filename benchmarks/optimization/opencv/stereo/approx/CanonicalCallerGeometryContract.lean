@@ -15,8 +15,8 @@ structure CallerBeforeGeometry (width height : Fin 2593) (y : Fin 2592)
   outSlot : s.mem.canWrite (s.sp+88#64) 8=true
   ySlot : s.mem.canWrite (s.sp+128#64) 16=true
   rowIndex : (s.regs.read 28).truncate 32=BitVec.ofNat 32 y.val
-  negHeight : (s.regs.read 8).truncate 32= -BitVec.ofNat 32 height.val
-  half : s.readVReg32 8=0x3f000000#32
+  heightReg : (s.regs.read 8).truncate 32=BitVec.ofNat 32 height.val
+  negHalf : s.readVReg32 8=0xbf000000#32
   mode : (s.regs.read 26).truncate 32=0#32
   targetSep : CallerYStackSeparated s (s.sp+80#64) 8
   coordsSep : ∀ r : BitVec 5, r=19 ∨ r=23 → ∀ j<width.val,
@@ -78,9 +78,9 @@ theorem geometry_derives_w_contract (width height : Fin 2593) (y : Fin 2592)
   · rw [sp,W]; exact H.outSlot
   · rw [sp,W]; exact H.ySlot
   · rw [r28]; exact H.rowIndex
-  · rw [r8]; exact H.negHeight
+  · rw [r8]; exact H.heightReg
   · change (t.readVReg128 8).truncate 32=_
-    rw [v 8 (by decide)]; exact H.half
+    rw [v 8 (by decide)]; exact H.negHalf
   · rw [r26]; exact H.mode
   · unfold CallerYStackSeparated; rw [sp]; exact H.targetSep
   · intro r hr j hj

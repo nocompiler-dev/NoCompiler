@@ -49,7 +49,7 @@ theorem caller_kernel_call (s : Arm64.State)
 
 #print axioms caller_kernel_call
 private theorem y_center_neg : ∀ height : Fin 2593, 0<height.val →
-    fpMul32 (evalIntToFp32_32 false (-BitVec.ofNat 32 height.val)) 0x3f000000 =
+    fpMul32 (evalIntToFp32_32 false (BitVec.ofNat 32 height.val)) 0xbf000000 =
       fpNeg32 (center32 height.val) := by native_decide
 
 private theorem y_center_class : ∀ height : Fin 2593,
@@ -60,11 +60,11 @@ private theorem y_index_class : ∀ row : Fin 2592,
 
 private theorem y_zero_height : ∀ row : Fin 2592,
     fpAdd32 (evalIntToFp32_32 true (BitVec.ofNat 32 row.val))
-      (fpMul32 (evalIntToFp32_32 false 0#32) 0x3f000000) = axis32 0 row.val := by native_decide
+      (fpMul32 (evalIntToFp32_32 false 0#32) 0xbf000000) = axis32 0 row.val := by native_decide
 
 theorem caller_y_exact (height : Fin 2593) (row : Fin 2592) :
     fpAdd32 (evalIntToFp32_32 true (BitVec.ofNat 32 row.val))
-      (fpMul32 (evalIntToFp32_32 false (-BitVec.ofNat 32 height.val)) 0x3f000000) =
+      (fpMul32 (evalIntToFp32_32 false (BitVec.ofNat 32 height.val)) 0xbf000000) =
       axis32 height.val row.val := by
   by_cases h : 0<height.val
   · rw [y_center_neg height h]
@@ -89,8 +89,8 @@ theorem caller_y_setup (s : Arm64.State)
     (h0 : s.mem.canRead (s.readReg64 .sp+96#64) 8=true)
     (h1 : s.mem.canRead (s.readReg64 .sp+104#64) 8=true)
     (hy : (s.regs.read 28).truncate 32=BitVec.ofNat 32 row.val)
-    (hh : (s.regs.read 8).truncate 32= -BitVec.ofNat 32 height.val)
-    (hc : s.readVReg32 8=0x3f000000#32) :
+    (hh : (s.regs.read 8).truncate 32=BitVec.ofNat 32 height.val)
+    (hc : s.readVReg32 8=0xbf000000#32) :
     let t := execWords callerYSetupWords s
     t.readVReg32 0=axis32 height.val row.val ∧
     t.regs.read 2=s.mem.read64 (s.readReg64 .sp+104#64)+

@@ -25,7 +25,7 @@ theorem fast_caller_before_y_reach (width height : Fin 2593) (y : Fin 2592)
         (fastKernelReturn width.val (execWords callerCallWords (callerYModeEntry s))))) s := by
   let a := callerYModeEntry s
   have E := caller_y_mode_exact s height y H.pc H.aligned H.strideRead H.baseRead
-    H.outSlot H.ySlot H.rowIndex H.negHeight H.half H.mode
+    H.outSlot H.ySlot H.rowIndex H.heightReg H.negHalf H.mode
   obtain ⟨_,status,_,out,_,_,_,_,_,frame⟩ := E
   have M := caller_y_mode_mono width height y src m s H
   have K := caller_y_derives_kernel_contract width height y src m s H
@@ -87,7 +87,7 @@ theorem fast_caller_before_y_reach (width height : Fin 2593) (y : Fin 2592)
     intro j i hi
     exact stackSep _ (mc ⟨j.val,by simpa [callerModeWords] using j.isLt⟩).2 i hi
   have R := caller_y_mode_reach s height y H.pc hr H.aligned H.strideRead H.baseRead
-    H.outSlot H.ySlot H.rowIndex H.negHeight H.half yc mc sep
+    H.outSlot H.ySlot H.rowIndex H.heightReg H.negHalf yc mc sep
   apply Core.Reach.trans R
   intro t ht
   change t=a at ht
