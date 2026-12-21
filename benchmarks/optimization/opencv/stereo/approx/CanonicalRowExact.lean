@@ -161,5 +161,6 @@ theorem measured_row_pipeline_suffix_exact (width height : Fin 2593) (y : Fin 25
     exact (E.other p h).trans (by rw [bm]; exact F.2 p hp)
 
 #print axioms measured_row_pipeline_exact
+#print axioms measured_row_pipeline_suffix_exact
 
 end StereoApprox.Canonical
