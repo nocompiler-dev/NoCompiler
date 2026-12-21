@@ -74,4 +74,22 @@ theorem vector_iteration_pixel (s : Arm64.State) (width height : Fin 2593) (x y 
   · intro i hi; rw [C.2.1,B.2.2.2.2.2.1,next_indices_lane _ i hi]
   · intro p hp; rw [C.2.2.1]; exact B.2.2.2.2.2.2 p hp
 
+theorem vector_control_live (s : Arm64.State) (h : s.readVReg128 10=0x0000000200000002)
+    (r : BitVec 5) (hr : r≠12) :
+    (execWords standardVectorControl s).readVReg128 r=s.readVReg128 r := by
+  rw [show standardVectorControl=[0x0eaa858c,0xf100098c,0x54fff981] by decide,
+    exec_cons,advance_indices s h,vector_counted]
+  change (if r=12 then _ else s.readVReg128 r)=_
+  rw [ite_eq_right hr]
+
+theorem vector_iteration_mono (s : Arm64.State) (width height : Fin 2593) (x y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (h : StandardVectorHead s width height x y src m)
+    (hx : x.val+1<width.val) :
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem (execWords standardVectorWords s).mem := by
+  let b := execWords standardVectorBlock s
+  have B := standard_vector_block_pixel s width height x y src m h hx
+  have C := vector_control_effect b B.2.2.2.2.1
+  rw [show standardVectorWords=standardVectorBlock++standardVectorControl by decide,exec_append,C.2.2.1]
+  exact standard_vector_block_mono s width height x y src m h
+
 end StereoApprox.Canonical
