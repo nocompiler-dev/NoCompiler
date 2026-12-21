@@ -195,4 +195,187 @@ theorem w_preparation_small_exact (width : Fin 2593) (m : Fin 65536) (src : Nat 
 
 #print axioms w_preparation_small_exact
 
+private theorem w_offset_separation (p a : BitVec 64) (total offset bytes : Nat)
+    (h : total≤(p-a).toNat) (hs : offset+bytes≤total) (hb : total<2^64) :
+    bytes≤(p-(a+BitVec.ofNat 64 offset)).toNat := by
+  have E : p-(a+BitVec.ofNat 64 offset)=(p-a)-BitVec.ofNat 64 offset := by bv_omega
+  rw [E,BitVec.toNat_sub,BitVec.toNat_ofNat,Nat.mod_eq_of_lt (show offset<2^64 by omega)]
+  have := (p-a).isLt
+  omega
+
+private theorem w_shift_offset (k : Nat) (n : Nat) :
+    BitVec.ofNat 64 k <<< n=BitVec.ofNat 64 (k*2^n) := by
+  apply BitVec.eq_of_toNat_eq
+  simp [BitVec.toNat_shiftLeft,Nat.shiftLeft_eq,Nat.mul_mod_mod]
+
+private theorem w_prepare_vector_cut (s d a : Arm64.State)
+    (hd : d=execWords callerWDispatchWords s) (ha : a=execWords callerWVectorSetupWords d)
+    (width : Fin 2593) (m : Fin 65536) (src : Nat → Fin 65536)
+    (h : WPreparationInput width m src s) (large : 8≤width.val) :
+    WVectorHead m src (width.val/8) a ∧
+    WScalarSetupInput m (fun j => src (8*(width.val/8)+j)) (width.val%8) 0x1028be0 a ∧
+    WTailSeparation (width.val/8) (width.val%8) a ∧
+    wVectorOut a=s.regs.read 23 ∧ a.mem=s.mem ∧ a.status=s.status ∧
+    a.regs.read 10=BitVec.ofNat 64 (8*(width.val/8)) ∧
+    a.regs.read 9=BitVec.ofNat 64 width.val ∧ a.regs.read 23=s.regs.read 23 := by
+  have D : d.regs.read 9=BitVec.ofNat 64 width.val ∧
+      d.mem=s.mem ∧ d.status=s.status ∧ d.sp=s.sp ∧
+      (∀ r : BitVec 5, r≠9 → d.regs.read r=s.regs.read r) ∧
+      (∀ r : BitVec 5, d.readVReg128 r=s.readVReg128 r) ∧ d.pc=0x1028bc0 := by
+    have R : d.regs.read 9=((s.regs.read 3).truncate 32).zeroExtend 64 ∧
+        d.mem=s.mem ∧ d.status=s.status ∧ d.sp=s.sp ∧
+        (∀ r : BitVec 5, r≠9 → d.regs.read r=s.regs.read r) ∧
+        (∀ r : BitVec 5, d.readVReg128 r=s.readVReg128 r) ∧
+        d.pc=(if 8≤((s.regs.read 3).truncate 32).toNat then 0x1028bc0 else 0x1028bac) := by
+      rw [hd]; exact w_dispatch_frame s h.pc
+    rw [h.widthReg,BitVec.toNat_ofNat,Nat.mod_eq_of_lt (show width.val<2^32 by omega),ite_eq_left large] at R
+    refine ⟨?_,R.2⟩
+    rw [R.1]
+    apply BitVec.eq_of_toNat_eq
+    simp [BitVec.toNat_setWidth,Nat.mod_eq_of_lt (show width.val<2^32 by omega),
+      Nat.mod_eq_of_lt (show width.val<2^64 by omega)]
+  have Source : wSetupSource d=wSetupSource s := by unfold wSetupSource; rw [D.2.1,D.2.2.2.1,D.2.2.2.2.1 28 (by decide)]
+  have Out : wSetupOutput d=s.regs.read 23 := by unfold wSetupOutput; rw [D.2.1,D.2.2.2.1]; exact h.output
+  have H : WVectorSetupInput width m src d := by
+    refine ⟨D.2.2.2.2.2.2,D.1,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    · change d.spAligned=true; unfold State.spAligned; rw [D.2.2.2.1]; exact h.align
+    · rw [D.2.1,D.2.2.2.1]; exact h.stack0
+    · rw [D.2.1,D.2.2.2.1]; exact h.stack1
+    · rw [D.2.1,D.2.2.2.1]; exact h.stackOutput
+    · rw [D.2.1,D.2.2.2.1]; exact h.stackPlaceholder
+    · rw [D.2.1,D.2.2.2.1]; exact h.stackScale
+    · change (d.readVReg128 0).truncate 64=_
+      rw [D.2.2.2.2.2.1 0]; exact h.minimum
+    · intro j hj; rw [D.2.2.2.2.2.1 11]; exact h.offset j hj
+    · intro j hj; rw [D.2.2.2.2.2.1 12]; exact h.range j hj
+    · intro j hj; rw [D.2.1,D.2.2.2.1]; exact h.scale j hj
+    · intro j hj; rw [D.2.1,D.2.2.2.1]; exact h.placeholder j hj
+    · intro j hj; rw [D.2.1,Source]; exact h.vectorReads j hj
+    · intro j hj; rw [D.2.1,Source]; exact h.values j (by omega)
+    · intro j hj; rw [D.2.1,Out]; exact h.vectorWrites j hj
+    · intro j hj k hk i hi
+      rw [Source,Out]
+      exact w_offset_separation _ _ (4*width.val) (32*k) 32 (h.separate j (by omega) i hi) (by omega) (by omega)
+  have A : WVectorHead m src (width.val/8) a ∧
+      wVectorIn a=wSetupSource d ∧ wVectorOut a=wSetupOutput d ∧
+      a.mem=d.mem ∧ a.status=d.status ∧ a.sp=d.sp ∧
+      a.regs.read 10=BitVec.ofNat 64 (8*(width.val/8)) ∧
+      (∀ r : BitVec 5, r≠10 → r≠11 → r≠12 → r≠13 → a.regs.read r=d.regs.read r) ∧
+      (∀ r : BitVec 5, r≠1 → r≠19 → r≠18 → a.readVReg128 r=d.readVReg128 r) := by
+    rw [ha]; exact w_vector_setup_exact d width m src H
+  have M := A.2.2.2.1.trans D.2.1
+  have Sp := A.2.2.2.2.2.1.trans D.2.2.2.1
+  have O := A.2.2.1.trans Out
+  have Count := A.2.2.2.2.2.2.1
+  have Width : a.regs.read 9=BitVec.ofNat 64 width.val :=
+    (A.2.2.2.2.2.2.2.1 9 (by decide) (by decide) (by decide) (by decide)).trans D.1
+  have G (r : BitVec 5) (h10 : r≠10) (h11 : r≠11) (h12 : r≠12) (h13 : r≠13) (h9 : r≠9) :
+      a.regs.read r=s.regs.read r := (A.2.2.2.2.2.2.2.1 r h10 h11 h12 h13).trans (D.2.2.2.2.1 r h9)
+  have V (r : BitVec 5) (h1 : r≠1) (h19 : r≠19) (h18 : r≠18) :
+      a.readVReg128 r=s.readVReg128 r := (A.2.2.2.2.2.2.2.2 r h1 h19 h18).trans (D.2.2.2.2.2.1 r)
+  have S : wSetupSource a=wSetupSource s := by unfold wSetupSource; rw [M,Sp,G 28 (by decide) (by decide) (by decide) (by decide) (by decide)]
+  have R23 := G 23 (by decide) (by decide) (by decide) (by decide) (by decide)
+  have InOffset : a.regs.read 10 <<< 1=BitVec.ofNat 64 (2*(8*(width.val/8))) := by rw [Count,w_shift_offset]; congr 1; omega
+  have OutOffset : a.regs.read 10 <<< 2=BitVec.ofNat 64 (4*(8*(width.val/8))) := by rw [Count,w_shift_offset]; congr 1; omega
+  have InAddr (j : Nat) : wSetupSource a+(a.regs.read 10 <<< 1)+BitVec.ofNat 64 (2*j)=
+      wSetupSource s+BitVec.ofNat 64 (2*(8*(width.val/8)+j)) := by rw [S,InOffset,add_offsets,show 2*(8*(width.val/8))+2*j=2*(8*(width.val/8)+j) by omega]
+  have OutAddr (j : Nat) : a.regs.read 23+(a.regs.read 10 <<< 2)+BitVec.ofNat 64 (4*j)=
+      s.regs.read 23+BitVec.ofNat 64 (4*(8*(width.val/8)+j)) := by rw [R23,OutOffset,add_offsets,show 4*(8*(width.val/8))+4*j=4*(8*(width.val/8)+j) by omega]
+  refine ⟨A.1,⟨A.1.pc,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_⟩,O,M,
+    A.2.2.2.2.1.trans D.2.2.1,Count,Width,R23⟩
+  · change a.spAligned=true; unfold State.spAligned; rw [Sp]; exact h.align
+  · rw [M,Sp]; exact h.stack0
+  · rw [M,Sp]; exact h.stack1
+  · rw [Width,Count]
+    have E : (BitVec.ofNat 64 width.val)-(BitVec.ofNat 64 (8*(width.val/8)))=BitVec.ofNat 64 (width.val%8) := by
+      conv => lhs; lhs; rw [show width.val=8*(width.val/8)+width.val%8 by omega]
+      rw [BitVec.ofNat_add]; bv_omega
+    exact E
+  · change (a.readVReg128 0).truncate 64=_
+    rw [V 0 (by decide) (by decide) (by decide)]; exact h.minimum
+  · change (a.readVReg128 9).truncate 32=_
+    rw [V 9 (by decide) (by decide) (by decide)]; exact h.scalarScale
+  · rw [G 20 (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h.scalarRange
+  · change (a.readVReg128 10).truncate 32=_
+    rw [V 10 (by decide) (by decide) (by decide)]; exact h.scalarPlaceholder
+  · intro j hj; rw [M,InAddr]; exact h.reads _ (by omega)
+  · intro j hj; rw [M,InAddr]; exact h.values _ (by omega)
+  · intro j hj; rw [M,OutAddr]; exact h.writes _ (by omega)
+  · intro j hj k hk i hi
+    rw [InAddr,OutAddr]
+    exact w_offset_separation _ _ (4*width.val) (4*(8*(width.val/8)+k)) 4
+      (h.separate _ (by omega) i hi) (by omega) (by omega)
+  · intro off hoff i hi
+    rw [Sp,O]
+    have E := h.stackSeparate off hoff i hi
+    omega
+  · intro j hj i hi
+    rw [InAddr,O]
+    have E := h.separate (8*(width.val/8)+j) (by omega) i hi
+    omega
+
+#print axioms w_prepare_vector_cut
+
+private theorem w_preparation_large_cut (width : Fin 2593) (m : Fin 65536) (src : Nat → Fin 65536)
+    (s d a : Arm64.State) (hd : d=execWords callerWDispatchWords s)
+    (ha : a=execWords callerWVectorSetupWords d)
+    (h : WPreparationInput width m src s) (large : 8≤width.val) :
+    let b := runN wVectorStep (width.val/8) a
+    let t := if width.val%8=0 then execWords callerVectorTailWords b
+      else runN wStep (width.val%8) (wTailEntry b)
+    (∀ j<width.val, t.mem.read32 (s.regs.read 23+BitVec.ofNat 64 (4*j))=
+      fastPreW (BitVec.ofNat 16 (src j).val) (BitVec.ofNat 16 m.val)) ∧
+    (∀ p, 4*width.val≤(p-s.regs.read 23).toNat → t.mem.read8 p=s.mem.read8 p) ∧
+    t.pc=0x1028cd0 ∧ t.status=s.status := by
+  have A := w_prepare_vector_cut s d a hd ha width m src h large
+  let g := width.val/8-1
+  have G : width.val/8=g+1 := by omega
+  have K : WVectorHead m src (g+1) a := by rw [← G]; exact A.1
+  have O : wVectorOut a=s.regs.read 23 := A.2.2.2.1
+  have M : a.mem=s.mem := A.2.2.2.2.1
+  have S : a.status=s.status := A.2.2.2.2.2.1
+  have Count : a.regs.read 10=BitVec.ofNat 64 (8*(width.val/8)) := A.2.2.2.2.2.2.1
+  have Width : a.regs.read 9=BitVec.ofNat 64 width.val := A.2.2.2.2.2.2.2.1
+  have R23 : a.regs.read 23=s.regs.read 23 := A.2.2.2.2.2.2.2.2
+  dsimp only
+  by_cases r : width.val%8=0
+  · rw [ite_eq_left r,G]
+    have size : 8*(g+1)=width.val := by omega
+    have equal : a.regs.read 10=a.regs.read 9 := by rw [Count,Width,G,size]
+    have R := w_vector_only_exact a m src g K equal
+    rw [← O,← M,← S]
+    exact ⟨fun j hj => R.1 j (by omega),fun p hp => R.2.1 p (by omega),R.2.2⟩
+  · rw [ite_eq_right r,G]
+    let n := width.val%8-1
+    have N : width.val%8=n+1 := by omega
+    have T := A.2.1
+    rw [G,N] at T
+    have Sep := A.2.2.1
+    rw [G,N] at Sep
+    have Base : a.regs.read 23+(a.regs.read 10 <<< 2)=wVectorOut a+BitVec.ofNat 64 (32*(g+1)) := by
+      rw [R23,O,Count,w_shift_offset,G]
+      congr 2
+      omega
+    have R := w_vector_scalar_exact a m src g n K T Sep (by omega) Base
+    rw [N,← O,← M,← S]
+    exact ⟨fun j hj => R.1 j (by omega),fun p hp => R.2.1 p (by omega),R.2.2⟩
+
+theorem w_preparation_exact (width : Fin 2593) (m : Fin 65536) (src : Nat → Fin 65536)
+    (s : Arm64.State) (h : WPreparationInput width m src s) (positive : 0<width.val) :
+    let t := wPreparation width.val s
+    (∀ j<width.val, t.mem.read32 (s.regs.read 23+BitVec.ofNat 64 (4*j))=
+      fastPreW (BitVec.ofNat 16 (src j).val) (BitVec.ofNat 16 m.val)) ∧
+    (∀ p, 4*width.val≤(p-s.regs.read 23).toNat → t.mem.read8 p=s.mem.read8 p) ∧
+    t.pc=0x1028cd0 ∧ t.status=s.status := by
+  by_cases small : width.val<8
+  · exact w_preparation_small_exact width m src s h positive small
+  · let d := execWords callerWDispatchWords s
+    let a := execWords callerWVectorSetupWords d
+    have R := w_preparation_large_cut width m src s d a rfl rfl h (by omega)
+    dsimp only [wPreparation]
+    rw [ite_eq_right small]
+    exact R
+
+#print axioms w_preparation_exact
+
 end StereoApprox.Canonical
