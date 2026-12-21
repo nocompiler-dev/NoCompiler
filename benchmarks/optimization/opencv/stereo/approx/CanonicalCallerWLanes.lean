@@ -286,4 +286,46 @@ theorem vector_range_widen (s : Arm64.State) (i : Nat) (hi : i<4)
 
 #print axioms vector_range_widen
 
+theorem vector_min_low (s : Arm64.State) (i : Nat) (hi : i<2) :
+    lane64 ((execWords [0x2f20a486,0x6e61d8c6,0x4e66e426] s).readVReg128 6) i =
+      (fpCmpEQ fpFormat64 (lane64 (s.readVReg128 1) i)
+        (evalIntToFp64_64 true ((lane32 (s.readVReg128 4) i).zeroExtend 64))).1 := by
+  let a := execWords [0x2f20a486] s
+  let b := execWords [0x6e61d8c6] a
+  change lane64 (simdFpCompareEq true true (b.readVReg128 1) (b.readVReg128 6)).1 i = _
+  rw [fcmeq64_lane _ _ i hi]
+  have E : b.readVReg128 1=s.readVReg128 1 := rfl
+  have F : b.readVReg128 6=(simdIntToFp true true true (a.readVReg128 6)).1 := rfl
+  rw [E,F,ucvtf64_lane _ i hi,ushll32_low _ i hi]
+  rfl
+
+theorem vector_min_high (s : Arm64.State) (i : Nat) (hi : i<2) :
+    lane64 ((execWords [0x6f20a487,0x6e61d8e7,0x4e67e427] s).readVReg128 7) i =
+      (fpCmpEQ fpFormat64 (lane64 (s.readVReg128 1) i)
+        (evalIntToFp64_64 true ((lane32 (s.readVReg128 4) (i+2)).zeroExtend 64))).1 := by
+  let a := execWords [0x6f20a487] s
+  let b := execWords [0x6e61d8e7] a
+  change lane64 (simdFpCompareEq true true (b.readVReg128 1) (b.readVReg128 7)).1 i = _
+  rw [fcmeq64_lane _ _ i hi]
+  have E : b.readVReg128 1=s.readVReg128 1 := rfl
+  have F : b.readVReg128 7=(simdIntToFp true true true (a.readVReg128 7)).1 := rfl
+  rw [E,F,ucvtf64_lane _ i hi,ushll32_high _ i hi]
+  rfl
+
+#print axioms vector_min_low
+#print axioms vector_min_high
+
+theorem vector_w_product (s : Arm64.State) (i : Nat) (hi : i<4) :
+    lane32 ((execWords [0x6e21d884,0x6e32dc84] s).readVReg128 4) i =
+      fpMul32 (evalIntToFp32_32 true (lane32 (s.readVReg128 4) i)) (lane32 (s.readVReg128 18) i) := by
+  let a := execWords [0x6e21d884] s
+  change lane32 (simdFpThreeSame true true 0#2 27#5 0 (a.readVReg128 4) (a.readVReg128 18)).1 i = _
+  rw [mul32_lane _ _ i hi]
+  have E : a.readVReg128 18=s.readVReg128 18 := rfl
+  have F : a.readVReg128 4=(simdIntToFp true true false (s.readVReg128 4)).1 := rfl
+  rw [E,F,ucvtf32_lane _ i hi]
+  rfl
+
+#print axioms vector_w_product
+
 end StereoApprox.Canonical
