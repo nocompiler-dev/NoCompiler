@@ -89,6 +89,45 @@ private theorem store_z (s : Arm64.State) (h : s.mem.canWrite (s.regs.read 9) 4 
 private theorem count_fallback (s : Arm64.State) : execWords [0x91000718] s =
     (s.writeReg64 (.gpr 24) (AddWithCarry64 (s.regs.read 24) 1 false).1).advancePC := rfl
 
+/-- Prefixes of the replacement store block before the final Z store.
+The only intermediate memory update is the XY pair store. -/
+theorem fallback_store_prefix_frame (s : State)
+    (h0 : s.mem.canWrite (fallbackOutBase s) 8=true) (j : Fin 6) :
+    let t := execWords (fallbackStoreWords.take j.val) s
+    (t.mem=s.mem ∨ t.mem=s.mem.write64 (fallbackOutBase s) (s.readVReg64 4)) ∧
+    t.status=s.status ∧ t.pc=s.pc+BitVec.ofNat 64 (4*j.val) := by
+  let a := execWords (fallbackStoreWords.take 2) s
+  have A : a.mem.canWrite (fallbackOutBase a) 8=true := h0
+  have E := store_pair a A
+  have AM : a.mem=s.mem := rfl
+  have AB : fallbackOutBase a=fallbackOutBase s := rfl
+  have AV : a.readVReg64 4=s.readVReg64 4 := rfl
+  have W : a.mem.write64 (fallbackOutBase a) (a.readVReg64 4)=s.mem.write64 (fallbackOutBase s) (s.readVReg64 4) :=
+    (congrArg (fun m : Memory => m.write64 (fallbackOutBase a) (a.readVReg64 4)) AM).trans
+      ((congrArg (fun p : BitVec 64 => s.mem.write64 p (a.readVReg64 4)) AB).trans
+        (congrArg (fun v : BitVec 64 => s.mem.write64 (fallbackOutBase s) v) AV))
+  have J : j.val=0 ∨ j.val=1 ∨ j.val=2 ∨ j.val=3 ∨ j.val=4 ∨ j.val=5 := by omega
+  rcases J with J|J|J|J|J|J
+  all_goals dsimp only; rw [J]
+  · exact ⟨Or.inl rfl,rfl,by change s.pc=s.pc+0#64; bv_omega⟩
+  · exact ⟨Or.inl rfl,rfl,rfl⟩
+  · exact ⟨Or.inl rfl,rfl,by change s.pc+4#64+4#64=_; bv_omega⟩
+  · have R : execWords (fallbackStoreWords.take 3) s=execWords [0xfc1f8124] a := rfl
+    rw [R,E]
+    refine ⟨Or.inr W,rfl,?_⟩
+    change s.pc+4#64+4#64+4#64=_
+    bv_omega
+  · have R : execWords (fallbackStoreWords.take 4) s=execWords [0xfc1f8124,0x1e270322] a := rfl
+    rw [R,exec_cons,E]
+    refine ⟨Or.inr W,rfl,?_⟩
+    change s.pc+4#64+4#64+4#64+4#64=_
+    bv_omega
+  · have R : execWords (fallbackStoreWords.take 5) s=execWords [0xfc1f8124,0x1e270322,0x1e230c42] a := rfl
+    rw [R,exec_cons,E]
+    refine ⟨Or.inr W,rfl,?_⟩
+    change s.pc+4#64+4#64+4#64+4#64+4#64=_
+    bv_omega
+
 theorem fallback_store_effect_live (s : Arm64.State)
     (h0 : s.mem.canWrite (fallbackOutBase s) 8 = true)
     (h1 : s.mem.canWrite (s.regs.read 9) 4 = true) :
