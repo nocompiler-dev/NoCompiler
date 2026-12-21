@@ -55,4 +55,12 @@ def standardVectorEntryWords : List (BitVec 32) := [
   0x4e08049e, 0x4e08041f, 0xf94033ec, 0xfd4023ec
 ]
 
+/-- Measured CV_32F direct-source dispatch. The baseline has already run
+convertTo with scale 1/16, so this path uses its converted row in place. -/
+def standardFloatSourceWords : List (BitVec 32) := [0x8b0a010c,0xaa0c03e9,0x350013d9]
+
+def standardFloatOutputWords : List (BitVec 32) := [
+  0x710055df,0x540000a1,0xf940bfe8,0xf940dbea,0xf940014a,0x9b18215b,0x340008da
+]
+
 end StereoApprox.Canonical

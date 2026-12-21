@@ -24,7 +24,8 @@ def verify(elf: pathlib.Path, caller: bool = False, core: bool = False) -> int:
         ("standardScalarWords", 0x1581C0), ("standardVectorWords", 0x15838C),
         ("standardVectorExitWords", 0x158460), ("standardScalarEntryWords", 0x1581A8),
         ("standardRowConstantsWords", 0x158158), ("standardRowAliasWords", 0x158188),
-        ("standardVectorEntryWords", 0x15835C)
+        ("standardVectorEntryWords", 0x15835C), ("standardFloatSourceWords", 0x157EBC),
+        ("standardFloatOutputWords", 0x15813C)
     ]
     if core:
         symbol = "_ZN2cv12cpu_baselineL14cvtScale16s32fEPKhmS2_mPhmNS_5Size_IiEEPv"
