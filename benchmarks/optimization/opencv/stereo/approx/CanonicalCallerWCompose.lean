@@ -247,4 +247,38 @@ theorem w_vector_scalar_exact (s : Arm64.State) (m : Fin 65536) (src : Nat → F
 
 #print axioms w_vector_scalar_exact
 
+private theorem w_vector_only_cut (s b : Arm64.State) (m : Fin 65536) (src : Nat → Fin 65536)
+    (g : Nat) (V : ExactPhase wVectorOut 8 (g+1)
+      (fun j => fastPreW (BitVec.ofNat 16 (src j).val) (BitVec.ofNat 16 m.val)) s b)
+    (pc : b.pc=0x1028c70) (equal : b.regs.read 10=b.regs.read 9)
+    (status : b.status=s.status) :
+    let t := execWords callerVectorTailWords b
+    (∀ j<8*(g+1), t.mem.read32 (wVectorOut s+BitVec.ofNat 64 (4*j))=
+      fastPreW (BitVec.ofNat 16 (src j).val) (BitVec.ofNat 16 m.val)) ∧
+    (∀ p, 32*(g+1)≤(p-wVectorOut s).toNat → t.mem.read8 p=s.mem.read8 p) ∧
+    t.pc=0x1028cd0 ∧ t.status=s.status := by
+  have A := w_vector_tail_dispatch b pc
+  rw [show callerVectorTailWords=[0xeb09015f,0x540002e0] by decide]
+  dsimp only at A
+  rw [ite_eq_left equal] at A
+  refine ⟨?_,?_,A.2.2.2.2.1,A.2.2.1.trans status⟩
+  · intro j hj; rw [A.2.1]; exact V.outputs j hj
+  · intro p hp; rw [A.2.1]; exact V.other p (by omega)
+
+theorem w_vector_only_exact (s : Arm64.State) (m : Fin 65536) (src : Nat → Fin 65536)
+    (g : Nat) (h : WVectorHead m src (g+1) s)
+    (equal : s.regs.read 10=s.regs.read 9) :
+    let t := execWords callerVectorTailWords (runN wVectorStep (g+1) s)
+    (∀ j<8*(g+1), t.mem.read32 (wVectorOut s+BitVec.ofNat 64 (4*j))=
+      fastPreW (BitVec.ofNat 16 (src j).val) (BitVec.ofNat 16 m.val)) ∧
+    (∀ p, 32*(g+1)≤(p-wVectorOut s).toNat → t.mem.read8 p=s.mem.read8 p) ∧
+    t.pc=0x1028cd0 ∧ t.status=s.status := by
+  have V := w_vector_loop_exact m src g s h
+  have E : (runN wVectorStep (g+1) s).regs.read 10=(runN wVectorStep (g+1) s).regs.read 9 := by
+    rw [V.2.2.2.2.2.1 10 (by decide) (by decide) (by decide),V.2.2.2.2.2.1 9 (by decide) (by decide) (by decide)]
+    exact equal
+  exact w_vector_only_cut s _ m src g V.1 V.2.1 E V.2.2.2.1
+
+#print axioms w_vector_only_exact
+
 end StereoApprox.Canonical
