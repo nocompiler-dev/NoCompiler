@@ -21,6 +21,12 @@ def callerVectorGuardWords : List (BitVec 32) := [
 
 def callerVectorTailWords : List (BitVec 32) := [0xeb09015f, 0x540002e0]
 
+def callerRowSourceSetupWords : List (BitVec 32) := [0xf9400aca,0xf94026c9,0xf9400129,0xa9072be9]
+
+def callerRowOutputSetupWords : List (BitVec 32) := [0xf9400b6a,0xf9402769,0x7100047f,0xf9400129,0xa9062be9,0x540009cb]
+
+def callerRowMinimumWords : List (BitVec 32) := [0xfc5c83a0]
+
 def callerWDispatchWords : List (BitVec 32) := [0x2a0303e9, 0x7100207f, 0x540000c2]
 
 def callerWSmallWords : List (BitVec 32) := [0xaa1f03ea, 0x14000032]
