@@ -1838,6 +1838,67 @@ pub(super) fn function(
                             state.regs.insert(reg, value);
                         }
                     }
+                    Instr::Ldrd {
+                        rt,
+                        rt2,
+                        mode:
+                            mode @ (AddrMode::Offset { .. }
+                            | AddrMode::PreIndex { .. }
+                            | AddrMode::PostIndex { .. }),
+                    } if (*rt < SP || *rt == LR) && (*rt2 < SP || *rt2 == LR) && rt != rt2 => {
+                        // As the Lean `loadDual`: the address once, a 4-aligned word load into
+                        // `rt`, a word load at address + 4 into `rt2`, then the writeback (the
+                        // decoder refuses a base that is either target, or sp with writeback).
+                        let (address, writeback) = memory_address(&state, &base, mode, *rt)
+                            .filter(|(_, wb)| {
+                                wb.as_ref().is_none_or(|(reg, _)| reg != rt2 && *reg != SP)
+                            })
+                            .ok_or_else(|| {
+                                error(
+                                    Rule::Profile,
+                                    p.line,
+                                    "unsupported or unknown Thumb load address",
+                                )
+                            })?;
+                        let second = address.add_const(4).ok_or_else(|| {
+                            error(Rule::Syntax, p.line, "overflow in an index expression")
+                        })?;
+                        let mut values = Vec::new();
+                        for (address, align) in [(&address, 4), (&second, 1)] {
+                            let access = Access { address, width: 4 };
+                            if memory_region(&state, &base, sig, &stack_start, access, align, false)
+                                .is_none()
+                            {
+                                return Err(error(
+                                    Rule::MemBounds,
+                                    p.line,
+                                    "load is not covered by an aligned byte range",
+                                ));
+                            }
+                            let known =
+                                read_field(&state, &base, address, 4, false).or_else(|| {
+                                    slot(address)
+                                        .and_then(|offset| state.slots.wide.get(&offset))
+                                        .cloned()
+                                });
+                            values.push(match known {
+                                Some(value) => value,
+                                None => {
+                                    let value = Lin::var(names.fresh("x"));
+                                    state.facts.splice(
+                                        0..0,
+                                        Formula::unsigned_bounds(&value, WORD).unwrap(),
+                                    );
+                                    value
+                                }
+                            });
+                        }
+                        state.regs.insert(*rt, values[0].clone());
+                        state.regs.insert(*rt2, values[1].clone());
+                        if let Some((reg, value)) = writeback {
+                            state.regs.insert(reg, value);
+                        }
+                    }
                     Instr::Strd { rt, rt2, mode }
                         if (*rt < SP || *rt == LR) && (*rt2 < SP || *rt2 == LR) =>
                     {
