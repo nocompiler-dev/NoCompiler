@@ -131,4 +131,83 @@ theorem x_vector_arithmetic (s : Arm64.State) (width start : Nat)
 
 #print axioms x_vector_arithmetic
 
+def xVectorOut (s : Arm64.State) := s.regs.read 9-16#64
+
+theorem x_vector_store (s : Arm64.State)
+    (h0 : s.mem.canWrite (xVectorOut s) 16=true)
+    (h1 : s.mem.canWrite (s.regs.read 9) 16=true) :
+    execWords [0xad3f9925] s =
+      (s.setMem ((s.mem.write128 (xVectorOut s) (s.readVReg128 5)).write128
+        (s.regs.read 9) (s.readVReg128 6))).advancePC := by
+  have H0 : s.mem.canWrite (s.regs.read 9+(-16#64)) 16=true := by
+    rw [show ∀ a : BitVec 64, a+(-16#64)=a-16#64 by intro a; bv_omega]; exact h0
+  have H1 : s.mem.canWrite (s.regs.read 9+(-16#64)+16#64) 16=true := by
+    rw [show ∀ a : BitVec 64, a+(-16#64)+16#64=a by intro a; bv_omega]; exact h1
+  change (if !(s.mem.canWrite (s.regs.read 9+(-16#64)) 16 &&
+        s.mem.canWrite (s.regs.read 9+(-16#64)+16#64) 16) then _ else _) = _
+  simp only [H0,H1,Bool.and_self,Bool.not_true,Bool.false_eq_true,ite_false]
+  change (s.setMem ((s.mem.write128 (s.regs.read 9+(-16#64)) (s.readVReg128 5)).write128
+    (s.regs.read 9+(-16#64)+16#64) (s.readVReg128 6))).advancePC = _
+  rw [show ∀ a : BitVec 64, a+(-16#64)+16#64=a by intro a; bv_omega,
+    show ∀ a : BitVec 64, a+(-16#64)=a-16#64 by intro a; bv_omega]
+  rfl
+
+#print axioms x_vector_store
+
+private theorem readLE_writeLE_in16 (M : NoCompiler.Rel.Mem) (b : Word) (V : Nat) {k : Nat} (hk : k+4 ≤ 16) :
+    readLE (writeLE M b V 16) (b + BitVec.ofNat 64 k) 4 = (V / 256^k) % 256^4 := by
+  apply NoCompiler.Rel.readLE_of_bytes
+  intro i hi
+  rw [Machine.Bytes.writeLE_apply _ _ _ (by decide)]
+  have e : (b + BitVec.ofNat 64 k + BitVec.ofNat 64 i - b).toNat = k+i := by
+    have h : b + BitVec.ofNat 64 k + BitVec.ofNat 64 i - b = BitVec.ofNat 64 (k+i) := by
+      apply BitVec.eq_of_toNat_eq; simp; omega
+    rw [h]; simp; omega
+  rw [e, ite_eq_left (by omega), Nat.div_div_eq_div_mul, ← Nat.pow_add]
+
+theorem x_vector_store_lanes (s : Arm64.State)
+    (h0 : s.mem.canWrite (xVectorOut s) 16=true)
+    (h1 : s.mem.canWrite (s.regs.read 9) 16=true)
+    (i : Nat) (hi : i<4) :
+    let t := execWords [0xad3f9925] s
+    t.mem.read32 (xVectorOut s+BitVec.ofNat 64 (4*i))=lane32 (s.readVReg128 5) i ∧
+    t.mem.read32 (s.regs.read 9+BitVec.ofNat 64 (4*i))=lane32 (s.readVReg128 6) i := by
+  rw [x_vector_store s h0 h1]
+  dsimp only
+  change ( (s.mem.write128 (xVectorOut s) (s.readVReg128 5)).write128
+    (s.regs.read 9) (s.readVReg128 6)).read32 _ = _ ∧
+    ( (s.mem.write128 (xVectorOut s) (s.readVReg128 5)).write128
+    (s.regs.read 9) (s.readVReg128 6)).read32 _ = _
+  constructor <;> apply BitVec.eq_of_toNat_eq <;> rw [← readLE_view4,view_write128,view_write128]
+  · rw [NoCompiler.Rel.readLE_writeLE_out]
+    · rw [readLE_writeLE_in16 _ _ _ (by omega : 4*i+4≤16),lane32_toNat]
+    · intro j hj
+      unfold xVectorOut
+      have E : s.regs.read 9-16#64+BitVec.ofNat 64 (4*i)+BitVec.ofNat 64 j-s.regs.read 9 =
+          BitVec.ofNat 64 (4*i+j)-16#64 := by rw [BitVec.ofNat_add]; bv_omega
+      rw [E,BitVec.toNat_sub,BitVec.toNat_ofNat]
+      have B : 4*i+j<16 := by omega
+      rw [BitVec.toNat_ofNat,Nat.mod_eq_of_lt (show 4*i+j<2^64 by omega)]
+      omega
+  · rw [readLE_writeLE_in16 _ _ _ (by omega : 4*i+4≤16),lane32_toNat]
+
+#print axioms x_vector_store_lanes
+
+theorem x_vector_store_other (s : Arm64.State)
+    (h0 : s.mem.canWrite (xVectorOut s) 16=true)
+    (h1 : s.mem.canWrite (s.regs.read 9) 16=true)
+    (p : BitVec 64) (hp : 32≤(p-xVectorOut s).toNat) :
+    (execWords [0xad3f9925] s).mem.read8 p=s.mem.read8 p := by
+  rw [x_vector_store s h0 h1]
+  change view (((s.mem.write128 (xVectorOut s) (s.readVReg128 5)).write128
+    (s.regs.read 9) (s.readVReg128 6))) p=view s.mem p
+  rw [view_write128,view_write128,NoCompiler.writeLE_other,NoCompiler.writeLE_other]
+  · omega
+  · have E : p-s.regs.read 9=(p-xVectorOut s)-16#64 := by unfold xVectorOut; bv_omega
+    rw [E,BitVec.toNat_sub,BitVec.toNat_ofNat]
+    have H := (p-xVectorOut s).isLt
+    omega
+
+#print axioms x_vector_store_other
+
 end StereoApprox.Canonical
