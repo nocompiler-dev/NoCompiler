@@ -285,4 +285,43 @@ theorem fast_mixed_row_exact (width height : Fin 2593) (y : Fin 2592)
   rw [← A]
   exact ⟨H.1,fun p hp => (H.2 p hp).trans (congrArg (fun mem : Memory => mem.read8 p) (row_entry64_mem g s))⟩
 
+theorem fast_vector_only_row_exact (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (s : Arm64.State)
+    (h : FastKernelEntry width height y src m s) (hg : 0<width.val/4) (hn : width.val%4=0) :
+    let g := width.val/4
+    let a := rowEntry64 g s
+    let t := rowTransition64 g 0 (runN vectorLeft g a)
+    (∀ j<3*width.val, t.mem.read32 (s.regs.read 2+BitVec.ofNat 64 (4*j))=
+      fastPreWord width height y m src 0 j) ∧
+    (∀ p, 12*width.val ≤ (p-s.regs.read 2).toNat → t.mem.read8 p=s.mem.read8 p) ∧
+    t.pc=0x10684 := by
+  let g := width.val/4
+  let a := rowEntry64 g s
+  let v := runN vectorLeft g a
+  let t := rowTransition64 g 0 v
+  have H := fast_vector_entry width height y src m s h hg
+  have E := fast_vector_exit_abi width height y src m s h hg
+  have A := fast_vector_suffix_admitted width height y src m 0 g a (by omega) H
+  have F := exact_phase vectorLeft vBase 12 g _ a (by have := width.isLt; omega)
+    (fast_vector_trace width height y src m 0 g a A)
+  have B : vBase a=s.regs.read 2 := (row_entry64_vector_regs g s (by omega)).1
+  have M := transition64_mem g 0 v
+  have eq : v.regs.read 9=v.regs.read 8 := by
+    rw [E.2.2.2.2.2.1,E.2.2.2.2.1,show 4*(width.val/4)=width.val by omega]
+  have pc : t.pc=0x10684 := by
+    unfold t rowTransition64
+    rw [ite_eq_left rfl,ite_eq_right (show g≠0 by omega)]
+    rw [(vector_exit64 v).1,ite_eq_left eq,E.1]
+    rfl
+  refine ⟨?_,?_,pc⟩
+  · intro j hj
+    change t.mem.read32 _=_
+    rw [M,← B]
+    exact F.outputs j (by omega)
+  · intro p hp
+    change t.mem.read8 p=_
+    rw [M]
+    exact (F.other p (by rw [B]; exact (by omega : 4*12*g ≤ (p-s.regs.read 2).toNat))).trans
+      (congrArg (fun mem : Memory => mem.read8 p) (row_entry64_mem g s))
+
 end StereoApprox.Canonical
