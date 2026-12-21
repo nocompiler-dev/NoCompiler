@@ -182,6 +182,73 @@ theorem caller_fallback_pointer_setup (s : Arm64.State) (pc : s.pc=0x1028ec8#64)
     rw [ite_eq_right h11,ite_eq_right h10,ite_eq_right h10,ite_eq_right h11,
       ite_eq_right h9,ite_eq_right h9,ite_eq_right h8]
 
+theorem caller_return_prefix_frame (s : State)
+    (hr : s.mem.canRead (s.regs.read 22+12#64) 4=true) (j : Fin 2) :
+    let t := execWords (callerReturnWords.take j.val) s
+    t.mem=s.mem ∧ t.status=s.status ∧ t.pc=s.pc+BitVec.ofNat 64 (4*j.val) := by
+  have J : j.val=0 ∨ j.val=1 := by omega
+  rcases J with J|J
+  · rw [J]; exact ⟨rfl,rfl,by change s.pc=s.pc+0#64; bv_omega⟩
+  · rw [J]
+    have E : execWords [0xb9400ec3] s=(s.writeReg32 (.gpr 3) (s.mem.read32 (s.regs.read 22+12#64))).advancePC := by
+      change (if !(s.mem.canRead (s.regs.read 22+12#64) 4) then s.setStatus (.Exception "permission fault") else
+        (s.writeReg .W32 (.gpr 3) ((s.mem.read32 (s.regs.read 22+12#64)).zeroExtend 64)).advancePC)=_
+      simp only [hr,Bool.not_true,Bool.false_eq_true,ite_false]
+      simp [State.writeReg,State.writeReg32]
+    rw [show callerReturnWords.take 1=[0xb9400ec3] by decide,E]
+    exact ⟨rfl,rfl,rfl⟩
+
+theorem fallback_fp_prefix_frame (s : State) (ha : s.spAligned=true)
+    (hmin : s.mem.canRead (s.regs.read 29+(-56#64)) 8=true)
+    (hy : s.mem.canRead (s.sp+128#64) 16=true) (j : Fin 4) :
+    let t := execWords (((callerFallbackSetupWords.drop 2).take 3).take j.val) s
+    t.mem=s.mem ∧ t.status=s.status ∧ t.pc=s.pc+BitVec.ofNat 64 (4*j.val) := by
+  let a := (s.writeVReg64 0 (s.mem.read64 (s.regs.read 29+(-56#64)))).advancePC
+  have A : execWords [0xfc5c83a0] s=a := fallback_setup_min_load s hmin
+  have B := fallback_setup_y_load a ha hy
+  have J : j.val=0 ∨ j.val=1 ∨ j.val=2 ∨ j.val=3 := by omega
+  rcases J with J|J|J|J
+  all_goals dsimp only; rw [J]
+  · exact ⟨rfl,rfl,by change s.pc=s.pc+0#64; bv_omega⟩
+  · rw [show ((callerFallbackSetupWords.drop 2).take 3).take 1=[0xfc5c83a0] by decide,A]
+    exact ⟨rfl,rfl,rfl⟩
+  · rw [show ((callerFallbackSetupWords.drop 2).take 3).take 2=[0xfc5c83a0,0x3dc023e1] by decide,exec_cons,A,B]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64=_; bv_omega⟩
+  · rw [show ((callerFallbackSetupWords.drop 2).take 3).take 3=[0xfc5c83a0,0x3dc023e1,0x1e22c021] by decide,exec_cons,A,exec_cons,B]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64+4#64=_; bv_omega⟩
+
+theorem fallback_pointer_prefix_frame (s : State)
+    (ha : s.spAligned=true) (h0 : s.mem.canRead (s.sp+88#64) 8=true)
+    (h1 : s.mem.canRead (s.sp+112#64) 8=true) (h2 : s.mem.canRead (s.sp+120#64) 8=true)
+    (j : Fin 7) :
+    let t := execWords ((callerFallbackSetupWords.drop 5).take j.val) s
+    t.mem=s.mem ∧ t.status=s.status ∧ t.pc=s.pc+BitVec.ofNat 64 (4*j.val) := by
+  let a := (s.writeReg32 (.gpr 8) ((s.regs.read 3).truncate 32)).advancePC
+  let b := (a.writeReg64 (.gpr 9) (s.mem.read64 (s.sp+88#64))).advancePC
+  let c := (b.writeReg64 (.gpr 9) (s.mem.read64 (s.sp+88#64)+8#64)).advancePC
+  let d := ((c.writeReg64 (.gpr 11) (s.mem.read64 (s.sp+112#64))).writeReg64
+    (.gpr 10) (s.mem.read64 (s.sp+120#64))).advancePC
+  have A : execWords [0x2a0303e8] s=a := fallback_count_move s
+  have B : execWords [0xf9402fe9] a=b := fallback_output_load a ha h0
+  have C : execWords [0x91002129] b=c := fallback_output_offset b
+  have D : execWords [0xa9472beb] c=d := fallback_source_pair c ha h1 h2
+  have J : j.val=0 ∨ j.val=1 ∨ j.val=2 ∨ j.val=3 ∨ j.val=4 ∨ j.val=5 ∨ j.val=6 := by omega
+  rcases J with J|J|J|J|J|J|J
+  all_goals dsimp only; rw [J]
+  · exact ⟨rfl,rfl,by change s.pc=s.pc+0#64; bv_omega⟩
+  · rw [show (callerFallbackSetupWords.drop 5).take 1=[0x2a0303e8] by decide,A]
+    exact ⟨rfl,rfl,by change s.pc+4#64=_; bv_omega⟩
+  · rw [show (callerFallbackSetupWords.drop 5).take 2=[0x2a0303e8,0xf9402fe9] by decide,exec_cons,A,B]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64=_; bv_omega⟩
+  · rw [show (callerFallbackSetupWords.drop 5).take 3=[0x2a0303e8,0xf9402fe9,0x91002129] by decide,exec_cons,A,exec_cons,B,C]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64+4#64=_; bv_omega⟩
+  · rw [show (callerFallbackSetupWords.drop 5).take 4=[0x2a0303e8,0xf9402fe9,0x91002129,0xa9472beb] by decide,exec_cons,A,exec_cons,B,exec_cons,C,D]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64+4#64+4#64=_; bv_omega⟩
+  · rw [show (callerFallbackSetupWords.drop 5).take 5=[0x2a0303e8,0xf9402fe9,0x91002129,0xa9472beb,0x9b1c296a] by decide,exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64+4#64+4#64+4#64=_; bv_omega⟩
+  · rw [show (callerFallbackSetupWords.drop 5).take 6=[0x2a0303e8,0xf9402fe9,0x91002129,0xa9472beb,0x9b1c296a,0xaa1303eb] by decide,exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64+4#64+4#64+4#64+4#64=_; bv_omega⟩
+
 /-- Readability contract at the actual FP64 return PC. -/
 structure CallerFallbackSetupMemory (s : Arm64.State) : Prop where
   aligned : s.spAligned=true
