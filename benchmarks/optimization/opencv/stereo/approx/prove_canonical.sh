@@ -19,6 +19,6 @@ for module in ProjectionBounds RowLanes RowBody RowStore RowVector RowScalar Row
     CanonicalVectorLanes CanonicalVectorFrame CanonicalVectorBody CanonicalVectorInput CanonicalVectorStore \
     CanonicalVectorPost CanonicalVectorFinal CanonicalVectorDots CanonicalVectorPixel CanonicalVectorMachine \
     CanonicalVectorControl CanonicalVectorRun CanonicalCompose CanonicalFastRun CanonicalCallerELF CanonicalCallerFallback \
-    CanonicalCallerStore CanonicalCallerGuard CanonicalCallerMinBranch CanonicalCallerRangeBranch CanonicalCallerReplace CanonicalConvert CanonicalCallerDispatch CanonicalCallerAdvance CanonicalCallerLoop CanonicalCallerTrace CanonicalRowExact; do
+    CanonicalCallerStore CanonicalCallerGuard CanonicalCallerW CanonicalCallerMinBranch CanonicalCallerRangeBranch CanonicalCallerReplace CanonicalConvert CanonicalCallerDispatch CanonicalCallerAdvance CanonicalCallerLoop CanonicalCallerTrace CanonicalRowExact; do
     lean "+$toolchain" -o "$cache/$module.olean" "$here/$module.lean"
 done
