@@ -22,7 +22,9 @@ def verify(elf: pathlib.Path, caller: bool = False, core: bool = False) -> int:
         ("callerVectorTailWords", 0x1028C70), ("callerWDispatchWords", 0x1028BA0), ("callerWSmallWords", 0x1028BAC), ("callerWVectorSetupWords", 0x1028BC0), ("callerScalarSetupWords", 0x1028C78), ("callerXAxisCenterWords", 0x1028A10), ("callerXDispatchWords", 0x1028A14), ("callerXSmallWords", 0x1028A1C), ("callerXVectorSetupWords", 0x1028A34), ("callerXIndexConstant", 0x1002530), ("callerXVectorWords", 0x1028A60), ("callerXVectorTailWords", 0x1028A88), ("callerXScalarPadWords", 0x1028A90), ("callerXScalarWords", 0x1028AA0), ("callerYSetupWords", 0x1028CD0), ("callerCallWords", 0x1028D28)
     ] if caller else [
         ("standardScalarWords", 0x1581C0), ("standardVectorWords", 0x15838C),
-        ("standardVectorExitWords", 0x158460), ("standardScalarEntryWords", 0x1581A8)
+        ("standardVectorExitWords", 0x158460), ("standardScalarEntryWords", 0x1581A8),
+        ("standardRowConstantsWords", 0x158158), ("standardRowAliasWords", 0x158188),
+        ("standardVectorEntryWords", 0x15835C)
     ]
     if core:
         symbol = "_ZN2cv12cpu_baselineL14cvtScale16s32fEPKhmS2_mPhmNS_5Size_IiEEPv"

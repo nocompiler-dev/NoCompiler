@@ -37,4 +37,22 @@ def standardVectorWords : List (BitVec 32) := [
 def standardVectorExitWords : List (BitVec 32) := [0xf94033ea,0xeb1c015f,0x1e6e1009,0x54fff000,0x17ffff4f]
 def standardScalarEntryWords : List (BitVec 32) := [0xaa1f03ea,0x5280018b,0x9bab6d4b,0x9100116b,0xd503201f,0xd503201f]
 
+/-- Reference row preparation from the positive-width row branch. -/
+def standardRowConstantsWords : List (BitVec 32) := [
+  0x1e630300, 0x6d4e0be1, 0x6d4f13e3, 0x6d501be5,
+  0x6d5143e7, 0x6d524bf1, 0x6d5353f3, 0x6d545bf5,
+  0x6d5563f7, 0x7100075f, 0xfd4063f9, 0x54000120
+]
+
+def standardRowAliasWords : List (BitVec 32) := [
+  0xf94037ea, 0x8b0a012a, 0xeb0a037f, 0x54000e42,
+  0xf9402fea, 0x8b0a036a, 0xeb0a013f, 0x54000dc2
+]
+
+def standardVectorEntryWords : List (BitVec 32) := [
+  0x4e08069b, 0x4e08071a, 0xad056ffa, 0xaa0903ea,
+  0x4e08073a, 0x3d8027fa, 0x4e08061d, 0xaa1b03eb,
+  0x4e08049e, 0x4e08041f, 0xf94033ec, 0xfd4023ec
+]
+
 end StereoApprox.Canonical
