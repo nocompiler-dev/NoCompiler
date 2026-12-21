@@ -398,4 +398,70 @@ theorem reference_vector_entry_suffix (s : Arm64.State) (width height : Fin 2593
     rw [sp,r11]
     exact M.stackSeparate off ho k hk i hi
 
+/-- The setup also preserves the scalar-tail constants and all its converted
+input bytes that are separated from the broadcast scratch region. -/
+theorem reference_vector_entry_tail (s : Arm64.State) (width height : Fin 2593)
+    (y : Fin 2592) (m : Fin 65536) (src : Nat → Fin 65536) (g n : Nat)
+    (Q : ScalarTailConstants s width height y m)
+    (M : ReferenceVectorEntryMemory s src g)
+    (tail : ScalarTailMemory s src g n (s.regs.read 27))
+    (sep : ∀ j<n, ∀ i<4, 48≤(s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j))+
+      BitVec.ofNat 64 i-(s.sp+144#64)).toNat) :
+    let a := execWords standardVectorEntryWords s
+    ScalarTailConstants a width height y m ∧ ScalarTailMemory a src g n (standardVectorBase a) := by
+  have E := reference_vector_entry_effect s M.stackAligned (M.scratchWrite 160 (by decide))
+    (M.scratchWrite 176 (by decide)) (M.scratchWrite 144 (by decide)) M.countRead M.indexRead
+  dsimp only
+  rw [E]
+  have F := reference_vector_entry_frame s
+  obtain ⟨r10,r11,r12,v12,v29,v30,v31,mem,sp,PC,status,regs,simd⟩ := F
+  have base : standardVectorBase (referenceVectorEntryModel s)=s.regs.read 27 := r11
+  have source : (referenceVectorEntryModel s).regs.read 9=s.regs.read 9 :=
+    regs 9 (by decide) (by decide) (by decide)
+  have mono := reference_vector_stack_mono s
+  constructor
+  · constructor
+    · rw [simd 0 (by decide)]; exact Q.y
+    · rw [simd 8 (by decide)]; exact Q.q0
+    · rw [simd 1 (by decide)]; exact Q.q00
+    · rw [simd 2 (by decide)]; exact Q.q01
+    · rw [simd 3 (by decide)]; exact Q.q02
+    · rw [simd 4 (by decide)]; exact Q.q03
+    · rw [simd 5 (by decide)]; exact Q.q10
+    · rw [simd 6 (by decide)]; exact Q.q11
+    · rw [simd 7 (by decide)]; exact Q.q12
+    · rw [simd 16 (by decide)]; exact Q.q13
+    · rw [simd 17 (by decide)]; exact Q.q20
+    · rw [simd 18 (by decide)]; exact Q.q21
+    · rw [simd 19 (by decide)]; exact Q.q22
+    · rw [simd 20 (by decide)]; exact Q.q23
+    · rw [simd 21 (by decide)]; exact Q.q30
+    · rw [simd 22 (by decide)]; exact Q.q31
+    · rw [simd 23 (by decide)]; exact Q.q32
+    · rw [simd 24 (by decide)]; exact Q.q33
+    · rw [simd 25 (by decide)]; exact Q.minimum
+    · rw [regs 16 (by decide) (by decide) (by decide)]; exact Q.epsilon
+    · rw [regs 17 (by decide) (by decide) (by decide)]; exact Q.bigZ
+  · constructor
+    · intro j hj
+      rw [source,mem]
+      have H : (referenceVectorStack s).read32 (s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j)))=
+        s.mem.read32 (s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j))) := by
+        apply read32_preserved
+        intro i hi
+        exact reference_vector_stack_other s _ (sep j hj i hi)
+      rw [H]; exact tail.source j hj
+    · intro j hj
+      rw [source,mem]
+      exact reference_mem_read_mono mono _ _ (tail.reads j hj)
+    · intro j hj k hk
+      rw [base,mem,reference_mem_write_mono mono]
+      exact tail.writes j hj k hk
+    · intro j hj i hi
+      rw [source,base]
+      exact tail.vectorSeparate j hj i hi
+    · intro j hj k hk i hi
+      rw [source,base]
+      exact tail.scalarSeparate j hj k hk i hi
+
 end StereoApprox.Canonical
