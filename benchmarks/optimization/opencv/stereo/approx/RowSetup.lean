@@ -587,4 +587,53 @@ theorem row_entry64_short_regs (s : Arm64.State) :
   · change c.readVReg64 1=_
     rw [CV,B.2.2.2,AV]
 
+/-- Neither measured entry path changes the callee-saved GPRs (or LR). -/
+theorem row_entry64_callee_regs (g : Nat) (s : Arm64.State) (r : BitVec 5)
+    (hr : 19≤r.toNat) : (rowEntry64 g s).regs.read r=s.regs.read r := by
+  let a := execWords (row64Words.take 2) s
+  let b := execWords widenPrefix64 a
+  let c := execWords [0x7100107f,0x54000062] b
+  have A := guard64_regs s
+  have BR : b.regs.read r=s.regs.read r := by
+    have h8 : r≠8 := by intro e; subst r; contradiction
+    change (if r=8 then _ else a.regs.read r)=_
+    rw [ite_eq_right h8,A]
+  have CR : c.regs=b.regs := by
+    change (execWords [0x7100107f,0x54000062] b).regs=b.regs
+    rw [exec_cons,cmp_four_effect]
+    let q := (b.setPState (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2).advancePC
+    change (if ConditionHolds .CS (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2
+      then q.setPC (q.pc+12#64) else q.advancePC).regs=b.regs
+    split <;> rfl
+  have h9 : r≠9 := by intro e; subst r; contradiction
+  have h10 : r≠10 := by intro e; subst r; contradiction
+  have h11 : r≠11 := by intro e; subst r; contradiction
+  have h12 : r≠12 := by intro e; subst r; contradiction
+  have h13 : r≠13 := by intro e; subst r; contradiction
+  unfold rowEntry64
+  split
+  · change (if r=9 then _ else c.regs.read r)=_
+    rw [ite_eq_right h9,CR]; exact BR
+  · change (if r=13 then _ else if r=12 then _ else if r=11 then _ else if r=10 then _ else if r=9 then _ else c.regs.read r)=_
+    rw [ite_eq_right h13,ite_eq_right h12,ite_eq_right h11,ite_eq_right h10,ite_eq_right h9,CR]
+    exact BR
+
+theorem transition64_callee_regs (g n : Nat) (s : Arm64.State) (r : BitVec 5)
+    (hr : 19≤r.toNat) : (rowTransition64 g n s).regs.read r=s.regs.read r := by
+  let q := if g=0 then s else execWords ((row64Words.drop 38).take 2) s
+  have Q : q.regs=s.regs := by
+    unfold q
+    split
+    · rfl
+    · exact vector_exit64_regs s
+  have h8 : r≠8 := by intro e; subst r; contradiction
+  have h10 : r≠10 := by intro e; subst r; contradiction
+  have h11 : r≠11 := by intro e; subst r; contradiction
+  have h12 : r≠12 := by intro e; subst r; contradiction
+  change (if n=0 then q else execWords tailSetup64 q).regs.read r=_
+  split
+  · rw [Q]
+  · change (if r=8 then _ else if r=12 then _ else if r=11 then _ else if r=10 then _ else if r=11 then _ else if r=10 then _ else q.regs.read r)=_
+    rw [ite_eq_right h8,ite_eq_right h12,ite_eq_right h11,ite_eq_right h10,ite_eq_right h11,ite_eq_right h10,Q]
+
 end StereoApprox.Row
