@@ -275,4 +275,30 @@ theorem fallback_body_live (s : Arm64.State) (width height : Fin 2593) (x y : Fi
     (H.2.2.2.2 13 (by decide)).trans (L.2.2.1.trans (B 13 (by decide) (by decide) (by decide))),
     (H.2.2.2.2 14 (by decide)).trans (L.2.2.2.trans (B 14 (by decide) (by decide) (by decide)))⟩
 
+/-- The full replacement body preserves permissions for all future loop accesses. -/
+theorem fallback_body_permissions (s : Arm64.State) (width height : Fin 2593) (x y : Fin 2592)
+    (d m : Fin 65536) (h : FallbackHead s width height x y d m) :
+    let t := execWords callerFallbackWords s
+    (∀ p n, s.mem.canRead p n = true → t.mem.canRead p n = true) ∧
+    (∀ p n, t.mem.canWrite p n = s.mem.canWrite p n) := by
+  let b := execWords (callerFallbackDenominatorWords++[0xbd400164]) s
+  let c := execWords fallbackArithmeticWords b
+  have P := fallback_prefix s width height x y d m h
+  have A := fallback_arithmetic_frame b
+  have base : fallbackOutBase c=fallbackOutBase b := by unfold fallbackOutBase; rw [A.1]
+  have hc0 : c.mem.canWrite (fallbackOutBase c) 8=true := by rw [A.2.1,base]; exact P.1.ho0
+  have hc1 : c.mem.canWrite (c.regs.read 9) 4=true := by rw [A.2.1,A.1]; exact P.1.ho1
+  have H := fallback_store_effect c hc0 hc1
+  have M : c.mem=s.mem := A.2.1.trans P.2.2
+  dsimp only
+  rw [show callerFallbackWords =
+    (callerFallbackDenominatorWords++[0xbd400164])++(fallbackArithmeticWords++fallbackStoreWords) by decide,
+    exec_append,exec_append]
+  change (∀ p n, s.mem.canRead p n = true →
+      (execWords fallbackStoreWords c).mem.canRead p n = true) ∧
+    (∀ p n, (execWords fallbackStoreWords c).mem.canWrite p n = s.mem.canWrite p n)
+  rw [H.1]
+  exact ⟨fun p n hr => fallback_stored_readable c p n (by rw [M]; exact hr),
+    fun p n => (fallback_stored_writable c p n).trans (congrArg (fun mem => mem.canWrite p n) M)⟩
+
 end StereoApprox.Canonical
