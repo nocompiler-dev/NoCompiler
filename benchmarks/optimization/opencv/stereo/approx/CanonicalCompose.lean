@@ -1,4 +1,4 @@
-import CanonicalVectorRun
+import CanonicalReferenceVectorSetup
 
 namespace StereoApprox.Canonical
 open Arm64 StereoApprox.Row
@@ -211,5 +211,48 @@ theorem standard_scalar_only_row (width height : Fin 2593) (y : Fin 2592) (m : F
   · intro p hp
     rw [←B] at hp
     exact (F.other p (by omega)).trans (congrArg (fun mem => mem.read8 p) D.2.2.1)
+
+/-- The actual vector-only row from PC 0x15835c, including its three stack
+stores, counted projection, and final width-equality branch. -/
+theorem standard_vector_only_from_setup (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (g : Nat) (s : Arm64.State)
+    (hg : 0<g) (hs : 2*g=width.val) (pc : s.pc=0x15835c#64)
+    (hwidth : s.regs.read 28=BitVec.ofNat 64 width.val)
+    (Q : ScalarTailConstants s width height y m)
+    (M : ReferenceVectorEntryMemory s src g)
+    (sep : ∀ i<8, 24*g≤(s.sp+96#64+BitVec.ofNat 64 i-s.regs.read 27).toNat) :
+    let a := execWords standardVectorEntryWords s
+    let b := runN standardVectorStep g a
+    let f := execWords (standardVectorExitWords.take 4) b
+    (∀ j<3*width.val, f.mem.read32 (s.regs.read 27+BitVec.ofNat 64 (4*j)) =
+      rowWord width height y m src 0 j) ∧
+    (∀ p, 12*width.val≤(p-s.regs.read 27).toNat →
+      48≤(p-(s.sp+144#64)).toNat → f.mem.read8 p=s.mem.read8 p) ∧
+    f.pc=0x15826c#64 := by
+  have E := reference_vector_entry_effect s M.stackAligned (M.scratchWrite 160 (by decide))
+    (M.scratchWrite 176 (by decide)) (M.scratchWrite 144 (by decide)) M.countRead M.indexRead
+  have H := reference_vector_entry_suffix s width height y m src g pc Q M
+  let a := execWords standardVectorEntryWords s
+  have EA : a=referenceVectorEntryModel s := E
+  have F := reference_vector_entry_frame s
+  obtain ⟨r10,r11,r12,v12,v29,v30,v31,memFrame,spFrame,PC,status,regs,simd⟩ := F
+  have base : standardVectorBase a=s.regs.read 27 := by unfold standardVectorBase; rw [EA]; exact r11
+  have sp : a.sp=s.sp := by rw [EA]; exact spFrame
+  have mem : a.mem=referenceVectorStack s := by rw [EA]; exact memFrame
+  have widthReg : a.regs.read 28=BitVec.ofNat 64 width.val := by
+    rw [EA,regs 28 (by decide) (by decide) (by decide),hwidth]
+  have R : a.mem.canRead (a.sp+96#64) 8=true := by
+    rw [sp,mem]
+    exact reference_mem_read_mono (reference_vector_stack_mono s) _ _ M.countRead
+  have count : a.mem.read64 (a.sp+96#64)=BitVec.ofNat 64 (2*g) := by
+    rw [sp,mem]
+    exact (reference_vector_stack_count s).trans M.count
+  have S := standard_vector_only_row width height y m src g a hg hs H widthReg R count
+    (by rw [sp,base]; exact sep)
+  dsimp only
+  refine ⟨?_,?_,S.2.2⟩
+  · intro j hj; rw [←base]; exact S.1 j hj
+  · intro p hp hscratch
+    exact (S.2.1 p (by rw [base]; exact hp)).trans (by rw [mem]; exact reference_vector_stack_other s p hscratch)
 
 end StereoApprox.Canonical

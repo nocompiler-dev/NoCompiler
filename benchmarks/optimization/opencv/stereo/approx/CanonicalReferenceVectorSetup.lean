@@ -248,6 +248,10 @@ private theorem reference_stack_read64_preserved (s : Arm64.State) (off : Nat)
   rw [H 0 (by decide),H 1 (by decide),H 2 (by decide),H 3 (by decide),H 4 (by decide),
     H 5 (by decide),H 6 (by decide),H 7 (by decide)]
 
+theorem reference_vector_stack_count (s : Arm64.State) :
+    (referenceVectorStack s).read64 (s.sp+96#64)=s.mem.read64 (s.sp+96#64) :=
+  reference_stack_read64_preserved s 96 (by decide)
+
 /-- Exact projection of the modeled entry state onto its loop registers
 and live scalar constants. -/
 theorem reference_vector_entry_frame (s : Arm64.State) :
