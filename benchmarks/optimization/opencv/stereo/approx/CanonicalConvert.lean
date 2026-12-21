@@ -9,6 +9,8 @@ set_option maxRecDepth 10000
 /-! Measured cv::cpu_baseline::cvtScale16s32f arithmetic. The actual
 conversion uses FMA with the caller's float scale and positive-zero bias. -/
 def convertScalarWords : List (BitVec 32) := [0x1e2201e4,0x1f000484]
+def convertScalarLoopWords : List (BitVec 32) := [0x78f2780f, 0x1e2201e4, 0x1f000484, 0xbc327884, 0x91000652, 0xeb12017f, 0x54ffff41]
+
 def convertVectorWords : List (BitVec 32) := [0x0f10a485,0x4e21d8a5,0x4f10a484,0x4e21d884,
   0x4ea21c46,0x4ea21c47,0x4f8010a6,0x4f801087]
 

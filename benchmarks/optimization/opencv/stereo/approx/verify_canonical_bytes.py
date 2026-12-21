@@ -28,7 +28,7 @@ def verify(elf: pathlib.Path, caller: bool = False, core: bool = False) -> int:
         symbol = "_ZN2cv12cpu_baselineL14cvtScale16s32fEPKhmS2_mPhmNS_5Size_IiEEPv"
         address_size = (0x141560, 0x1E8)
         digest = "15e972173675ba589ae49ee8ac83355c8f8b8535ed05e945b8b9fdb6b0b7979e"
-        regions = [("convertScalarWords", 0x141728), ("convertVectorWords", 0x1415D8)]
+        regions = [("convertScalarWords", 0x141728), ("convertVectorWords", 0x1415D8), ("convertScalarLoopWords", 0x141724)]
     data = elf.read_bytes()
     if data[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<H", data, 18)[0] != 183:
         raise ValueError("expected little-endian AArch64 ELF64")
