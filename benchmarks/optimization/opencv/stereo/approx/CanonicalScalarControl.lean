@@ -98,4 +98,24 @@ theorem scalar_iteration_pixel (s : Arm64.State) (width height : Fin 2593) (x y 
     rfl
   · intro a ha; rw [C.2.1]; exact B.2.2.2.2 a ha
 
+/-- Scalar control does not modify any SIMD register. -/
+theorem scalar_control_live (s : Arm64.State) (r : BitVec 5) :
+    (execWords standardScalarControl s).readVReg64 r=s.readVReg64 r := by
+  rw [show standardScalarControl = [0x9100054a,0xeb0a039f,0x9100316b,0x54fffac1] by decide,
+    exec_cons,increment_index,exec_cons,compare_index,exec_cons,increment_output,branch_next]
+  split <;> rfl
+
+theorem scalar_iteration_live (s : Arm64.State) (width height : Fin 2593)
+    (x y : Fin 2592) (d m : Fin 65536) (h : StandardScalarHead s width height x y d m) :
+    let f := execWords standardScalarWords s
+    (∀ r : BitVec 5, r≠26 → r≠27 → r≠28 → r≠29 → r≠30 → f.readVReg64 r=s.readVReg64 r) ∧
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem f.mem := by
+  let b := execWords standardScalarBlock s
+  have B := standard_scalar_block_live s width height x y d m h
+  have C := scalar_control_effect b
+  dsimp only
+  rw [show standardScalarWords = standardScalarBlock ++ standardScalarControl by decide,exec_append]
+  exact ⟨fun r a b' c d' e => (scalar_control_live b r).trans (B.1 r a b' c d' e),
+    by rw [C.2.1]; exact B.2⟩
+
 end StereoApprox.Canonical

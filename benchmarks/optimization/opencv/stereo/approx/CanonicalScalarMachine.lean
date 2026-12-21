@@ -132,4 +132,39 @@ theorem standard_scalar_block_pixel (s : Arm64.State) (width height : Fin 2593) 
     rw [um] at H
     exact H
 
+/-- Reference scalar block preserves all canonical Q inputs and memory permissions. -/
+theorem standard_scalar_block_live (s : Arm64.State) (width height : Fin 2593)
+    (x y : Fin 2592) (d m : Fin 65536) (h : StandardScalarHead s width height x y d m) :
+    let f := execWords standardScalarBlock s
+    (∀ r : BitVec 5, r≠26 → r≠27 → r≠28 → r≠29 → r≠30 → f.readVReg64 r=s.readVReg64 r) ∧
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem f.mem := by
+  let a := execWords scalarInputWords s
+  let b := execWords dotWords a
+  let t := execWords scaleWords b
+  let u := execWords minimumCompareWords t
+  have A := scalar_input s h.inputReadable
+  have B := dot_frame a
+  have T := scale_frame b
+  have U := scalar_compare t
+  have ur : u.regs=s.regs := U.2.2.2.2.1.trans (T.2.1.trans (B.2.1.trans A.2.2.2.1))
+  have um : u.mem=s.mem := U.2.2.2.2.2.1.trans (T.1.trans (B.1.trans A.2.2.1))
+  have out0 : u.mem.canWrite (scalarOutBase u) 4=true := by unfold scalarOutBase; rw [um,ur]; exact h.outX
+  have out1 : u.mem.canWrite (u.regs.read 11) 4=true := by rw [um,ur]; exact h.outY
+  have out2 : u.mem.canWrite (u.regs.read 11+4#64) 4=true := by rw [um,ur]; exact h.outZ
+  have F := standard_scalar_store_effect u out0 out1 out2
+  dsimp only
+  rw [scalar_block_measured,exec_append,exec_append,exec_append,exec_append]
+  change (∀ r : BitVec 5, r≠26 → r≠27 → r≠28 → r≠29 → r≠30 →
+    (execWords standardScalarStoreWords u).readVReg64 r=s.readVReg64 r) ∧ _
+  constructor
+  · intro r h26 h27 h28 h29 h30
+    exact (standard_scalar_store_live u out0 out1 out2 r h26).trans
+      ((scalar_compare_live t r h26 h29 h30).trans
+        ((preserve64 b t r (T.2.2.2 r h27 h28 h29 h30)).trans
+          ((preserve64 a b r (B.2.2.2 r h27 h28 h29 h30)).trans
+            (preserve64 s a r (A.2.2.2.2.2 r h26 h27)))))
+  · change NoCompiler.ISA.AArch64.Typed.MemMono s.mem (execWords standardScalarStoreWords u).mem
+    rw [F.1,← um]
+    exact standard_stored_mono u
+
 end StereoApprox.Canonical
