@@ -352,4 +352,49 @@ theorem scalar_iteration_near (l r : Arm64.State) (h : ScalarContract l r) :
   rw [exec_append, exec_append, scalar64_control_effect, scalar32_control_effect]
   exact scalar_block_near l r h c hc
 
+private theorem counted_simd_frame (s : Arm64.State) (r : BitVec 5) (delta offset : BitVec 64) :
+    (countedResult s r delta offset).vregs=s.vregs := by
+  unfold countedResult
+  split <;> rfl
+
+theorem vector64_iteration_fallback_live (s : Arm64.State) (j : BitVec 5) (hj : j=13 ∨ j=14)
+    (hw : s.mem.canRead (s.regs.read 10) 16=true) (hx : s.mem.canRead (s.regs.read 11) 16=true)
+    (ho : s.mem.canWrite (s.regs.read 12) 48=true) :
+    (execWords vector64Iteration s).readVReg128 j=s.readVReg128 j := by
+  let t := execWords vector64Body s
+  have ht := vector64_body_frame s hw hx
+  have hreg : t.regs.read 12=s.regs.read 12 :=
+    (congrArg (fun f : RegFile => f.read 12) ht.2.1).trans (by rfl)
+  have hp : t.mem.canWrite (t.regs.read 12) 48=true := by rw [ht.1,hreg]; exact ho
+  have hf := vector_store_frame t hp
+  rw [vector64Iteration,exec_append,vector64_control_effect]
+  have C := counted_simd_frame (execWords vector64Block s) 13 4 (-88#64)
+  change (countedResult (execWords vector64Block s) 13 4 (-88#64)).vregs.read j=_
+  rw [C]
+  change (execWords vector64Block s).readVReg128 j=_
+  rw [show vector64Block=vector64Body ++ [0x4c9f4985] by decide,exec_append]
+  exact (congrArg (fun f : VRegFile => f.read j) hf.2.2.2.1).trans
+    (vector64_body_live_with_fallback s j (by rcases hj with h|h <;> simp [h]) hw hx)
+
+theorem scalar64_iteration_fallback_live (s : Arm64.State) (j : BitVec 5) (hj : j=13 ∨ j=14)
+    (hw : s.mem.canRead (s.regs.read 12) 4=true) (hx : s.mem.canRead (s.regs.read 10) 4=true)
+    (h0 : s.mem.canWrite (s.regs.read 11+(-8#64)) 8=true)
+    (h1 : s.mem.canWrite (s.regs.read 11) 4=true) :
+    (execWords scalar64Iteration s).readVReg128 j=s.readVReg128 j := by
+  let t := execWords scalar64Body s
+  have ht := scalar64_body_frame s hw hx
+  have hreg : t.regs.read 11=s.regs.read 11 :=
+    (congrArg (fun f : RegFile => f.read 11) ht.2.1).trans (by rfl)
+  have p0 : t.mem.canWrite (t.regs.read 11+(-8#64)) 8=true := by rw [ht.1,hreg]; exact h0
+  have p1 : t.mem.canWrite (t.regs.read 11) 4=true := by rw [ht.1,hreg]; exact h1
+  have hf := scalar64_store_frame t p0 p1
+  rw [scalar64Iteration,exec_append,scalar64_control_effect]
+  have C := counted_simd_frame (execWords scalar64Block s) 8 1 (-52#64)
+  change (countedResult (execWords scalar64Block s) 8 1 (-52#64)).vregs.read j=_
+  rw [C]
+  change (execWords scalar64Block s).readVReg128 j=_
+  rw [show scalar64Block=scalar64Body ++ scalar64Store by decide,exec_append]
+  exact (congrArg (fun f : VRegFile => f.read j) hf.2.2.2.1).trans
+    (scalar64_body_live_with_fallback s j (by rcases hj with h|h <;> simp [h]) hw hx)
+
 end StereoApprox.Row
