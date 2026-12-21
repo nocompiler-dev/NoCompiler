@@ -129,6 +129,59 @@ def FastScalarAdmitted (width height : Fin 2593) (y : Fin 2592) (src : Nat → F
   | start,n+1,s => FastScalarHead s width height y src m start ∧ s.pc=0x1064c#64 ∧ start<2592 ∧
       FastScalarAdmitted width height y src m (start+1) n (scalarLeft s)
 
+private theorem mono_read {a b : Memory}
+    (h : NoCompiler.ISA.AArch64.Typed.MemMono a b) (p : BitVec 64) (n : Nat)
+    (hr : a.canRead p n = true) : b.canRead p n = true := by
+  induction n generalizing p with
+  | zero => rfl
+  | succ n ih =>
+    simp only [Memory.canRead, Memory.allPerm, Memory.allNoLazyFree, Bool.and_eq_true] at hr ⊢
+    have tail := ih (p+1#64) (by simp only [Memory.canRead, Bool.and_eq_true]; exact ⟨hr.1.2,hr.2.2⟩)
+    simp only [Memory.canRead, Bool.and_eq_true] at tail
+    refine ⟨⟨?_,tail.1⟩,?_,tail.2⟩
+    · rw [h.1 p]; exact hr.1.1
+    · cases e : b.isLazyFree p
+      · rfl
+      · have H := h.2 p e
+        rw [H] at hr
+        simp at hr
+
+private theorem mono_write {a b : Memory}
+    (h : NoCompiler.ISA.AArch64.Typed.MemMono a b) (p : BitVec 64) (n : Nat) :
+    b.canWrite p n=a.canWrite p n := by
+  unfold Memory.canWrite
+  induction n generalizing p with
+  | zero => rfl
+  | succ n ih => simp only [Memory.allPerm,h.1,ih]
+
+/-- A scalar suffix has the complete prepared X/W inputs and disjoint output. -/
+structure FastScalarSuffix (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start n : Nat) (s : Arm64.State) : Prop where
+  pc : s.pc=0x1064c
+  count : s.regs.read 8=BitVec.ofNat 64 n
+  one : s.readVReg64 2=0x3ff0000000000000
+  y : s.readVReg64 0=evalFpCvt32To64 (axis32 height.val y.val)
+  z : s.readVReg64 1=evalFpCvt32To64 0x447a0000
+  x : ∀ j<n, s.mem.read32 (s.regs.read 10+BitVec.ofNat 64 (4*j))=axis32 width.val (start+j)
+  w : ∀ j<n, s.mem.read32 (s.regs.read 12+BitVec.ofNat 64 (4*j))=
+    fastPreW (BitVec.ofNat 16 (src (start+j)).val) (BitVec.ofNat 16 m.val)
+  rx : ∀ j<n, s.mem.canRead (s.regs.read 10+BitVec.ofNat 64 (4*j)) 4=true
+  rw : ∀ j<n, s.mem.canRead (s.regs.read 12+BitVec.ofNat 64 (4*j)) 4=true
+  outPair : ∀ j<n, s.mem.canWrite (sBase s+BitVec.ofNat 64 (12*j)) 8=true
+  outZ : ∀ j<n, s.mem.canWrite (s.regs.read 11+BitVec.ofNat 64 (12*j)) 4=true
+  separate : ∀ r : BitVec 5, r=10 ∨ r=12 → ∀ j<n, ∀ k<n, ∀ i<4,
+    12 ≤ (s.regs.read r+BitVec.ofNat 64 (4*j)+BitVec.ofNat 64 i-(sBase s+BitVec.ofNat 64 (12*k))).toNat
+
+theorem fast_scalar_suffix_head (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start n : Nat) (s : Arm64.State)
+    (h : FastScalarSuffix width height y src m start (n+1) s) :
+    FastScalarHead s width height y src m start := by
+  exact ⟨by simpa using h.rw 0 (by omega),
+    by simpa using h.rx 0 (by omega),
+    by simpa [sBase] using h.outPair 0 (by omega),
+    by simpa using h.outZ 0 (by omega),
+    h.one,h.y,h.z,by simpa using h.x 0 (by omega),by simpa using h.w 0 (by omega)⟩
+
 theorem fast_vector_trace (width height : Fin 2593) (y : Fin 2592) (src : Nat → Fin 65536) (m : Fin 65536)
     (start n : Nat) (s : Arm64.State) (h : FastVectorAdmitted width height y src m start n s) :
     ExactTrace vectorLeft vBase 12 n (fastPreWord width height y m src start) s := by
