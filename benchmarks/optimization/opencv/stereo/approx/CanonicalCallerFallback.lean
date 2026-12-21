@@ -239,4 +239,34 @@ theorem fallback_denominator_frame (s : Arm64.State) :
     rw [ite_eq_right h3,ite_eq_right h2]
     rfl
 
+private theorem pc_words (ws : List (BitVec 32)) (s : Arm64.State)
+    (h : ∀ w ∈ ws, ∀ q, (execWords [w] q).pc=q.pc+4#64) :
+    (execWords ws s).pc=s.pc+BitVec.ofNat 64 (4*ws.length) := by
+  induction ws generalizing s with
+  | nil => simp [execWords]
+  | cons w ws ih =>
+    have E : execWords (w::ws) s=execWords ws (execWords [w] s) := rfl
+    rw [E,ih _ (fun v hv q => h v (by simp [hv]) q),h w (by simp)]
+    simp only [List.length_cons,Nat.mul_succ,BitVec.ofNat_add,BitVec.add_assoc]
+    congr 1
+    bv_omega
+
+theorem fallback_arithmetic_pc (s : Arm64.State) :
+    (execWords fallbackArithmeticWords s).pc=s.pc+32#64 := by
+  have H : fallbackArithmeticWords = [0x1e22c084,0x6e180424,0x1e6319c3,0x4fc39084,
+    0x0e616884,0x9e6702a5,0x1e650863,0x1e624063] := by decide
+  rw [H]
+  apply pc_words
+  intro w hw q
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hw
+  rcases hw with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> rfl
+
+theorem fallback_denominator_pc (s : Arm64.State) :
+    (execWords callerFallbackDenominatorWords s).pc=s.pc+16#64 := by
+  rw [show callerFallbackDenominatorWords = [0x12003d8c,0x13003d8c,0x1e620182,0x1e6d0843] by decide]
+  apply pc_words
+  intro w hw q
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hw
+  rcases hw with rfl|rfl|rfl|rfl <;> rfl
+
 end StereoApprox.Canonical

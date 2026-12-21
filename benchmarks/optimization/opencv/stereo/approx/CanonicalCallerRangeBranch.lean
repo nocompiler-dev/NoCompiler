@@ -101,4 +101,18 @@ theorem caller_range_branch (s : Arm64.State) (d : Fin 65536) (hp : s.pc=0x1028f
       exact Classical.byContradiction (fun hn => h (decide_eq_true hn))
     rw [ite_eq_left hh]; decide
 
+theorem caller_range_frame (s : Arm64.State) (hr : s.mem.canRead (s.regs.read 10) 2=true) :
+    let t := execWords fallbackRangeWords s
+    (∀ r : BitVec 5, r≠10 → r≠12 → r≠13 → t.regs.read r=s.regs.read r) ∧
+      (∀ r, t.readVReg64 r=s.readVReg64 r) := by
+  dsimp only
+  rw [show fallbackRangeWords = [0x78c0254c,0x5100418d,0x713fc1bf,0x54fffcc8] by decide,
+    exec_cons,load_short s hr,exec_cons,subtract16,exec_cons,compare4080,branch_rejected]
+  split <;> constructor
+  all_goals try (intro r; rfl)
+  all_goals
+    intro r h10 h12 h13
+    change (if r=13 then _ else if r=12 then _ else if r=10 then _ else s.regs.read r) = _
+    rw [ite_eq_right h13,ite_eq_right h12,ite_eq_right h10]
+
 end StereoApprox.Canonical

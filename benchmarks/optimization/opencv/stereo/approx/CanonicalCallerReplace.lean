@@ -178,4 +178,65 @@ theorem fallback_replacement_exact (s : Arm64.State) (width height : Fin 2593) (
   rw [P.2.1,P.2.2] at R
   exact R
 
+private theorem load_cut_frame (a s : Arm64.State) (hr : a.mem.canRead (a.regs.read 11) 4=true)
+    (H : ∀ r : BitVec 5,r≠12 → a.regs.read r=s.regs.read r) (hp : a.pc=s.pc+16#64) :
+    let b := execWords [0xbd400164] a
+    (∀ r : BitVec 5,r≠12 → b.regs.read r=s.regs.read r) ∧ b.pc=s.pc+20#64 := by
+  dsimp only
+  rw [load_x a hr]
+  constructor
+  · intro r h
+    exact H r h
+  · change a.pc+4#64=_
+    rw [hp]
+    bv_omega
+
+theorem fallback_prefix_frame (s : Arm64.State) (hr : s.mem.canRead (s.regs.read 11) 4=true) :
+    let b := execWords (callerFallbackDenominatorWords++[0xbd400164]) s
+    (∀ r : BitVec 5, r≠12 → b.regs.read r=s.regs.read r) ∧ b.pc=s.pc+20#64 := by
+  let a := execWords callerFallbackDenominatorWords s
+  have F := fallback_denominator_frame s
+  have ha : a.mem.canRead (a.regs.read 11) 4=true := by
+    rw [F.2.1,F.1 11 (by decide)]
+    exact hr
+  dsimp only
+  rw [exec_append]
+  exact load_cut_frame a s ha F.1 (fallback_denominator_pc s)
+
+private theorem fallback_tail_frame (b : Arm64.State)
+    (h0 : b.mem.canWrite (fallbackOutBase b) 8=true) (h1 : b.mem.canWrite (b.regs.read 9) 4=true) :
+    let t := execWords (fallbackArithmeticWords++fallbackStoreWords) b
+    (∀ r : BitVec 5,r≠24 → t.regs.read r=b.regs.read r) ∧ t.pc=b.pc+56#64 := by
+  let c := execWords fallbackArithmeticWords b
+  have A := fallback_arithmetic_frame b
+  have base : fallbackOutBase c=fallbackOutBase b := by unfold fallbackOutBase; rw [A.1]
+  have hc0 : c.mem.canWrite (fallbackOutBase c) 8=true := by rw [A.2.1,base]; exact h0
+  have hc1 : c.mem.canWrite (c.regs.read 9) 4=true := by rw [A.2.1,A.1]; exact h1
+  have H := fallback_store_effect c hc0 hc1
+  dsimp only
+  rw [exec_append]
+  constructor
+  · intro r h24
+    rw [H.2.2.2 r h24,A.1]
+  · rw [H.2.2.1,fallback_arithmetic_pc]
+    bv_omega
+
+theorem fallback_body_frame (s : Arm64.State) (width height : Fin 2593) (x y : Fin 2592)
+    (d m : Fin 65536) (h : FallbackHead s width height x y d m) :
+    let t := execWords callerFallbackWords s
+    (∀ r : BitVec 5,r≠12 → r≠24 → t.regs.read r=s.regs.read r) ∧ t.pc=s.pc+76#64 := by
+  let b := execWords (callerFallbackDenominatorWords++[0xbd400164]) s
+  have P := fallback_prefix s width height x y d m h
+  have F := fallback_prefix_frame s h.hr
+  have H := fallback_tail_frame b P.1.ho0 P.1.ho1
+  dsimp only
+  rw [show callerFallbackWords =
+    (callerFallbackDenominatorWords++[0xbd400164])++(fallbackArithmeticWords++fallbackStoreWords) by decide,
+    exec_append]
+  constructor
+  · intro r h12 h24
+    exact (H.1 r h24).trans (F.1 r h12)
+  · rw [H.2,F.2]
+    bv_omega
+
 end StereoApprox.Canonical

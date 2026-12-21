@@ -55,7 +55,8 @@ theorem fallback_store_effect (s : Arm64.State)
     (h0 : s.mem.canWrite (fallbackOutBase s) 8 = true)
     (h1 : s.mem.canWrite (s.regs.read 9) 4 = true) :
     let t := execWords fallbackStoreWords s
-    t.mem = fallbackStored s ∧ t.status = s.status ∧ t.pc = s.pc+24#64 := by
+    t.mem = fallbackStored s ∧ t.status = s.status ∧ t.pc = s.pc+24#64 ∧
+      (∀ r : BitVec 5, r≠24 → t.regs.read r=s.regs.read r) := by
   let a := ((s.setPState (evalFpCmp64 false (s.readVReg64 0) (s.readVReg64 2))).orFpsr
       (evalFpCmpFlags64 false (s.readVReg64 0) (s.readVReg64 2))).advancePC
   let b := (a.writeReg64 (.gpr 24) (AddWithCarry64 (a.regs.read 24) 1 false).1).advancePC
@@ -87,7 +88,7 @@ theorem fallback_store_effect (s : Arm64.State)
     exact store_z e he
   dsimp only
   rw [E]
-  refine ⟨?_,rfl,?_⟩
+  refine ⟨?_,rfl,?_,?_⟩
   · have H : e.readVReg32 2 = fallbackSelectedZ s := by
       change ((if (evalFpCmp64 false (s.readVReg64 0) (s.readVReg64 2)).z then
         (((s.regs.read 25).truncate 32).zeroExtend 128).truncate 32 else s.readVReg32 3).zeroExtend 128).truncate 32 = _
@@ -99,6 +100,9 @@ theorem fallback_store_effect (s : Arm64.State)
     rfl
   · change s.pc+4#64+4#64+4#64+4#64+4#64+4#64 = _
     bv_omega
+  · intro r hr
+    change (if r=24 then _ else s.regs.read r) = _
+    rw [ite_eq_right hr]
 
 private def fallbackStoreState (s : Arm64.State) :=
   (s.writeReg64 (.gpr 11) (s.regs.read 9)).writeVReg32 3 (fallbackSelectedZ s)

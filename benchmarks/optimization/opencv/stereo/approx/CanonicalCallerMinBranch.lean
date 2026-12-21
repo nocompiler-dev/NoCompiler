@@ -75,4 +75,20 @@ theorem caller_min_branch (s : Arm64.State) (d m : Fin 65536) (hp : s.pc=0x1028f
     rw [P,ite_eq_right (by decide)]
     exact ⟨rfl,rfl,rfl,P⟩
 
+theorem caller_min_frame (s : Arm64.State) :
+    let t := callerMinBranch s
+    t.mem=s.mem ∧ t.regs=s.regs ∧ t.status=s.status ∧
+    (∀ r : BitVec 5, r≠2 → t.readVReg64 r=s.readVReg64 r) := by
+  unfold callerMinBranch
+  dsimp only
+  rw [show fallbackMinWords = [0x1e630182,0x1e622000,0x54fffec1] by decide,
+    exec_cons,convert_unsigned,exec_cons,compare_min,jump_skip]
+  split <;> split <;> try rw [jump_reject]
+  all_goals
+    refine ⟨rfl,rfl,rfl,?_⟩
+    intro r hr
+    change (if r=2 then _ else s.readVReg128 r).truncate 64 = _
+    rw [ite_eq_right hr]
+    rfl
+
 end StereoApprox.Canonical
