@@ -43,6 +43,7 @@ A `.c` file is C; `.cpp`, `.cc` or `.cxx` is C++; `--bin` selects a Cargo projec
 | `--deployment-elf FILE` | require a deployed ELF to match `linked.elf` byte for byte |
 | `--infer-type-invariants`, `--invariants FILE` | inferred or declared struct length invariants |
 | `-I DIR`, `-D MACRO`, `--link FILE` | C/C++ only: passed to clang, or linked into the image |
+| `--opt-level 1\|2\|3\|s\|z` | C/C++: clang's optimization level (default `2`); firmware is usually built with `s` |
 | `--device-regions FILE` | Thumb, C/C++: memory-mapped device blocks (`NAME BASE SIZE rw\|ro` per line); a function that forms an address in a block with `movw`/`movt`, or calls one that does, is lent the whole block. Static data symbols are lent the same way, without an option |
 | `--profile`, `--features`, `--package`, `--locked` | Rust only: passed to Cargo |
 | `--checker`, `--lean-dir` | checker binary and Lean project, when not found automatically |

@@ -30,6 +30,11 @@ pub struct ClangArgs {
     /// does) is lent the whole block by its contract; the checker checks each access against it.
     #[arg(long = "device-regions", value_name = "FILE")]
     pub device_regions: Option<PathBuf>,
+    /// Clang optimization level: `1`, `2`, `3`, `s` (size, as most firmware is built) or `z`.
+    /// `s` and `z` mark the functions `optsize`/`minsize`, which the backend also honours.
+    #[arg(long = "opt-level", value_name = "LEVEL", default_value = "2",
+          value_parser = ["1", "2", "3", "s", "z"])]
+    pub opt_level: String,
 }
 
 pub fn compile(args: &ClangArgs, debug: bool, dir: &Path, target: Target) -> Result<build::Build> {
@@ -130,11 +135,11 @@ fn compile_unit(
             // A switch lowered to a table is a computed jump, outside the checked profile
             // (S1); branch trees are checked like any other conditional code.
             "-fno-jump-tables",
-            "-O2",
             "-S",
             "-emit-llvm",
             "-fno-discard-value-names",
         ]);
+    clang.arg(format!("-O{}", args.opt_level));
     // Debug information describes the parameters' C types; it does not change the code.
     let _ = debug;
     clang.arg("-g");
