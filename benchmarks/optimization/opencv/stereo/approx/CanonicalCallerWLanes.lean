@@ -80,4 +80,30 @@ theorem sshll16_lane (s : Arm64.State) (i : Nat) (hi : i<4) :
 
 #print axioms sshll16_lane
 
+theorem fcmeq64_lane (a b : BitVec 128) (i : Nat) (hi : i<2) :
+    lane64 (simdFpCompareEq true true a b).1 i =
+      if fpEq64 (lane64 a i) (lane64 b i) then ~~~0#64 else 0#64 := by
+  change lane64 (genSimdLanes true 64 fun j => ((fpCmpEQ fpFormat64 (lane64 a j) (lane64 b j)).1).zeroExtend 128) i = _
+  unfold lane64
+  rw [getSimdLane_trunc64 (by decide),laneN_gen (by decide),
+    ite_eq_left (show i<(if true then 128 else 64)/64 from hi)]
+  let x : BitVec 64 := (fpCmpEQ fpFormat64 (lane64 a i) (lane64 b i)).1
+  change BitVec.ofNat 64 ((x.zeroExtend 128).toNat % 2^64) = _
+  rw [ofNat_zext64]
+  rfl
+
+theorem vector_minimum_mask (d m : Fin 65536)
+    (hl : 16 ≤ (BitVec.ofNat 16 d.val).toInt)
+    (hu : (BitVec.ofNat 16 d.val).toInt ≤ 4096) :
+    (fpCmpEQ fpFormat64 (signedDisparity64 (BitVec.ofNat 16 m.val))
+      (evalIntToFp64_64 true (((BitVec.ofNat 16 d.val).signExtend 32).zeroExtend 64))).1 =
+      if d=m then ~~~0#64 else 0#64 := by
+  rw [caller_vector_unsigned_conversion d hl hu]
+  change (if fpEq64 (signedDisparity64 (BitVec.ofNat 16 m.val))
+    (signedDisparity64 (BitVec.ofNat 16 d.val)) then ~~~0#64 else 0#64)=_
+  rw [caller_minimum_compare]
+  by_cases h : d=m <;> simp [h]
+
+#print axioms vector_minimum_mask
+
 end StereoApprox.Canonical
