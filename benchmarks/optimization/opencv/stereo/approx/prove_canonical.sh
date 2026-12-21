@@ -15,7 +15,7 @@ python3 "$here/verify_canonical_bytes.py" "$core" --core --test-mutation
 export LEAN_PATH="$cache:${ROW_LEAN_PATH:-$root/lean/.lake/build/lib/lean}"
 toolchain=$(cat "$root/lean/lean-toolchain")
 for module in ProjectionBounds RowLanes RowBody RowStore RowVector RowScalar RowScalarStore RowScalarBlock RowProgress RowLoops RowELF RowSetup CanonicalELF CanonicalMath CanonicalScalar CanonicalMinimum CanonicalDot CanonicalFast CanonicalAxis CanonicalInput CanonicalPixel CanonicalFrame \
-    CanonicalScalarPost CanonicalScalarMachine CanonicalScalarControl CanonicalRun CanonicalTransition \
+    CanonicalScalarPost CanonicalScalarMachine CanonicalScalarControl CanonicalRun CanonicalTransition CanonicalReferenceSetup \
     CanonicalVectorLanes CanonicalVectorFrame CanonicalVectorBody CanonicalVectorInput CanonicalVectorStore \
     CanonicalVectorPost CanonicalVectorFinal CanonicalVectorDots CanonicalVectorPixel CanonicalVectorMachine \
     CanonicalVectorControl CanonicalVectorRun CanonicalCompose CanonicalFastRun CanonicalFastEntry CanonicalCallerELF CanonicalCallerFallback \
