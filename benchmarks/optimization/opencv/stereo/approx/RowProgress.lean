@@ -1,5 +1,6 @@
 import RowScalarBlock
 import NoCompiler.ISA.AArch64.Rel.Lemmas
+import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Store
 
 /-! Row-loop write footprints, live values and decoded counter/branch steps. -/
 namespace StereoApprox.Row
@@ -111,6 +112,30 @@ theorem scalar32_store_frame (s : Arm64.State) (h0 : s.mem.canWrite (s.regs.read
     t.status = s.status ∧ t.vregs = s.vregs ∧ t.mem = stored32 s := by
   rw [scalar32_store_effect s h0 h1 h2]
   exact ⟨rfl,rfl,rfl,rfl,rfl⟩
+
+/-- The scalar FP64 block's actual writes preserve memory permissions. -/
+theorem scalar64_block_mono (s : Arm64.State)
+    (hw : s.mem.canRead (s.regs.read 12) 4 = true) (hx : s.mem.canRead (s.regs.read 10) 4 = true)
+    (h0 : s.mem.canWrite (s.regs.read 11+(-8#64)) 8 = true)
+    (h1 : s.mem.canWrite (s.regs.read 11) 4 = true) :
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem (execWords scalar64Block s).mem := by
+  let t := execWords scalar64Body s
+  have H := scalar64_body_frame s hw hx
+  have R : t.regs.read 11=s.regs.read 11 := by rw [H.2.1]; rfl
+  have p0 : t.mem.canWrite (t.regs.read 11+(-8#64)) 8 = true := by rw [H.1,R]; exact h0
+  have p1 : t.mem.canWrite (t.regs.read 11) 4 = true := by rw [H.1,R]; exact h1
+  have F := scalar64_store_frame t p0 p1
+  have A := NoCompiler.ISA.AArch64.Typed.memMono_writeSized t.mem .X64
+    (t.regs.read 11+(-8#64)) (t.readVReg64 4)
+  have B := NoCompiler.ISA.AArch64.Typed.memMono_writeSized
+    (t.mem.writeSized .X64 (t.regs.read 11+(-8#64)) (t.readVReg64 4)) .W32
+    (t.regs.read 11) ((t.readVReg32 3).zeroExtend 64)
+  have M : NoCompiler.ISA.AArch64.Typed.MemMono t.mem (stored64 t) := by
+    simpa [stored64,Memory.writeSized] using A.trans B
+  rw [show scalar64Block=scalar64Body++scalar64Store by decide,exec_append]
+  change NoCompiler.ISA.AArch64.Typed.MemMono s.mem (execWords scalar64Store t).mem
+  rw [F.2.2.2.2,← H.1]
+  exact M
 
 theorem scalar32_block_frame (s : Arm64.State)
     (hw : s.mem.canRead (s.regs.read 10) 4 = true) (hx : s.mem.canRead (s.regs.read 8) 4 = true)
