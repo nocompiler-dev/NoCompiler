@@ -57,7 +57,8 @@ theorem reference_alias_check (s : Arm64.State) (lw aw cw bw : BitVec 32)
     t.pc=(if s.readReg64 (.gpr base)+s.mem.read64 (s.sp+off)≤s.readReg64 (.gpr other)
       then s.pc+12#64+jump else s.pc+16#64) ∧
     t.mem=s.mem ∧ t.sp=s.sp ∧
-    (∀ r : BitVec 5, r≠10 → t.regs.read r=s.regs.read r) := by
+    (∀ r : BitVec 5, r≠10 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, t.readVReg64 r=s.readVReg64 r) := by
   let a := (s.writeReg64 (.gpr 10) (s.mem.read64 (s.sp+off))).advancePC
   let b := (a.writeReg64 (.gpr 10) (a.readReg64 (.gpr base)+a.regs.read 10)).advancePC
   let c := (b.setPState (AddWithCarry64 (b.readReg64 (.gpr other)) (~~~b.regs.read 10) true).2).advancePC
@@ -85,13 +86,13 @@ theorem reference_alias_check (s : Arm64.State) (lw aw cw bw : BitVec 32)
     exec_cons,reference_alias_cmp b cw other hd2,J,C]
   by_cases h : s.readReg64 (.gpr base)+s.mem.read64 (s.sp+off)≤s.readReg64 (.gpr other)
   · rw [show decide _=true from decide_eq_true h,ite_eq_left h]
-    refine ⟨?_,rfl,rfl,?_⟩
+    refine ⟨?_,rfl,rfl,?_,fun _ => rfl⟩
     · change s.pc+4#64+4#64+4#64+jump=_; bv_omega
     · intro r h10
       change (if r=10 then _ else if r=10 then _ else s.regs.read r)=_
       rw [ite_eq_right h10,ite_eq_right h10]
   · rw [show decide _=false from decide_eq_false h,ite_eq_right h]
-    refine ⟨?_,rfl,rfl,?_⟩
+    refine ⟨?_,rfl,rfl,?_,fun _ => rfl⟩
     · change s.pc+4#64+4#64+4#64+4#64=_; bv_omega
     · intro r h10
       change (if r=10 then _ else if r=10 then _ else s.regs.read r)=_
@@ -102,7 +103,8 @@ theorem reference_alias_first (s : Arm64.State) (pc : s.pc=0x158188#64)
     let t := execWords (standardRowAliasWords.take 4) s
     t.pc=(if s.regs.read 9+s.mem.read64 (s.sp+104#64)≤s.regs.read 27
       then 0x15835c#64 else 0x158198#64) ∧ t.mem=s.mem ∧ t.sp=s.sp ∧
-    (∀ r : BitVec 5, r≠10 → t.regs.read r=s.regs.read r) := by
+    (∀ r : BitVec 5, r≠10 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, t.readVReg64 r=s.readVReg64 r) := by
   have H := reference_alias_check s 0xf94037ea 0x8b0a012a 0xeb0a037f 0x54000e42
     9 27 104 456 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) ha hr
   dsimp only at H ⊢
@@ -116,7 +118,8 @@ theorem reference_alias_second (s : Arm64.State) (pc : s.pc=0x158198#64)
     let t := execWords (standardRowAliasWords.drop 4) s
     t.pc=(if s.regs.read 27+s.mem.read64 (s.sp+88#64)≤s.regs.read 9
       then 0x15835c#64 else 0x1581a8#64) ∧ t.mem=s.mem ∧ t.sp=s.sp ∧
-    (∀ r : BitVec 5, r≠10 → t.regs.read r=s.regs.read r) := by
+    (∀ r : BitVec 5, r≠10 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, t.readVReg64 r=s.readVReg64 r) := by
   have H := reference_alias_check s 0xf9402fea 0x8b0a036a 0xeb0a013f 0x54000dc2
     27 9 88 440 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) ha hr
   dsimp only at H ⊢
@@ -124,5 +127,41 @@ theorem reference_alias_second (s : Arm64.State) (pc : s.pc=0x158198#64)
   refine ⟨?_,H.2⟩
   rw [H.1,pc]
   rfl
+
+/-- Actual reference alias dispatch executes the second check only if the
+first branch falls through. Both safe nonoverlap orders reach vector setup. -/
+def referenceAliasDispatch (s : Arm64.State) : Arm64.State :=
+  let a := execWords (standardRowAliasWords.take 4) s
+  if a.pc=0x158198#64 then execWords (standardRowAliasWords.drop 4) a else a
+
+theorem reference_alias_dispatch (s : Arm64.State) (pc : s.pc=0x158188#64)
+    (ha : s.spAligned=true)
+    (hr1 : s.mem.canRead (s.sp+104#64) 8=true)
+    (hr2 : s.mem.canRead (s.sp+88#64) 8=true) :
+    let t := referenceAliasDispatch s
+    t.pc=(if s.regs.read 9+s.mem.read64 (s.sp+104#64)≤s.regs.read 27 ∨
+      s.regs.read 27+s.mem.read64 (s.sp+88#64)≤s.regs.read 9
+      then 0x15835c#64 else 0x1581a8#64) ∧ t.mem=s.mem ∧ t.sp=s.sp ∧
+    (∀ r : BitVec 5, r≠10 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, t.readVReg64 r=s.readVReg64 r) := by
+  let a := execWords (standardRowAliasWords.take 4) s
+  have A := reference_alias_first s pc ha hr1
+  by_cases h : s.regs.read 9+s.mem.read64 (s.sp+104#64)≤s.regs.read 27
+  · have P : a.pc=0x15835c#64 := by rw [A.1,ite_eq_left h]
+    dsimp only [referenceAliasDispatch]
+    have J : a.pc≠0x158198#64 := by rw [P]; decide
+    rw [ite_eq_right J,ite_eq_left (Or.inl h)]
+    exact ⟨P,A.2⟩
+  · have P : a.pc=0x158198#64 := by rw [A.1,ite_eq_right h]
+    have align : a.spAligned=true := by unfold State.spAligned; rw [A.2.2.1]; exact ha
+    have R : a.mem.canRead (a.sp+88#64) 8=true := by rw [A.2.1,A.2.2.1]; exact hr2
+    have B := reference_alias_second a P align R
+    dsimp only [referenceAliasDispatch]
+    rw [ite_eq_left P]
+    refine ⟨?_,B.2.1.trans A.2.1,B.2.2.1.trans A.2.2.1,?_,?_⟩
+    · rw [B.1,A.2.2.2.1 27 (by decide),A.2.2.2.1 9 (by decide),A.2.1,A.2.2.1]
+      simp only [h,false_or]
+    · intro r hr; exact (B.2.2.2.1 r hr).trans (A.2.2.2.1 r hr)
+    · intro r; exact (B.2.2.2.2 r).trans (A.2.2.2.2 r)
 
 end StereoApprox.Canonical
