@@ -164,4 +164,71 @@ theorem fast_vector_exit_abi (width height : Fin 2593) (y : Fin 2592)
     exact R.2.2.2.2.2.2.1.trans (congrArg evalFpCvt32To64 h.z)
   · rw [← M]; exact E.2.2.1
 
+theorem fast_scalar_after_vector (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (s : Arm64.State)
+    (h : FastKernelEntry width height y src m s) (hg : 0<width.val/4) (hn : 0<width.val%4) :
+    FastScalarSuffix width height y src m (4*(width.val/4)) (width.val%4)
+      (rowTransition64 (width.val/4) (width.val%4)
+        (runN vectorLeft (width.val/4) (rowEntry64 (width.val/4) s))) := by
+  let g := width.val/4
+  let n := width.val%4
+  let a := runN vectorLeft g (rowEntry64 g s)
+  let t := rowTransition64 g n a
+  have E := fast_vector_exit_abi width height y src m s h hg
+  have V := fast_vector_tail_memory width height y src m s h hg
+  have D := row64_tail_offsets width
+  have T := row_transition64_tail g n a (by omega)
+    (by rw [ite_eq_right (by omega)]; exact E.1)
+    (by rw [E.2.2.2.2.2.1,E.2.2.2.2.1]; exact D.2.2.2 hn)
+  have xp : t.regs.read 10=s.regs.read 0+BitVec.ofNat 64 (16*g) := by
+    rw [T.2.2.2.1,E.2.1,E.2.2.2.2.2.1,D.2.1]
+  have wp : t.regs.read 12=s.regs.read 1+BitVec.ofNat 64 (16*g) := by
+    rw [T.2.2.2.2.1,E.2.2.1,E.2.2.2.2.2.1,D.2.1]
+  have op : t.regs.read 11=s.regs.read 2+BitVec.ofNat 64 (48*g)+8#64 := by
+    rw [T.2.2.1,E.2.2.2.1,E.2.2.2.2.2.1,D.1]; rfl
+  have base : sBase t=s.regs.read 2+BitVec.ofNat 64 (48*g) := by unfold sBase; rw [op]; bv_omega
+  have count : t.regs.read 8=BitVec.ofNat 64 n := by
+    rw [T.2.2.2.2.2.1,E.2.2.2.2.1,E.2.2.2.2.2.1,D.2.2.1]
+  have mono : NoCompiler.ISA.AArch64.Typed.MemMono s.mem t.mem := by rw [T.2.1]; exact E.2.2.2.2.2.2.2.2
+  have addr (r : BitVec 5) (hr : r=10 ∨ r=12) (j : Nat) :
+      t.regs.read r+BitVec.ofNat 64 (4*j)=
+        s.regs.read (if r=10 then 0 else 1)+BitVec.ofNat 64 (4*(4*g+j)) := by
+    rcases hr with e|e <;> subst r
+    · rw [xp,ite_eq_left rfl,add_offsets,show 16*g+4*j=4*(4*g+j) by omega]
+    · rw [wp,ite_eq_right (by decide),add_offsets,show 16*g+4*j=4*(4*g+j) by omega]
+  have out (j : Nat) : sBase t+BitVec.ofNat 64 (12*j)=s.regs.read 2+BitVec.ofNat 64 (12*(4*g+j)) := by
+    rw [base,add_offsets,show 48*g+12*j=12*(4*g+j) by omega]
+  have outZ (j : Nat) : t.regs.read 11+BitVec.ofNat 64 (12*j)=s.regs.read 2+BitVec.ofNat 64 (12*(4*g+j)+8) := by
+    rw [op,show 8#64=BitVec.ofNat 64 8 by rfl,add_offsets,add_offsets]
+    rw [show 48*g+(8+12*j)=12*(4*g+j)+8 by omega]
+  have inRange (j : Nat) (hj : j<n) : 4*g+j<width.val := by omega
+  refine ⟨T.1,count,T.2.2.2.2.2.2.1,
+    T.2.2.2.2.2.2.2.1.trans E.2.2.2.2.2.2.1,
+    T.2.2.2.2.2.2.2.2.trans E.2.2.2.2.2.2.2.1,?_,?_,?_,?_,?_,?_,?_⟩
+  · intro j hj
+    rw [addr 10 (by decide),ite_eq_left rfl,T.2.1]
+    exact V.1 _ (inRange j hj)
+  · intro j hj
+    rw [addr 12 (by decide),ite_eq_right (by decide),T.2.1]
+    exact V.2 _ (inRange j hj)
+  · intro j hj
+    rw [addr 10 (by decide),ite_eq_left rfl]
+    exact mono_read mono _ _ (h.scalarReadX _ (inRange j hj))
+  · intro j hj
+    rw [addr 12 (by decide),ite_eq_right (by decide)]
+    exact mono_read mono _ _ (h.scalarReadW _ (inRange j hj))
+  · intro j hj
+    rw [out,mono_write mono]
+    exact h.scalarOutPair _ (inRange j hj)
+  · intro j hj
+    rw [outZ,mono_write mono]
+    exact h.scalarOutZ _ (inRange j hj)
+  · intro r hr j hj k hk i hi
+    rw [addr r hr,out]
+    apply h.separate
+    · rcases hr with e|e <;> subst r <;> decide
+    · exact inRange j hj
+    · exact inRange k hk
+    · exact hi
+
 end StereoApprox.Canonical

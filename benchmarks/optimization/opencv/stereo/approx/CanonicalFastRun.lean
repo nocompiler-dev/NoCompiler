@@ -129,7 +129,7 @@ def FastScalarAdmitted (width height : Fin 2593) (y : Fin 2592) (src : Nat → F
   | start,n+1,s => FastScalarHead s width height y src m start ∧ s.pc=0x1064c#64 ∧ start<2592 ∧
       FastScalarAdmitted width height y src m (start+1) n (scalarLeft s)
 
-private theorem mono_read {a b : Memory}
+theorem mono_read {a b : Memory}
     (h : NoCompiler.ISA.AArch64.Typed.MemMono a b) (p : BitVec 64) (n : Nat)
     (hr : a.canRead p n = true) : b.canRead p n = true := by
   induction n generalizing p with
@@ -146,7 +146,7 @@ private theorem mono_read {a b : Memory}
         rw [H] at hr
         simp at hr
 
-private theorem mono_write {a b : Memory}
+theorem mono_write {a b : Memory}
     (h : NoCompiler.ISA.AArch64.Typed.MemMono a b) (p : BitVec 64) (n : Nat) :
     b.canWrite p n=a.canWrite p n := by
   unfold Memory.canWrite
