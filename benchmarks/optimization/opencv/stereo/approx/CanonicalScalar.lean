@@ -205,4 +205,206 @@ theorem standard_scalar_scale (s : Arm64.State) (hone : s.readVReg64 9 = 0x3ff00
     read_1e62439c, read_1e6243bd, read_1e6243de, read_1e7b193b, read_1e22c39c, read_1e7c0b7c, read_1e22c3bd, read_1e7d0b7d, read_1e62439c, read_1e22c3de, read_1e7e0b7b, read_1e62437b, State.readVReg32, State.readVReg64, trunc32, trunc64, ite_true, ite_false, standardCoordinate] at hone ⊢
   rw [hone]; exact ⟨rfl,rfl,rfl⟩
 
+/-- The measured load and index conversion at the scalar iteration head. -/
+def scalarInputWords := standardScalarWords.take 3
+
+def scalarInputAddr (s : Arm64.State) := s.regs.read 9 + (s.regs.read 10 <<< 2)
+
+private theorem scalar_load (s : Arm64.State) (hr : s.mem.canRead (scalarInputAddr s) 4 = true) :
+    execWords [0xbc6a793a] s = (s.writeVReg32 26 (s.mem.read32 (scalarInputAddr s))).advancePC := by
+  change (if !(s.mem.canRead (scalarInputAddr s) 4) then s.setStatus (.Exception "permission fault") else
+    (s.writeVReg32 26 (s.mem.read32 (scalarInputAddr s))).advancePC) = _
+  simp [hr]
+
+private theorem scalar_widen (s : Arm64.State) : execWords [0x1e22c35a] s =
+    ((s.writeVReg64 26 (evalFpCvt32To64 (s.readVReg32 26))).orFpsr
+      (evalFpCvt32To64Flags (s.readVReg32 26))).advancePC := rfl
+private theorem scalar_index (s : Arm64.State) : execWords [0x1e63015b] s =
+    ((s.writeVReg64 27 (evalIntToFp64_32 true ((s.regs.read 10).truncate 32))).orFpsr
+      (evalIntToFpFlags64_32 true ((s.regs.read 10).truncate 32))).advancePC := rfl
+
+theorem scalar_input (s : Arm64.State) (hr : s.mem.canRead (scalarInputAddr s) 4 = true) :
+    let t := execWords scalarInputWords s
+    t.readVReg64 26 = evalFpCvt32To64 (s.mem.read32 (scalarInputAddr s)) ∧
+    t.readVReg64 27 = evalIntToFp64_32 true ((s.regs.read 10).truncate 32) ∧
+    t.mem = s.mem ∧ t.regs = s.regs ∧ t.status = s.status ∧
+    (∀ j : BitVec 5, j ≠ 26 → j ≠ 27 → t.readVReg128 j = s.readVReg128 j) := by
+  dsimp only
+  rw [show scalarInputWords = [0xbc6a793a,0x1e22c35a,0x1e63015b] by decide,exec_cons,scalar_load s hr]
+  refine ⟨?_, ?_, rfl,rfl,rfl,?_⟩
+  · change ((evalFpCvt32To64 ((s.mem.read32 (scalarInputAddr s)).zeroExtend 128 |>.truncate 32)).zeroExtend 128).truncate 64 = _
+    simp
+  · change ((evalIntToFp64_32 true ((s.regs.read 10).truncate 32)).zeroExtend 128).truncate 64 = _
+    simp
+  · intro j h26 h27
+    rw [exec_cons,scalar_widen,scalar_index]
+    simp only [State.advancePC,State.orFpsr,State.writeVReg64,State.writeVReg32,State.writeVReg128,
+      VRegFile.write,VRegFile.read,State.readVReg128,h26,h27,ite_false]
+
+
+private theorem frame_1f5b203c (s : Arm64.State) :
+    (execWords [0x1f5b203c] s).mem = s.mem ∧ (execWords [0x1f5b203c] s).regs = s.regs ∧
+    (execWords [0x1f5b203c] s).status = s.status := by
+  rw [effect_1f5b203c]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1f40705c (s : Arm64.State) :
+    (execWords [0x1f40705c] s).mem = s.mem ∧ (execWords [0x1f40705c] s).regs = s.regs ∧
+    (execWords [0x1f40705c] s).status = s.status := by
+  rw [effect_1f40705c]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1f5b20bd (s : Arm64.State) :
+    (execWords [0x1f5b20bd] s).mem = s.mem ∧ (execWords [0x1f5b20bd] s).regs = s.regs ∧
+    (execWords [0x1f5b20bd] s).status = s.status := by
+  rw [effect_1f5b20bd]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1f5a707c (s : Arm64.State) :
+    (execWords [0x1f5a707c] s).mem = s.mem ∧ (execWords [0x1f5a707c] s).regs = s.regs ∧
+    (execWords [0x1f5a707c] s).status = s.status := by
+  rw [effect_1f5a707c]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1f4074dd (s : Arm64.State) :
+    (execWords [0x1f4074dd] s).mem = s.mem ∧ (execWords [0x1f4074dd] s).regs = s.regs ∧
+    (execWords [0x1f4074dd] s).status = s.status := by
+  rw [effect_1f4074dd]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1f5b223e (s : Arm64.State) :
+    (execWords [0x1f5b223e] s).mem = s.mem ∧ (execWords [0x1f5b223e] s).regs = s.regs ∧
+    (execWords [0x1f5b223e] s).status = s.status := by
+  rw [effect_1f5b223e]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1f5a74fd (s : Arm64.State) :
+    (execWords [0x1f5a74fd] s).mem = s.mem ∧ (execWords [0x1f5a74fd] s).regs = s.regs ∧
+    (execWords [0x1f5a74fd] s).status = s.status := by
+  rw [effect_1f5a74fd]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1f407a5e (s : Arm64.State) :
+    (execWords [0x1f407a5e] s).mem = s.mem ∧ (execWords [0x1f407a5e] s).regs = s.regs ∧
+    (execWords [0x1f407a5e] s).status = s.status := by
+  rw [effect_1f407a5e]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1f5a7a7e (s : Arm64.State) :
+    (execWords [0x1f5a7a7e] s).mem = s.mem ∧ (execWords [0x1f5a7a7e] s).regs = s.regs ∧
+    (execWords [0x1f5a7a7e] s).status = s.status := by
+  rw [effect_1f5a7a7e]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1e7c289c (s : Arm64.State) :
+    (execWords [0x1e7c289c] s).mem = s.mem ∧ (execWords [0x1e7c289c] s).regs = s.regs ∧
+    (execWords [0x1e7c289c] s).status = s.status := by
+  rw [effect_1e7c289c]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1f5b22bb (s : Arm64.State) :
+    (execWords [0x1f5b22bb] s).mem = s.mem ∧ (execWords [0x1f5b22bb] s).regs = s.regs ∧
+    (execWords [0x1f5b22bb] s).status = s.status := by
+  rw [effect_1f5b22bb]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1f406edb (s : Arm64.State) :
+    (execWords [0x1f406edb] s).mem = s.mem ∧ (execWords [0x1f406edb] s).regs = s.regs ∧
+    (execWords [0x1f406edb] s).status = s.status := by
+  rw [effect_1f406edb]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1e7d2a1d (s : Arm64.State) :
+    (execWords [0x1e7d2a1d] s).mem = s.mem ∧ (execWords [0x1e7d2a1d] s).regs = s.regs ∧
+    (execWords [0x1e7d2a1d] s).status = s.status := by
+  rw [effect_1e7d2a1d]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1f5a6efb (s : Arm64.State) :
+    (execWords [0x1f5a6efb] s).mem = s.mem ∧ (execWords [0x1f5a6efb] s).regs = s.regs ∧
+    (execWords [0x1f5a6efb] s).status = s.status := by
+  rw [effect_1f5a6efb]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1e7b2b1b (s : Arm64.State) :
+    (execWords [0x1e7b2b1b] s).mem = s.mem ∧ (execWords [0x1e7b2b1b] s).regs = s.regs ∧
+    (execWords [0x1e7b2b1b] s).status = s.status := by
+  rw [effect_1e7b2b1b]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1e7e2a9e (s : Arm64.State) :
+    (execWords [0x1e7e2a9e] s).mem = s.mem ∧ (execWords [0x1e7e2a9e] s).regs = s.regs ∧
+    (execWords [0x1e7e2a9e] s).status = s.status := by
+  rw [effect_1e7e2a9e]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1e62439c (s : Arm64.State) :
+    (execWords [0x1e62439c] s).mem = s.mem ∧ (execWords [0x1e62439c] s).regs = s.regs ∧
+    (execWords [0x1e62439c] s).status = s.status := by
+  rw [effect_1e62439c]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1e6243bd (s : Arm64.State) :
+    (execWords [0x1e6243bd] s).mem = s.mem ∧ (execWords [0x1e6243bd] s).regs = s.regs ∧
+    (execWords [0x1e6243bd] s).status = s.status := by
+  rw [effect_1e6243bd]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1e6243de (s : Arm64.State) :
+    (execWords [0x1e6243de] s).mem = s.mem ∧ (execWords [0x1e6243de] s).regs = s.regs ∧
+    (execWords [0x1e6243de] s).status = s.status := by
+  rw [effect_1e6243de]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1e7b193b (s : Arm64.State) :
+    (execWords [0x1e7b193b] s).mem = s.mem ∧ (execWords [0x1e7b193b] s).regs = s.regs ∧
+    (execWords [0x1e7b193b] s).status = s.status := by
+  rw [effect_1e7b193b]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1e22c39c (s : Arm64.State) :
+    (execWords [0x1e22c39c] s).mem = s.mem ∧ (execWords [0x1e22c39c] s).regs = s.regs ∧
+    (execWords [0x1e22c39c] s).status = s.status := by
+  rw [effect_1e22c39c]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1e7c0b7c (s : Arm64.State) :
+    (execWords [0x1e7c0b7c] s).mem = s.mem ∧ (execWords [0x1e7c0b7c] s).regs = s.regs ∧
+    (execWords [0x1e7c0b7c] s).status = s.status := by
+  rw [effect_1e7c0b7c]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1e22c3bd (s : Arm64.State) :
+    (execWords [0x1e22c3bd] s).mem = s.mem ∧ (execWords [0x1e22c3bd] s).regs = s.regs ∧
+    (execWords [0x1e22c3bd] s).status = s.status := by
+  rw [effect_1e22c3bd]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1e7d0b7d (s : Arm64.State) :
+    (execWords [0x1e7d0b7d] s).mem = s.mem ∧ (execWords [0x1e7d0b7d] s).regs = s.regs ∧
+    (execWords [0x1e7d0b7d] s).status = s.status := by
+  rw [effect_1e7d0b7d]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1e22c3de (s : Arm64.State) :
+    (execWords [0x1e22c3de] s).mem = s.mem ∧ (execWords [0x1e22c3de] s).regs = s.regs ∧
+    (execWords [0x1e22c3de] s).status = s.status := by
+  rw [effect_1e22c3de]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1e7e0b7b (s : Arm64.State) :
+    (execWords [0x1e7e0b7b] s).mem = s.mem ∧ (execWords [0x1e7e0b7b] s).regs = s.regs ∧
+    (execWords [0x1e7e0b7b] s).status = s.status := by
+  rw [effect_1e7e0b7b]; exact ⟨rfl,rfl,rfl⟩
+
+private theorem frame_1e62437b (s : Arm64.State) :
+    (execWords [0x1e62437b] s).mem = s.mem ∧ (execWords [0x1e62437b] s).regs = s.regs ∧
+    (execWords [0x1e62437b] s).status = s.status := by
+  rw [effect_1e62437b]; exact ⟨rfl,rfl,rfl⟩
+
+theorem dot_frame (s : Arm64.State) :
+    let t := execWords dotWords s
+    t.mem = s.mem ∧ t.regs = s.regs ∧ t.status = s.status ∧
+    (∀ j : BitVec 5, j ≠ 27 → j ≠ 28 → j ≠ 29 → j ≠ 30 → t.readVReg128 j = s.readVReg128 j) := by
+  refine ⟨?_,?_,?_,?_⟩
+  · simp only [dotWords,standardScalarWords,List.drop,List.take,exec_cons,
+    (fun t => (frame_1f5b203c t).1), (fun t => (frame_1f40705c t).1), (fun t => (frame_1f5b20bd t).1), (fun t => (frame_1f5a707c t).1), (fun t => (frame_1f4074dd t).1), (fun t => (frame_1f5b223e t).1), (fun t => (frame_1f5a74fd t).1), (fun t => (frame_1f407a5e t).1), (fun t => (frame_1f5a7a7e t).1), (fun t => (frame_1e7c289c t).1), (fun t => (frame_1f5b22bb t).1), (fun t => (frame_1f406edb t).1), (fun t => (frame_1e7d2a1d t).1), (fun t => (frame_1f5a6efb t).1), (fun t => (frame_1e7b2b1b t).1), (fun t => (frame_1e7e2a9e t).1)]
+  · simp only [dotWords,standardScalarWords,List.drop,List.take,exec_cons,
+    (fun t => (frame_1f5b203c t).2.1), (fun t => (frame_1f40705c t).2.1), (fun t => (frame_1f5b20bd t).2.1), (fun t => (frame_1f5a707c t).2.1), (fun t => (frame_1f4074dd t).2.1), (fun t => (frame_1f5b223e t).2.1), (fun t => (frame_1f5a74fd t).2.1), (fun t => (frame_1f407a5e t).2.1), (fun t => (frame_1f5a7a7e t).2.1), (fun t => (frame_1e7c289c t).2.1), (fun t => (frame_1f5b22bb t).2.1), (fun t => (frame_1f406edb t).2.1), (fun t => (frame_1e7d2a1d t).2.1), (fun t => (frame_1f5a6efb t).2.1), (fun t => (frame_1e7b2b1b t).2.1), (fun t => (frame_1e7e2a9e t).2.1)]
+  · simp only [dotWords,standardScalarWords,List.drop,List.take,exec_cons,
+    (fun t => (frame_1f5b203c t).2.2), (fun t => (frame_1f40705c t).2.2), (fun t => (frame_1f5b20bd t).2.2), (fun t => (frame_1f5a707c t).2.2), (fun t => (frame_1f4074dd t).2.2), (fun t => (frame_1f5b223e t).2.2), (fun t => (frame_1f5a74fd t).2.2), (fun t => (frame_1f407a5e t).2.2), (fun t => (frame_1f5a7a7e t).2.2), (fun t => (frame_1e7c289c t).2.2), (fun t => (frame_1f5b22bb t).2.2), (fun t => (frame_1f406edb t).2.2), (fun t => (frame_1e7d2a1d t).2.2), (fun t => (frame_1f5a6efb t).2.2), (fun t => (frame_1e7b2b1b t).2.2), (fun t => (frame_1e7e2a9e t).2.2)]
+  · intro j h27 h28 h29 h30
+    simp only [dotWords,standardScalarWords,List.drop,List.take,exec_cons,
+      read_1f5b203c, read_1f40705c, read_1f5b20bd, read_1f5a707c, read_1f4074dd, read_1f5b223e, read_1f5a74fd, read_1f407a5e, read_1f5a7a7e, read_1e7c289c, read_1f5b22bb, read_1f406edb, read_1e7d2a1d, read_1f5a6efb, read_1e7b2b1b, read_1e7e2a9e, h27,h28,h29,h30,ite_false]
+
+theorem scale_frame (s : Arm64.State) :
+    let t := execWords scaleWords s
+    t.mem = s.mem ∧ t.regs = s.regs ∧ t.status = s.status ∧
+    (∀ j : BitVec 5, j ≠ 27 → j ≠ 28 → j ≠ 29 → j ≠ 30 → t.readVReg128 j = s.readVReg128 j) := by
+  refine ⟨?_,?_,?_,?_⟩
+  · simp only [scaleWords,standardScalarWords,List.drop,List.take,exec_cons,
+    (fun t => (frame_1e62439c t).1), (fun t => (frame_1e6243bd t).1), (fun t => (frame_1e6243de t).1), (fun t => (frame_1e7b193b t).1), (fun t => (frame_1e22c39c t).1), (fun t => (frame_1e7c0b7c t).1), (fun t => (frame_1e22c3bd t).1), (fun t => (frame_1e7d0b7d t).1), (fun t => (frame_1e22c3de t).1), (fun t => (frame_1e7e0b7b t).1), (fun t => (frame_1e62437b t).1)]
+  · simp only [scaleWords,standardScalarWords,List.drop,List.take,exec_cons,
+    (fun t => (frame_1e62439c t).2.1), (fun t => (frame_1e6243bd t).2.1), (fun t => (frame_1e6243de t).2.1), (fun t => (frame_1e7b193b t).2.1), (fun t => (frame_1e22c39c t).2.1), (fun t => (frame_1e7c0b7c t).2.1), (fun t => (frame_1e22c3bd t).2.1), (fun t => (frame_1e7d0b7d t).2.1), (fun t => (frame_1e22c3de t).2.1), (fun t => (frame_1e7e0b7b t).2.1), (fun t => (frame_1e62437b t).2.1)]
+  · simp only [scaleWords,standardScalarWords,List.drop,List.take,exec_cons,
+    (fun t => (frame_1e62439c t).2.2), (fun t => (frame_1e6243bd t).2.2), (fun t => (frame_1e6243de t).2.2), (fun t => (frame_1e7b193b t).2.2), (fun t => (frame_1e22c39c t).2.2), (fun t => (frame_1e7c0b7c t).2.2), (fun t => (frame_1e22c3bd t).2.2), (fun t => (frame_1e7d0b7d t).2.2), (fun t => (frame_1e22c3de t).2.2), (fun t => (frame_1e7e0b7b t).2.2), (fun t => (frame_1e62437b t).2.2)]
+  · intro j h27 h28 h29 h30
+    simp only [scaleWords,standardScalarWords,List.drop,List.take,exec_cons,
+      read_1e62439c, read_1e6243bd, read_1e6243de, read_1e7b193b, read_1e22c39c, read_1e7c0b7c, read_1e22c3bd, read_1e7d0b7d, read_1e62439c, read_1e22c3de, read_1e7e0b7b, read_1e62437b, h27,h28,h29,h30,ite_false]
+
 end StereoApprox.Canonical
