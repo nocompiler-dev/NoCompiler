@@ -451,9 +451,9 @@ theorem vector64_body_frame (s : Arm64.State)
     read_reg_write, hw, hx, ite_false, BitVec.add_assoc, true_and, and_true]
   rfl
 
+set_option linter.unusedSimpArgs false in
 /-- Every straight-line prefix before the interleaved vector store retains
 memory, running status and the sequential instruction address. -/
-set_option linter.unusedSimpArgs false in
 theorem vector64_body_prefix_frame (s : Arm64.State)
     (hw : s.mem.canRead (s.regs.read 10) 16 = true)
     (hx : s.mem.canRead (s.regs.read 11) 16 = true) (j : Fin 21) :

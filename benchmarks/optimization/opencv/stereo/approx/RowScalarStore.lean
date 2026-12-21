@@ -10,11 +10,19 @@ set_option maxRecDepth 10000
 def scalar64Store : List (BitVec 32) := [0xfc1f8164, 0xbc00c563]
 def scalar32Store : List (BitVec 32) := [0x2d3f1564, 0xbc00c563]
 
-private theorem store64_first (s : Arm64.State) (h : s.mem.canWrite (s.regs.read 11 + (-8#64)) 8 = true) :
+theorem store64_first (s : Arm64.State) (h : s.mem.canWrite (s.regs.read 11 + (-8#64)) 8 = true) :
     execWords [0xfc1f8164] s = (s.setMem (s.mem.write64 (s.regs.read 11 + (-8#64)) (s.readVReg64 4))).advancePC := by
   change (if !(s.mem.canWrite (s.regs.read 11 + (-8#64)) 8) then s.setStatus (.Exception "permission fault") else
     (s.setMem (s.mem.write64 (s.regs.read 11 + (-8#64)) (s.readVReg64 4))).advancePC) = _
   simp only [h, Bool.not_true, Bool.false_eq_true, ite_false]
+
+theorem store64_first_other (s : Arm64.State) (p : Word)
+    (h : 8 ≤ (p-(s.regs.read 11+(-8#64))).toNat) :
+    (s.mem.write64 (s.regs.read 11+(-8#64)) (s.readVReg64 4)).read8 p=s.mem.read8 p := by
+  have H := congrFun (view_write64 s.mem (s.regs.read 11+(-8#64)) (s.readVReg64 4)) p
+  change (s.mem.write64 _ _).read8 p=_ at H
+  rw [H,Machine.Bytes.writeLE_apply _ _ _ (by decide),ite_eq_right (by omega)]
+  rfl
 
 private theorem store32_first (s : Arm64.State)
     (h0 : s.mem.canWrite (s.regs.read 11 + (-8#64)) 4 = true)
