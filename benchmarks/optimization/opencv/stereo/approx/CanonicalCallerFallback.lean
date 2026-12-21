@@ -71,4 +71,123 @@ theorem caller_fallback_denominator (s : Arm64.State) (d : BitVec 16)
   · change ((fpMul64 (((evalIntToFp64_32 false ((a.regs.read 12).truncate 32)).zeroExtend 128).truncate 64) (a.readVReg64 13)).zeroExtend 128).truncate 64 = _
     rw [ha,hc']; simp [fallbackDenominator64]
 
+
+private theorem effect_1e22c084 (s : Arm64.State) : execWords [0x1e22c084] s =
+    ((s.writeVReg128 4 ((evalFpCvt32To64 (s.readVReg32 4)).zeroExtend 128)).orFpsr (evalFpCvt32To64Flags (s.readVReg32 4))).advancePC := by rfl
+
+private theorem read_1e22c084 (s : Arm64.State) (r : BitVec 5) :
+    (execWords [0x1e22c084] s).readVReg128 r = if r=4 then (evalFpCvt32To64 (s.readVReg32 4)).zeroExtend 128 else s.readVReg128 r := by
+  rw [effect_1e22c084]
+  rfl
+
+private theorem effect_1e6319c3 (s : Arm64.State) : execWords [0x1e6319c3] s =
+    ((s.writeVReg128 3 ((evalFp2Op64 1 (s.readVReg64 14) (s.readVReg64 3)).zeroExtend 128)).orFpsr (evalFp2OpFlags64 1 (s.readVReg64 14) (s.readVReg64 3))).advancePC := by rfl
+
+private theorem read_1e6319c3 (s : Arm64.State) (r : BitVec 5) :
+    (execWords [0x1e6319c3] s).readVReg128 r = if r=3 then (evalFp2Op64 1 (s.readVReg64 14) (s.readVReg64 3)).zeroExtend 128 else s.readVReg128 r := by
+  rw [effect_1e6319c3]
+  rfl
+
+private theorem effect_4fc39084 (s : Arm64.State) : execWords [0x4fc39084] s =
+    ((s.writeVReg128 4 ((simdFpElem true true 0#2 2#2 0 (s.readVReg128 4) (s.readVReg128 3)).1)).orFpsr ((simdFpElem true true 0#2 2#2 (s.readVReg128 4) (s.readVReg128 4) (s.readVReg128 3)).2)).advancePC := by rfl
+
+private theorem read_4fc39084 (s : Arm64.State) (r : BitVec 5) :
+    (execWords [0x4fc39084] s).readVReg128 r = if r=4 then (simdFpElem true true 0#2 2#2 0 (s.readVReg128 4) (s.readVReg128 3)).1 else s.readVReg128 r := by
+  rw [effect_4fc39084]
+  rfl
+
+private theorem effect_0e616884 (s : Arm64.State) : execWords [0x0e616884] s =
+    ((s.writeVReg128 4 ((simdFpCvt64 false true 0 (s.readVReg128 4)).1)).orFpsr ((simdFpCvt64 false true (s.readVReg128 4) (s.readVReg128 4)).2)).advancePC := by rfl
+
+private theorem read_0e616884 (s : Arm64.State) (r : BitVec 5) :
+    (execWords [0x0e616884] s).readVReg128 r = if r=4 then (simdFpCvt64 false true 0 (s.readVReg128 4)).1 else s.readVReg128 r := by
+  rw [effect_0e616884]
+  rfl
+
+private theorem effect_9e6702a5 (s : Arm64.State) : execWords [0x9e6702a5] s =
+    (s.writeVReg128 5 ((s.regs.read 21).zeroExtend 128)).advancePC := by rfl
+
+private theorem read_9e6702a5 (s : Arm64.State) (r : BitVec 5) :
+    (execWords [0x9e6702a5] s).readVReg128 r = if r=5 then (s.regs.read 21).zeroExtend 128 else s.readVReg128 r := by
+  rw [effect_9e6702a5]
+  rfl
+
+private theorem effect_1e650863 (s : Arm64.State) : execWords [0x1e650863] s =
+    ((s.writeVReg128 3 ((fpMul64 (s.readVReg64 3) (s.readVReg64 5)).zeroExtend 128)).orFpsr (fpMul64Flags (s.readVReg64 3) (s.readVReg64 5))).advancePC := by rfl
+
+private theorem read_1e650863 (s : Arm64.State) (r : BitVec 5) :
+    (execWords [0x1e650863] s).readVReg128 r = if r=3 then (fpMul64 (s.readVReg64 3) (s.readVReg64 5)).zeroExtend 128 else s.readVReg128 r := by
+  rw [effect_1e650863]
+  rfl
+
+private theorem effect_1e624063 (s : Arm64.State) : execWords [0x1e624063] s =
+    ((s.writeVReg128 3 ((evalFpCvt64To32 (s.readVReg64 3)).zeroExtend 128)).orFpsr (evalFpCvt64To32Flags (s.readVReg64 3))).advancePC := by rfl
+
+private theorem read_1e624063 (s : Arm64.State) (r : BitVec 5) :
+    (execWords [0x1e624063] s).readVReg128 r = if r=3 then (evalFpCvt64To32 (s.readVReg64 3)).zeroExtend 128 else s.readVReg128 r := by
+  rw [effect_1e624063]
+  rfl
+
+
+private theorem insert_y (s : Arm64.State) : execWords [0x6e180424] s =
+    (s.writeVReg128 4 (s.readVReg64 1 ++ s.readVReg64 4)).advancePC := by
+  change (s.writeVReg128 4 ((s.readVReg128 4 &&& 0xffffffffffffffff#128) |||
+    ((getSimdLane (s.readVReg128 1) 64 0) <<< 64))).advancePC = _
+  have H (x y : BitVec 128) : (x &&& 0xffffffffffffffff#128) |||
+      ((getSimdLane y 64 0) <<< 64) = y.truncate 64 ++ x.truncate 64 := by
+    unfold getSimdLane
+    bv_decide
+  rw [H]; rfl
+
+private theorem read_insert (s : Arm64.State) (r : BitVec 5) :
+    (execWords [0x6e180424] s).readVReg128 r =
+    if r=4 then s.readVReg64 1 ++ s.readVReg64 4 else s.readVReg128 r := by
+  rw [insert_y]
+  rfl
+
+def fallbackArithmeticWords := (callerFallbackWords.drop 5).take 8
+
+def fallbackXY (x : BitVec 32) (y w : BitVec 64) : BitVec 128 :=
+  let r := evalFp2Op64 1 0x3ff0000000000000 w
+  (simdFpCvt64 false true 0 (simdFpElem true true 0#2 2#2 0
+    (y ++ evalFpCvt32To64 x) (r.zeroExtend 128)).1).1
+
+theorem caller_fallback_arithmetic (s : Arm64.State)
+    (h1 : s.readVReg64 14 = 0x3ff0000000000000)
+    (hz : s.regs.read 21 = 0x408f400000000000) :
+    let t := execWords fallbackArithmeticWords s
+    t.readVReg128 4 = fallbackXY (s.readVReg32 4) (s.readVReg64 1) (s.readVReg64 3) ∧
+    t.readVReg32 3 = evalFpCvt64To32 (fpMul64
+       (evalFp2Op64 1 0x3ff0000000000000 (s.readVReg64 3)) 0x408f400000000000) := by
+  simp (config := {decide := true}) only [fallbackArithmeticWords,callerFallbackWords,List.drop,List.take,
+    exec_cons,read_1e22c084,read_insert,read_1e6319c3,read_4fc39084,read_0e616884,
+    read_9e6702a5,read_1e650863,read_1e624063,State.readVReg32,State.readVReg64,ite_true,ite_false,
+    fallbackXY] at h1 ⊢
+  rw [h1]
+  have H : (execWords [0x0e616884] (execWords [0x4fc39084] (execWords [0x1e6319c3]
+      (execWords [0x6e180424] (execWords [0x1e22c084] s))))).regs.read 21 = s.regs.read 21 := rfl
+  rw [H,hz]
+  simp
+
+private theorem fallback_pair0 (a b : BitVec 64) : lane64 (a ++ b) 0 = b := by
+  unfold lane64 getSimdLane
+  bv_decide
+private theorem fallback_pair1 (a b : BitVec 64) : lane64 (a ++ b) 1 = a := by
+  unfold lane64 getSimdLane
+  bv_decide
+private theorem fallback_extend0 (a : BitVec 64) : lane64 (a.zeroExtend 128) 0 = a := by
+  unfold lane64 getSimdLane
+  bv_decide
+
+theorem fallback_xy_lanes (x : BitVec 32) (y w : BitVec 64) :
+    let r := evalFp2Op64 1 0x3ff0000000000000 w
+    lane32 (fallbackXY x y w) 0 = evalFpCvt64To32 (fpMul64 (evalFpCvt32To64 x) r) ∧
+    lane32 (fallbackXY x y w) 1 = evalFpCvt64To32 (fpMul64 y r) := by
+  dsimp only
+  unfold fallbackXY
+  rw [narrow_lane _ 0 (by decide),narrow_lane _ 1 (by decide),
+    mul64_elem0 _ _ 0 (by decide),mul64_elem0 _ _ 1 (by decide),
+    fallback_pair0,fallback_pair1,fallback_extend0]
+  exact ⟨rfl,rfl⟩
+
 end StereoApprox.Canonical
