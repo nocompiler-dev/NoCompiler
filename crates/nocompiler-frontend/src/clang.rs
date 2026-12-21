@@ -1,5 +1,6 @@
 use crate::{Result, build, llvm, target::Target};
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -75,8 +76,22 @@ pub fn compile(args: &ClangArgs, debug: bool, dir: &Path, target: Target) -> Res
             .arg(object)
             .args(&args.link),
     )?;
+    let mut assembly = fs::read_to_string(assembly)?;
+    let mut data = BTreeMap::new();
+    if target == Target::Thumb {
+        let nm = build::output(
+            Command::new(llvm_bin.join("llvm-nm"))
+                .args(["--defined-only", "--print-size", "--format=posix"])
+                .arg(&image),
+        )?;
+        let globals = crate::thumb_data::data_symbols(&nm);
+        let (resolved, uses) = crate::thumb_data::resolve(&assembly, &globals);
+        data = crate::thumb_data::reached(&uses, &crate::thumb_data::calls(&resolved));
+        assembly = resolved;
+    }
     Ok(build::Build {
-        assembly: fs::read_to_string(assembly)?,
+        assembly,
+        data,
         noreturn: crate::llvm_ir::noreturn_functions(&sysroot, &fs::read_to_string(&ir)?)?,
         dependencies: Default::default(),
         annotations: crate::llvm_ir::function_annotations(&sysroot, &fs::read_to_string(&ir)?)?,

@@ -33,6 +33,7 @@ mod scope;
 mod source_annotations;
 mod target;
 mod thumb_arch;
+mod thumb_data;
 
 use crate::target::Target;
 
@@ -983,7 +984,18 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, mode: Mode, target: Target)
                 {
                     continue;
                 }
-                let reason = if !global.contains(callee) {
+                let parse_error = (target == Target::Thumb)
+                    .then(|| {
+                        let single = BTreeSet::from([callee.to_owned()]);
+                        let (snippet, _) = select(&image.assembly, &single, target);
+                        nocompiler_typed::thumb::parse::parse(&snippet).err()
+                    })
+                    .flatten();
+                let reason = if let Some(error) = parse_error {
+                    // As for the selection: a callee outside the Thumb parser's profile is not
+                    // checked, so its callers are rejected [call-sig] rather than the whole run.
+                    Some(format!("outside the Thumb-2 profile: {}", error.msg))
+                } else if !global.contains(callee) {
                     Some("internal linkage: LLVM may specialize its calling convention".to_owned())
                 } else if !image.symbols.contains_key(callee) {
                     Some("not in the linked image".to_owned())
@@ -1183,6 +1195,18 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, mode: Mode, target: Target)
                     heap_users.contains(name) || contracts::owned(layout),
                     target,
                 )
+            };
+            // Thumb: the static data the function and its callees address (`thumb_data`).
+            let data = image
+                .data
+                .get(name)
+                .map(thumb_data::borrow_clause)
+                .unwrap_or_default();
+            let build_contract = |llvm| {
+                build_contract(llvm).map(|mut contract: contracts::Contract| {
+                    contract.text.push_str(&data);
+                    contract
+                })
             };
             let mut contract = build_contract((llvm_range, llvm_result))?;
             if (llvm_range.is_some() || llvm_result.is_some()) && selected.contains(name) {

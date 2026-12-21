@@ -919,12 +919,23 @@ fn parse_instr(mn_raw: &str, rest: &str) -> Result<Instr, String> {
                 | "sbfx"
                 | "udiv"
                 | "sdiv"
+                // Opaque results in the Lean model too (`Lowering.lower`): a bitfield insert or
+                // clear, a count, a bit or byte reversal, an or-not.
+                | "clz"
+                | "bfi"
+                | "bfc"
+                | "orn"
+                | "orns"
+                | "rbit"
+                | "rev"
+                | "rev16"
+                | "revsh"
         ) && !ops.is_empty()
     {
         let rd = parse_reg(ops[0]).ok_or_else(|| format!("bad register '{}'", ops[0]))?;
         let set_flags = matches!(
             mn,
-            "lsls" | "lsrs" | "asrs" | "ands" | "orrs" | "eors" | "bics" | "mvns" | "muls"
+            "lsls" | "lsrs" | "asrs" | "ands" | "orrs" | "eors" | "bics" | "mvns" | "muls" | "orns"
         );
         let shift_kind = match mn {
             "lsl" | "lsls" => Some(ShiftKind::Lsl),

@@ -41,6 +41,9 @@ pub struct Build {
     pub dependencies: Dependencies,
     /// `annotate` strings on functions, by function.
     pub annotations: BTreeMap<String, Vec<String>>,
+    /// Thumb: the static data each function reaches (its own and its callees'), lent by its
+    /// contract (`thumb_data`).
+    pub data: BTreeMap<String, std::collections::BTreeSet<crate::thumb_data::Global>>,
 }
 
 #[derive(Default)]
@@ -282,6 +285,7 @@ pub fn compile(
         symbols,
         version: version.lines().next().unwrap_or_default().into(),
         target_triple: rust_target.into(),
+        data: Default::default(),
     })
 }
 

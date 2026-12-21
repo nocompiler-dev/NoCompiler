@@ -89,6 +89,9 @@ impl Target {
                 "-ifcvt-limit=0",
                 "-disable-early-ifcvt",
                 "-disable-peephole",
+                // One symbol per global: a merged pool is addressed as `sym = .L_MergedGlobals+k`,
+                // which the Thumb checker cannot tie to a lent object (`thumb_data`).
+                "-arm-global-merge=false",
             ],
             Self::Riscv64 | Self::Aarch64 => &[],
         }
