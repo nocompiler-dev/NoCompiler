@@ -345,4 +345,109 @@ theorem fast_scalar_iteration_reach (s : Arm64.State)
       (fun t => t=scalarLeft s) s :=
   fetched_trace _ _ (fast_scalar_iteration_fetch s pc hr code hw hx ho0 ho1 sep)
 
+def FastScalarCodeSeparated (n : Nat) (s : Arm64.State) : Prop :=
+  ∀ k<n, ∀ j : Fin 14, ∀ i<4, 12≤
+    (0x1064c#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-
+      (sBase s+BitVec.ofNat 64 (12*k))).toNat
+
+private theorem counted_reach (step : State → State) (inv : Nat → Nat → State → Prop)
+    (stride : Nat)
+    (one : ∀ start n s, inv start (n+1) s →
+      Core.Reach (HwStep Arm64.noSyscalls) (fun _ => True) (fun t => t=step s) s)
+    (next : ∀ start n s, inv start (n+2) s → inv (start+stride) (n+1) (step s))
+    (start n : Nat) (s : State) (h : inv start n s) :
+    Core.Reach (HwStep Arm64.noSyscalls) (fun _ => True) (fun t => t=runN step n s) s := by
+  induction n generalizing start s with
+  | zero => exact .done rfl
+  | succ n ih =>
+    have R := one start n s h
+    cases n with
+    | zero => exact R
+    | succ n =>
+      apply Core.Reach.trans R
+      intro t ht
+      subst t
+      exact ih (start+stride) (step s) (next start n s h)
+
+private theorem scalar_code_preserved (s t : State)
+    (code : FastScalarCode s)
+    (other : ∀ p, 12≤(p-sBase s).toNat → t.mem.read8 p=s.mem.read8 p)
+    (M : Typed.MemMono s.mem t.mem)
+    (S : ∀ j : Fin 14, ∀ i<4, 12≤
+      (0x1064c#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-sBase s).toNat) :
+    FastScalarCode t := by
+  intro j
+  let p := 0x1064c#64+BitVec.ofNat 64 (4*j.val)
+  have B : t.mem.read32 p=s.mem.read32 p := read32_preserved t.mem s.mem p (fun i hi => other _ (S j i hi))
+  have X : t.mem.canExec p 4=s.mem.canExec p 4 := Adequacy.canExec_congr (m:=s.mem) (m':=t.mem) M.1 p 4
+  exact ⟨B.trans (code j).1,X.trans (code j).2⟩
+
+private theorem scalar_code_transport (s t : State) (n : Nat)
+    (code : FastScalarCode s) (sep : FastScalarCodeSeparated (n+2) s)
+    (F : PhaseFrame sBase sCount64 12 1 0x1064c 0x10684 s t)
+    (M : Typed.MemMono s.mem t.mem) :
+    FastScalarCode t ∧ FastScalarCodeSeparated (n+1) t := by
+  have S : ∀ j : Fin 14, ∀ i<4, 12≤
+      (0x1064c#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-sBase s).toNat := by
+    intro j i hi
+    have H := sep 0 (by omega) j i hi
+    simpa only [Nat.mul_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero] using H
+  have C := scalar_code_preserved s t code F.other M S
+  have O : sBase t=sBase s+12#64 := F.base_next
+  have T : FastScalarCodeSeparated (n+1) t := by
+    intro k hk j i hi
+    have E : sBase t+BitVec.ofNat 64 (12*k)=sBase s+BitVec.ofNat 64 (12*(k+1)) := by
+      calc
+        sBase t+BitVec.ofNat 64 (12*k) = sBase s+12#64+BitVec.ofNat 64 (12*k) := congrArg (fun base : BitVec 64 => base+BitVec.ofNat 64 (12*k)) O
+        _ = _ := by rw [show 12#64=BitVec.ofNat 64 12 by rfl,add_offsets,show 12+12*k=12*(k+1) by omega]
+    rw [E]
+    exact sep (k+1) (by omega) j i hi
+  exact ⟨C,T⟩
+
+private theorem scalar_suffix_code_next (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start n : Nat) (s : State)
+    (hs : start+(n+2)≤width.val)
+    (h : FastScalarSuffix width height y src m start (n+2) s)
+    (hr : s.status=.Running) (code : FastScalarCode s) (sep : FastScalarCodeSeparated (n+2) s) :
+    FastScalarSuffix width height y src m (start+1) (n+1) (scalarLeft s) ∧
+    (scalarLeft s).status=.Running ∧ FastScalarCode (scalarLeft s) ∧ FastScalarCodeSeparated (n+1) (scalarLeft s) := by
+  have H := fast_scalar_suffix_head width height y src m start (n+1) s h
+  let t := scalarLeft s
+  have F := scalar64_phase_frame s h.pc (scalar64_block_frame s H.hw H.hx H.ho0 H.ho1)
+  have M := scalar64_iteration_mono s H.hw H.hx H.ho0 H.ho1
+  change Typed.MemMono s.mem t.mem at M
+  have CT := scalar_code_transport s t n code sep F M
+  have N := fast_scalar_suffix_next width height y src m start (n+1) s (by omega) (by omega) h
+  exact ⟨N,F.status.trans hr,CT.1,CT.2⟩
+
+
+/-- Fetched execution of the complete counted scalar phase from a single
+data and loaded-code invariant. -/
+theorem fast_scalar_suffix_reach (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start n : Nat) (s : Arm64.State)
+    (hs : start+n≤width.val) (h : FastScalarSuffix width height y src m start n s)
+    (hr : s.status=.Running) (code : FastScalarCode s) (sep : FastScalarCodeSeparated n s) :
+    Core.Reach (HwStep Arm64.noSyscalls) (fun _ => True)
+      (fun t => t=runN scalarLeft n s) s := by
+  let inv (start n : Nat) (s : State) : Prop :=
+    start+n≤width.val ∧ FastScalarSuffix width height y src m start n s ∧
+      s.status=.Running ∧ FastScalarCode s ∧ FastScalarCodeSeparated n s
+  have one : ∀ start n s, inv start (n+1) s →
+      Core.Reach (HwStep Arm64.noSyscalls) (fun _ => True) (fun t => t=scalarLeft s) s := by
+    intro start n s I
+    obtain ⟨hs,h,hr,code,sep⟩ := I
+    have H := fast_scalar_suffix_head width height y src m start n s h
+    have S : ∀ j : Fin 14, ∀ i<4, 12≤
+        (0x1064c#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-sBase s).toNat := by
+      intro j i hi
+      have J := sep 0 (by omega) j i hi
+      simpa only [Nat.mul_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero] using J
+    exact fast_scalar_iteration_reach s h.pc hr code H.hw H.hx H.ho0 H.ho1 S
+  have next : ∀ start n s, inv start (n+2) s → inv (start+1) (n+1) (scalarLeft s) := by
+    intro start n s I
+    obtain ⟨hs,h,hr,code,sep⟩ := I
+    exact ⟨by omega,scalar_suffix_code_next width height y src m start n s hs h hr code sep⟩
+  exact counted_reach scalarLeft inv 1 one next start n s ⟨hs,h,hr,code,sep⟩
+
+#print axioms fast_scalar_suffix_reach
 end StereoApprox.Canonical
