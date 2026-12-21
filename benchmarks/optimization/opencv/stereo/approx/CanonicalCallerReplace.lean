@@ -239,4 +239,40 @@ theorem fallback_body_frame (s : Arm64.State) (width height : Fin 2593) (x y : F
   · rw [H.2,F.2]
     bv_omega
 
+/-- The replacement body preserves the four FP inputs needed on the next iteration. -/
+theorem fallback_body_live (s : Arm64.State) (width height : Fin 2593) (x y : Fin 2592)
+    (d m : Fin 65536) (h : FallbackHead s width height x y d m) :
+    let t := execWords callerFallbackWords s
+    t.readVReg64 0=s.readVReg64 0 ∧ t.readVReg64 1=s.readVReg64 1 ∧
+    t.readVReg64 13=s.readVReg64 13 ∧ t.readVReg64 14=s.readVReg64 14 := by
+  let a := execWords callerFallbackDenominatorWords s
+  let b := execWords (callerFallbackDenominatorWords++[0xbd400164]) s
+  let c := execWords fallbackArithmeticWords b
+  have F := fallback_denominator_frame s
+  have ha : a.mem.canRead (a.regs.read 11) 4=true := by
+    rw [F.2.1,F.1 11 (by decide)]
+    exact h.hr
+  have B (r : BitVec 5) (h2 : r≠2) (h3 : r≠3) (h4 : r≠4) :
+      b.readVReg64 r=s.readVReg64 r := by
+    change (execWords (callerFallbackDenominatorWords++[0xbd400164]) s).readVReg64 r=_
+    rw [exec_append,load_x a ha]
+    change (if r=4 then _ else a.readVReg128 r).truncate 64 = _
+    rw [ite_eq_right h4]
+    exact F.2.2.2 r h2 h3
+  have P := fallback_prefix s width height x y d m h
+  have A := fallback_arithmetic_frame b
+  have L := fallback_arithmetic_live b
+  have base : fallbackOutBase c=fallbackOutBase b := by unfold fallbackOutBase; rw [A.1]
+  have hc0 : c.mem.canWrite (fallbackOutBase c) 8=true := by rw [A.2.1,base]; exact P.1.ho0
+  have hc1 : c.mem.canWrite (c.regs.read 9) 4=true := by rw [A.2.1,A.1]; exact P.1.ho1
+  have H := fallback_store_effect_live c hc0 hc1
+  dsimp only
+  rw [show callerFallbackWords =
+    (callerFallbackDenominatorWords++[0xbd400164])++(fallbackArithmeticWords++fallbackStoreWords) by decide,
+    exec_append,exec_append]
+  exact ⟨(H.2.2.2.2 0 (by decide)).trans (L.1.trans (B 0 (by decide) (by decide) (by decide))),
+    (H.2.2.2.2 1 (by decide)).trans (L.2.1.trans (B 1 (by decide) (by decide) (by decide))),
+    (H.2.2.2.2 13 (by decide)).trans (L.2.2.1.trans (B 13 (by decide) (by decide) (by decide))),
+    (H.2.2.2.2 14 (by decide)).trans (L.2.2.2.trans (B 14 (by decide) (by decide) (by decide)))⟩
+
 end StereoApprox.Canonical
