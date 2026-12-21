@@ -98,4 +98,36 @@ theorem standard_mixed_row_phase (width height : Fin 2593) (y : Fin 2592) (m : F
   have F := standard_row_phase width height y m src g n s c hs V S D.2.1 D.2.2.2
   exact ⟨F.1,F.2,standard_scalar_phase_exit width height y m src (2*g) n c hn hs S⟩
 
+/-- Reference scalar-only dispatch starts at the measured zero-index setup.
+The scalar phase contract is instantiated at its actual successor state. -/
+theorem standard_scalar_only_row (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (s : Arm64.State)
+    (hw : 0<width.val) (pc : s.pc=0x1581a8#64)
+    (tail : StandardScalarSuffix width height y m src 0 width.val
+      (execWords standardScalarEntryWords s)) :
+    let c := execWords standardScalarEntryWords s
+    let f := runN standardScalarStep width.val c
+    c.pc=0x1581c0#64 ∧
+    (∀ j<3*width.val, f.mem.read32 (s.regs.read 27+BitVec.ofNat 64 (4*j)) =
+      rowWord width height y m src 0 j) ∧
+    (∀ p, 12*width.val≤(p-s.regs.read 27).toNat → f.mem.read8 p=s.mem.read8 p) ∧
+    f.pc=0x15826c#64 := by
+  let c := execWords standardScalarEntryWords s
+  have D := standard_short_setup s
+  have B : scalarOutBase c=s.regs.read 27 := by
+    unfold scalarOutBase
+    rw [D.2.1]
+    bv_omega
+  have S := standard_scalar_suffix_admitted width height y m src 0 width.val c (by omega) tail
+  have F := standard_scalar_phase width height y m src 0 width.val c (by omega) S
+  dsimp only
+  refine ⟨?_,?_,?_,standard_scalar_phase_exit width height y m src 0 width.val c hw (by omega) S⟩
+  · rw [D.2.2.2,pc]; decide
+  · intro j hj
+    rw [←B]
+    exact F.outputs j (by omega)
+  · intro p hp
+    rw [←B] at hp
+    exact (F.other p (by omega)).trans (congrArg (fun mem => mem.read8 p) D.2.2.1)
+
 end StereoApprox.Canonical
