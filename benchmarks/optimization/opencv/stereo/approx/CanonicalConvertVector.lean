@@ -132,4 +132,43 @@ theorem convert_vector_arithmetic (s : Arm64.State)
 
 #print axioms convert_vector_arithmetic
 
+private def ConvertFrame (s t : Arm64.State) (n : Nat) : Prop :=
+  t.mem=s.mem ∧ t.regs=s.regs ∧ t.status=s.status ∧ t.sp=s.sp ∧
+  t.pc=s.pc+BitVec.ofNat 64 (4*n) ∧
+  (∀ r : BitVec 5, r=0 ∨ r=1 ∨ r=2 ∨ r=3 → t.readVReg128 r=s.readVReg128 r)
+
+private theorem convert_single_frame (s : Arm64.State) (w : BitVec 32) (h : w ∈ convertVectorWords) :
+    ConvertFrame s (execWords [w] s) 1 := by
+  simp only [convertVectorWords,List.mem_cons,List.not_mem_nil,or_false] at h
+  rcases h with h|h|h|h|h|h|h|h
+  all_goals
+    subst w
+    refine ⟨rfl,rfl,rfl,rfl,rfl,?_⟩
+    intro r hr
+    rcases hr with rfl|rfl|rfl|rfl <;> rfl
+
+private theorem convert_list_frame (s : Arm64.State) (ws : List (BitVec 32))
+    (h : ∀ w ∈ ws, w ∈ convertVectorWords) : ConvertFrame s (execWords ws s) ws.length := by
+  induction ws generalizing s with
+  | nil => exact ⟨rfl,rfl,rfl,rfl,by change s.pc=s.pc+0#64; bv_omega,fun _ _ => rfl⟩
+  | cons w ws ih =>
+    let a := execWords [w] s
+    have A := convert_single_frame s w (h w (by simp))
+    have B := ih a (fun v hv => h v (by simp [hv]))
+    have E : execWords (w::ws) s=execWords ws a := rfl
+    rw [E]
+    refine ⟨B.1.trans A.1,B.2.1.trans A.2.1,B.2.2.1.trans A.2.2.1,
+      B.2.2.2.1.trans A.2.2.2.1,?_,fun r hr => (B.2.2.2.2.2 r hr).trans (A.2.2.2.2.2 r hr)⟩
+    rw [B.2.2.2.2.1,A.2.2.2.2.1,List.length_cons,Nat.mul_succ,BitVec.ofNat_add]
+    bv_omega
+
+theorem convert_vector_frame (s : Arm64.State) :
+    let t := execWords convertVectorWords s
+    t.mem=s.mem ∧ t.regs=s.regs ∧ t.status=s.status ∧ t.sp=s.sp ∧
+    t.pc=s.pc+32#64 ∧
+    (∀ r : BitVec 5, r=0 ∨ r=1 ∨ r=2 ∨ r=3 → t.readVReg128 r=s.readVReg128 r) :=
+  convert_list_frame s convertVectorWords (fun _ h => h)
+
+#print axioms convert_vector_frame
+
 end StereoApprox.Canonical

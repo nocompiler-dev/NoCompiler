@@ -129,4 +129,146 @@ theorem convert_vector_output_address (s : Arm64.State) (i : Fin 2593)
 #print axioms convert_vector_input_address
 #print axioms convert_vector_output_address
 
+def convertBlockWords := convertVectorEntryWords.drop 1++convertVectorWords++convertVectorStoreWords
+
+def convertBlockIn (s : Arm64.State) (i : Nat) := s.regs.read 0+BitVec.ofNat 64 (2*i)
+def convertBlockOut (s : Arm64.State) (i : Nat) := s.regs.read 4+BitVec.ofNat 64 (4*i)
+
+private theorem convert_block_cut (s a b c d t : Arm64.State)
+    (ha : a=execWords [0x937f7e0f] s) (hb : b=execWords [0x3cef6804] a)
+    (hc : c=execWords convertVectorWords b) (hd : d=execWords [0x8b30c88f] c)
+    (ht : t=execWords [0xad001de6] d)
+    (i : Fin 2593) (src : Nat → Fin 65536) (pc : s.pc=0x1415d0)
+    (index : s.regs.read 16=BitVec.ofNat 64 i.val)
+    (hr : s.mem.canRead (convertBlockIn s i.val) 16=true)
+    (values : ∀ j<8, s.mem.read16 (convertBlockIn s i.val+BitVec.ofNat 64 (2*j))=BitVec.ofNat 16 (src j).val)
+    (scale : lane32 (s.readVReg128 0) 0=0x3d800000)
+    (bias : ∀ j<4, lane32 (s.readVReg128 2) j=0)
+    (hw0 : s.mem.canWrite (convertBlockOut s i.val) 16=true)
+    (hw1 : s.mem.canWrite (convertBlockOut s i.val+16#64) 16=true) :
+    (∀ j<8, t.mem.read32 (convertBlockOut s i.val+BitVec.ofNat 64 (4*j))=
+      disparity32 (BitVec.ofNat 16 (src j).val)) ∧
+    (∀ p, 32≤(p-convertBlockOut s i.val).toNat → t.mem.read8 p=s.mem.read8 p) ∧
+    t.pc=0x141600 ∧ t.status=s.status ∧
+    (∀ r : BitVec 5, r≠15 → t.regs.read r=s.regs.read r) ∧ t.sp=s.sp ∧
+    (∀ r : BitVec 5, r=0 ∨ r=1 ∨ r=2 ∨ r=3 → t.readVReg128 r=s.readVReg128 r) ∧
+    t.mem=(s.mem.write128 (convertBlockOut s i.val) (c.readVReg128 6)).write128
+      (convertBlockOut s i.val+16#64) (c.readVReg128 7) := by
+  have A : a.mem=s.mem ∧ a.status=s.status ∧ a.sp=s.sp ∧ a.pc=s.pc+4#64 ∧
+      (∀ r : BitVec 5, r≠15 → a.regs.read r=s.regs.read r) ∧
+      (∀ r : BitVec 5, a.readVReg128 r=s.readVReg128 r) ∧ a.regs.read 15=BitVec.ofNat 64 (2*i.val) := by
+    rw [ha]
+    refine ⟨rfl,rfl,rfl,rfl,?_,fun _ => rfl,convert_vector_input_address s i index⟩
+    intro r hr
+    change (if r=15 then _ else s.regs.read r)=_
+    rw [ite_eq_right hr]
+  have In : a.regs.read 0+a.regs.read 15=convertBlockIn s i.val := by
+    rw [A.2.2.2.2.1 0 (by decide),A.2.2.2.2.2.2]; rfl
+  have H : a.mem.canRead (a.regs.read 0+a.regs.read 15) 16=true := by rw [A.1,In]; exact hr
+  have B : b=(a.writeVReg128 4 (a.mem.read128 (a.regs.read 0+a.regs.read 15))).advancePC := by
+    rw [hb]; exact convert_vector_load a H
+  have Inputs (j : Nat) (hj : j<8) : lane16 (b.readVReg128 4) j=BitVec.ofNat 16 (src j).val := by
+    rw [hb,convert_vector_load_lane a H j hj,In,A.1]
+    exact values j hj
+  have CV : c.mem=b.mem ∧ c.regs=b.regs ∧ c.status=b.status ∧ c.sp=b.sp ∧ c.pc=b.pc+32#64 ∧
+      (∀ r : BitVec 5, r=0 ∨ r=1 ∨ r=2 ∨ r=3 → c.readVReg128 r=b.readVReg128 r) := by
+    rw [hc]; exact convert_vector_frame b
+  have CI : c.regs.read 16=BitVec.ofNat 64 i.val := by
+    rw [CV.2.1,B]; exact (A.2.2.2.2.1 16 (by decide)).trans index
+  have D : d=(c.writeReg64 (.gpr 15) (c.regs.read 4+BitVec.ofNat 64 (4*i.val))).advancePC := by
+    rw [hd]; exact convert_vector_output_address c i CI
+  have O : d.regs.read 15=convertBlockOut s i.val := by
+    rw [D]; change c.regs.read 4+BitVec.ofNat 64 (4*i.val)=_
+    rw [CV.2.1,B]; change a.regs.read 4+BitVec.ofNat 64 (4*i.val)=_
+    rw [A.2.2.2.2.1 4 (by decide)]; rfl
+  have M : d.mem=s.mem := by rw [D]; change c.mem=_; rw [CV.1,B]; exact A.1
+  have H0 : d.mem.canWrite (d.regs.read 15) 16=true := by rw [M,O]; exact hw0
+  have H1 : d.mem.canWrite (d.regs.read 15+16#64) 16=true := by rw [M,O]; exact hw1
+  have T : t=(d.setMem ((d.mem.write128 (d.regs.read 15) (d.readVReg128 6)).write128
+        (d.regs.read 15+16#64) (d.readVReg128 7))).advancePC := by
+    rw [ht]; exact convert_vector_store d H0 H1
+  have R (j : Nat) (hj : j<4) :
+      lane32 (c.readVReg128 6) j=disparity32 (BitVec.ofNat 16 (src j).val) ∧
+      lane32 (c.readVReg128 7) j=disparity32 (BitVec.ofNat 16 (src (j+4)).val) := by
+    rw [hc]
+    exact convert_vector_arithmetic b src Inputs
+      (by rw [B]; change lane32 (a.readVReg128 0) 0=_; rw [A.2.2.2.2.2.1 0]; exact scale)
+      (fun k hk => by rw [B]; change lane32 (a.readVReg128 2) k=_; rw [A.2.2.2.2.2.1 2]; exact bias k hk) j hj
+  have Mem : t.mem=(s.mem.write128 (convertBlockOut s i.val) (c.readVReg128 6)).write128
+      (convertBlockOut s i.val+16#64) (c.readVReg128 7) := by
+    rw [T]; change (d.mem.write128 (d.regs.read 15) (d.readVReg128 6)).write128 (d.regs.read 15+16#64) (d.readVReg128 7)=_
+    rw [M,O,D]; rfl
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,Mem⟩
+  · intro j hj
+    rw [ht]
+    by_cases h : j<4
+    · rw [← O]
+      exact (convert_vector_store_lanes d H0 H1 j h).1.trans (by rw [D]; exact (R j h).1)
+    · have h4 : j-4<4 := by omega
+      have E : convertBlockOut s i.val+BitVec.ofNat 64 (4*j)=d.regs.read 15+16#64+BitVec.ofNat 64 (4*(j-4)) := by
+        rw [O,show 4*j=16+4*(j-4) by omega,BitVec.ofNat_add,BitVec.add_assoc]
+      rw [E,(convert_vector_store_lanes d H0 H1 (j-4) h4).2,D]
+      exact (R (j-4) h4).2.trans (by rw [show j-4+4=j by omega])
+  · intro p hp
+    rw [ht]
+    exact (convert_vector_store_other d H0 H1 p (by rw [O]; exact hp)).trans (congrArg (fun m => m.read8 p) M)
+  · rw [T,D]; change c.pc+4#64+4#64=_
+    rw [CV.2.2.2.2.1,B]; change a.pc+4#64+32#64+4#64+4#64=_
+    rw [A.2.2.2.1,pc]; decide
+  · rw [T,D]; change c.status=_
+    rw [CV.2.2.1,B]; exact A.2.1
+  · intro r hr
+    rw [T,D]; change (if r=15 then _ else c.regs.read r)=_
+    rw [ite_eq_right hr,CV.2.1,B]; exact A.2.2.2.2.1 r hr
+  · rw [T,D]; change c.sp=_
+    rw [CV.2.2.2.1,B]; exact A.2.2.1
+  · intro r r0
+    rw [T,D]; change c.readVReg128 r=_
+    rw [CV.2.2.2.2.2 r r0,B]
+    have E : r≠4 := by rcases r0 with rfl|rfl|rfl|rfl <;> decide
+    change (if r=4 then _ else a.readVReg128 r)=_
+    rw [ite_eq_right E,A.2.2.2.2.2.1 r]
+
+#print axioms convert_block_cut
+
+theorem convert_vector_block (s : Arm64.State)
+    (i : Fin 2593) (src : Nat → Fin 65536) (pc : s.pc=0x1415d0)
+    (index : s.regs.read 16=BitVec.ofNat 64 i.val)
+    (hr : s.mem.canRead (convertBlockIn s i.val) 16=true)
+    (values : ∀ j<8, s.mem.read16 (convertBlockIn s i.val+BitVec.ofNat 64 (2*j))=BitVec.ofNat 16 (src j).val)
+    (scale : lane32 (s.readVReg128 0) 0=0x3d800000)
+    (bias : ∀ j<4, lane32 (s.readVReg128 2) j=0)
+    (hw0 : s.mem.canWrite (convertBlockOut s i.val) 16=true)
+    (hw1 : s.mem.canWrite (convertBlockOut s i.val+16#64) 16=true) :
+    let c := execWords ((convertVectorEntryWords.drop 1)++convertVectorWords) s
+    let t := execWords convertBlockWords s
+    (∀ j<8, t.mem.read32 (convertBlockOut s i.val+BitVec.ofNat 64 (4*j))=
+      disparity32 (BitVec.ofNat 16 (src j).val)) ∧
+    (∀ p, 32≤(p-convertBlockOut s i.val).toNat → t.mem.read8 p=s.mem.read8 p) ∧
+    t.pc=0x141600 ∧ t.status=s.status ∧
+    (∀ r : BitVec 5, r≠15 → t.regs.read r=s.regs.read r) ∧ t.sp=s.sp ∧
+    (∀ r : BitVec 5, r=0 ∨ r=1 ∨ r=2 ∨ r=3 → t.readVReg128 r=s.readVReg128 r) ∧
+    t.mem=(s.mem.write128 (convertBlockOut s i.val) (c.readVReg128 6)).write128
+      (convertBlockOut s i.val+16#64) (c.readVReg128 7) := by
+  let a := execWords [0x937f7e0f] s
+  let b := execWords [0x3cef6804] a
+  let c := execWords convertVectorWords b
+  let d := execWords [0x8b30c88f] c
+  let t := execWords [0xad001de6] d
+  have R := convert_block_cut s a b c d t rfl rfl rfl rfl rfl i src pc index hr values scale bias hw0 hw1
+  have E : execWords convertBlockWords s=t := by
+    unfold convertBlockWords t d c b a
+    rw [show convertVectorEntryWords.drop 1=[0x937f7e0f]++[0x3cef6804] by decide,
+      show convertVectorStoreWords=[0x8b30c88f]++[0xad001de6] by decide]
+    simp only [execWords,List.foldl_append]
+  have F : execWords (convertVectorEntryWords.drop 1++convertVectorWords) s=c := by
+    unfold c b a
+    rw [show convertVectorEntryWords.drop 1=[0x937f7e0f]++[0x3cef6804] by decide]
+    simp only [execWords,List.foldl_append]
+  dsimp only
+  rw [E,F]
+  exact R
+
+#print axioms convert_vector_block
+
 end StereoApprox.Canonical
