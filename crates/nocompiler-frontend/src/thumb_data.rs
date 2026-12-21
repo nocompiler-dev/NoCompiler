@@ -45,6 +45,38 @@ pub fn data_symbols(nm_output: &str) -> BTreeMap<String, Global> {
         .collect()
 }
 
+/// Device blocks from `NAME BASE SIZE rw|ro` lines (`#` starts a comment).
+pub fn device_regions(text: &str) -> Result<Vec<Global>, String> {
+    let number = |field: &str| {
+        let field = field.replace('_', "");
+        match field.strip_prefix("0x") {
+            Some(hex) => u64::from_str_radix(hex, 16),
+            None => field.parse(),
+        }
+        .map_err(|e| format!("device region '{field}': {e}"))
+    };
+    text.lines()
+        .map(|line| line.split('#').next().unwrap_or_default().trim())
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            let fields: Vec<_> = line.split_whitespace().collect();
+            let [_, base, size, mode] = fields.as_slice() else {
+                return Err(format!("expected NAME BASE SIZE rw|ro, found '{line}'"));
+            };
+            let writable = match *mode {
+                "rw" => true,
+                "ro" => false,
+                _ => return Err(format!("expected rw or ro, found '{mode}'")),
+            };
+            Ok(Global {
+                address: number(base)?,
+                size: number(size)?,
+                writable,
+            })
+        })
+        .collect()
+}
+
 /// `(operand prefix, symbol, offset)` of `:lower16:sym[+off]` or `:upper16:sym[+off]`.
 fn symbol_half(operand: &str) -> Option<(bool, &str, u64)> {
     let operand = operand.trim();
@@ -63,9 +95,13 @@ fn symbol_half(operand: &str) -> Option<(bool, &str, u64)> {
 /// The assembly with each data symbol's `movw`/`movt` half replaced by its linked value, and the
 /// data each function names directly. Halves of other symbols (functions, private `.L` labels
 /// the image has no symbol for) are left as they are.
+///
+/// A `movw rd, #lo` followed by `movt rd, #hi` forms the constant `hi:lo`; when it lies in one of
+/// `devices`, the function uses that device block.
 pub fn resolve(
     assembly: &str,
     globals: &BTreeMap<String, Global>,
+    devices: &[Global],
 ) -> (String, BTreeMap<String, BTreeSet<Global>>) {
     let functions: BTreeSet<&str> = assembly
         .lines()
@@ -78,12 +114,41 @@ pub fn resolve(
     let mut current: Option<String> = None;
     let mut uses: BTreeMap<String, BTreeSet<Global>> = BTreeMap::new();
     let mut out = String::with_capacity(assembly.len());
+    // The low half each register received from its last `movw #imm`.
+    let mut low: BTreeMap<String, u64> = BTreeMap::new();
     for line in assembly.split_inclusive('\n') {
         let trimmed = line.trim();
         if let Some(label) = trimmed.strip_suffix(':')
             && functions.contains(label)
         {
             current = Some(label.to_owned());
+            low.clear();
+        }
+        if let Some((mnemonic, operands)) = trimmed.split_once(char::is_whitespace)
+            && let Some((rd, imm)) = operands.split_once(',')
+            && let Some(value) = imm
+                .trim()
+                .strip_prefix('#')
+                .and_then(|v| v.parse::<u64>().ok())
+        {
+            let rd = rd.trim().to_owned();
+            match mnemonic {
+                "movw" => {
+                    low.insert(rd, value);
+                }
+                "movt" => {
+                    if let (Some(lo), Some(function)) = (low.remove(&rd), &current) {
+                        let address = (value << 16) | lo;
+                        if let Some(device) = devices
+                            .iter()
+                            .find(|d| d.address <= address && address < d.address + d.size)
+                        {
+                            uses.entry(function.clone()).or_default().insert(*device);
+                        }
+                    }
+                }
+                _ => {}
+            }
         }
         let mut words = trimmed.splitn(2, char::is_whitespace);
         let mnemonic = words.next().unwrap_or_default();
@@ -217,7 +282,7 @@ caller:
     fn resolves_halves_and_reaches_through_calls() {
         let globals = data_symbols("counter D 20000124 8\ntable R 8001000 40\nf T 8000000 10\n");
         assert_eq!(globals.len(), 2);
-        let (text, uses) = resolve(ASM, &globals);
+        let (text, uses) = resolve(ASM, &globals, &[]);
         assert!(text.contains("\tmovw\tr0, #292\n"));
         assert!(text.contains("\tmovt\tr0, #8192\n"));
         // A private label has no symbol in the image: left for the checker to refuse.
@@ -229,6 +294,19 @@ caller:
         assert_eq!(
             borrow_clause(&reached["caller"]),
             " borrow 0x20000124 |-> bytes[8] rw"
+        );
+    }
+
+    #[test]
+    fn a_constant_address_in_a_device_block_lends_the_block() {
+        let devices = device_regions("FLASH 0x4002_2000 0x400 rw # flash interface\n").unwrap();
+        let asm = "\t.type\tunlock,%function\nunlock:\n\tmovw\tr0, #8192\n\tmovt\tr0, #16386\n\
+                   \tldr\tr1, [r0, #40]\n\tbx\tlr\n";
+        let (_, uses) = resolve(asm, &BTreeMap::new(), &devices);
+        assert_eq!(uses["unlock"], BTreeSet::from([devices[0]]));
+        assert_eq!(
+            borrow_clause(&uses["unlock"]),
+            " borrow 0x40022000 |-> bytes[1024] rw"
         );
     }
 }

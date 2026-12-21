@@ -25,6 +25,11 @@ pub struct ClangArgs {
     /// Define a preprocessor macro.
     #[arg(short = 'D', value_name = "MACRO")]
     define: Vec<String>,
+    /// Thumb: memory-mapped device blocks, one `NAME BASE SIZE rw|ro` line each (`#` comments).
+    /// A function that forms an address inside a block with `movw`/`movt` (or calls one that
+    /// does) is lent the whole block by its contract; the checker checks each access against it.
+    #[arg(long = "device-regions", value_name = "FILE")]
+    pub device_regions: Option<PathBuf>,
 }
 
 pub fn compile(args: &ClangArgs, debug: bool, dir: &Path, target: Target) -> Result<build::Build> {
@@ -85,7 +90,11 @@ pub fn compile(args: &ClangArgs, debug: bool, dir: &Path, target: Target) -> Res
                 .arg(&image),
         )?;
         let globals = crate::thumb_data::data_symbols(&nm);
-        let (resolved, uses) = crate::thumb_data::resolve(&assembly, &globals);
+        let devices = match &args.device_regions {
+            Some(path) => crate::thumb_data::device_regions(&fs::read_to_string(path)?)?,
+            None => Vec::new(),
+        };
+        let (resolved, uses) = crate::thumb_data::resolve(&assembly, &globals, &devices);
         data = crate::thumb_data::reached(&uses, &crate::thumb_data::calls(&resolved));
         assembly = resolved;
     }
