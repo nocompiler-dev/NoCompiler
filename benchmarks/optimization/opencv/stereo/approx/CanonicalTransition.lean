@@ -50,6 +50,30 @@ theorem vector_exit_prefix (s : Arm64.State) (ha : s.spAligned=true)
   · refine ⟨rfl,rfl,rfl,?_⟩; change s.pc+4#64+4#64+4#64+(-512#64) = _; bv_omega
   · refine ⟨rfl,rfl,rfl,?_⟩; change s.pc+4#64+4#64+4#64+4#64 = _; bv_omega
 
+theorem vector_exit_fetch_prefix_frame (s : State) (ha : s.spAligned=true)
+    (hr : s.mem.canRead (s.sp+96#64) 8=true) (j : Fin 4) :
+    let t := execWords ((standardVectorExitWords.take 4).take j.val) s
+    t.mem=s.mem ∧ t.status=s.status ∧ t.pc=s.pc+BitVec.ofNat 64 (4*j.val) := by
+  have J : j.val=0 ∨ j.val=1 ∨ j.val=2 ∨ j.val=3 := by omega
+  rcases J with J|J|J|J
+  all_goals dsimp only; rw [J]
+  · exact ⟨rfl,rfl,by change s.pc=s.pc+0#64; bv_omega⟩
+  · rw [show (standardVectorExitWords.take 4).take 1=[0xf94033ea] by decide,load_prefix_count s ha hr]
+    exact ⟨rfl,rfl,rfl⟩
+  · rw [show (standardVectorExitWords.take 4).take 2=[0xf94033ea,0xeb1c015f] by decide,
+      exec_cons,load_prefix_count s ha hr,compare_prefix_count]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64=_; bv_omega⟩
+  · rw [show (standardVectorExitWords.take 4).take 3=[0xf94033ea,0xeb1c015f,0x1e6e1009] by decide,
+      exec_cons,load_prefix_count s ha hr,exec_cons,compare_prefix_count,reset_one]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64+4#64=_; bv_omega⟩
+
+theorem vector_exit_status (s : State) (ha : s.spAligned=true)
+    (hr : s.mem.canRead (s.sp+96#64) 8=true) :
+    (execWords (standardVectorExitWords.take 4) s).status=s.status := by
+  rw [show standardVectorExitWords.take 4=[0xf94033ea,0xeb1c015f,0x1e6e1009,0x54fff000] by decide,
+    exec_cons,load_prefix_count s ha hr,exec_cons,compare_prefix_count,exec_cons,reset_one,branch_row_done]
+  split <;> rfl
+
 private theorem add64 (a b : BitVec 64) : (AddWithCarry64 a b false).1 = a+b := by
   change ((0#65 + (b.zeroExtend 65 + a.zeroExtend 65)).truncate 64) = _
   bv_decide
