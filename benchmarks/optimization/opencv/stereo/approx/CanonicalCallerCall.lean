@@ -128,4 +128,35 @@ theorem caller_y_setup (s : Arm64.State)
     rw [hpc]; decide
 
 #print axioms caller_y_setup
+/-- The measured BLR setup preserves the caller's SP, callee-saved GPRs
+and the fallback's two live SIMD constants. -/
+theorem caller_kernel_call_frame (s : Arm64.State)
+    (ha : s.spAligned=true) (hr : s.mem.canRead (s.sp+80#64) 8=true) :
+    let t := execWords callerCallWords s
+    t.sp=s.sp ∧ (∀ r : BitVec 5, 19≤r.toNat → r≠30 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, r=13 ∨ r=14 → t.readVReg64 r=s.readVReg64 r) := by
+  let a := execWords [0x52a88f48,0x1e270101,0xaa1303e0,0xaa1703e1] s
+  have L : execWords [0xf9402be8] a =
+      (a.writeReg64 (.gpr 8) (a.mem.read64 (a.sp+80#64))).advancePC := by
+    change (if !a.spAligned then a.setStatus (.Exception "SP alignment fault") else
+      if !(a.mem.canRead (a.sp+80#64) 8) then a.setStatus (.Exception "permission fault") else
+      (a.writeReg64 (.gpr 8) (a.mem.read64 (a.sp+80#64))).advancePC)=_
+    have A : a.spAligned=true := ha
+    have H : a.mem.canRead (a.sp+80#64) 8=true := hr
+    simp only [A,H,Bool.not_true,Bool.false_eq_true,ite_false]
+  have E : execWords callerCallWords s=execWords [0xf9402be8,0xd63f0100] a := by
+    unfold a
+    rw [show callerCallWords=[0x52a88f48,0x1e270101,0xaa1303e0,0xaa1703e1]++[0xf9402be8,0xd63f0100] by decide,exec_append]
+  dsimp only
+  rw [E,exec_cons,L]
+  refine ⟨rfl,?_,?_⟩
+  · intro r hr h30
+    have h8 : r≠8 := by intro e; subst r; contradiction
+    have h0 : r≠0 := by intro e; subst r; contradiction
+    have h1 : r≠1 := by intro e; subst r; contradiction
+    change (if r=30 then _ else if r=8 then _ else if r=1 then _ else if r=0 then _
+      else if r=8 then _ else s.regs.read r)=_
+    rw [ite_eq_right h30,ite_eq_right h8,ite_eq_right h1,ite_eq_right h0,ite_eq_right h8]
+  · intro r hr; rcases hr with rfl|rfl <;> rfl
+
 end StereoApprox.Canonical
