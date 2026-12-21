@@ -15,8 +15,7 @@ private theorem w_dispatch_count (s : Arm64.State) :
       (s.writeReg64 (.gpr 9) ((s.regs.read 3).truncate 32 |>.zeroExtend 64)).advancePC := by
   change (s.writeReg .W32 (.gpr 9)
     (((0#64 ||| shiftVal .W32 (((s.regs.read 3).truncate 32).zeroExtend 64) .LSL 0).truncate 32).zeroExtend 64)).advancePC=_
-  simp [shiftVal,shift32]
-  rfl
+  simp [shiftVal,shift32,State.writeReg]
 
 theorem w_dispatch_frame (s : Arm64.State) (hp : s.pc=0x1028ba0) :
     let t := execWords callerWDispatchWords s
