@@ -549,4 +549,42 @@ theorem row_transition64_tail (g n : Nat) (s : Arm64.State) (hn : n≠0)
   · change (q.vregs.read 1).truncate 64=_
     rw [Q.2.2.2]; rfl
 
+set_option maxHeartbeats 3000000 in
+/-- Short-row entry bypasses the vector body and preserves the widened arguments. -/
+theorem row_entry64_short_regs (s : Arm64.State) :
+    let t := rowEntry64 0 s
+    t.regs.read 8=((s.regs.read 3).truncate 32).zeroExtend 64 ∧ t.regs.read 9=0 ∧
+    t.readVReg64 0=evalFpCvt32To64 (s.readVReg32 0) ∧
+    t.readVReg64 1=evalFpCvt32To64 (s.readVReg32 1) := by
+  let a := execWords (row64Words.take 2) s
+  let b := execWords widenPrefix64 a
+  let c := execWords [0x7100107f,0x54000062] b
+  let q := (b.setPState (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2).advancePC
+  have CE : c=if ConditionHolds .CS (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2
+      then q.setPC (q.pc+12#64) else q.advancePC := by
+    change (execWords [0x7100107f,0x54000062] b)=_
+    rw [exec_cons,cmp_four_effect]; rfl
+  have CR : c.regs=b.regs := by rw [CE]; split <;> rfl
+  have CV (r : BitVec 5) : c.readVReg64 r=b.readVReg64 r := by
+    rw [CE]
+    split <;> rfl
+  have AV (r : BitVec 5) : a.readVReg32 r=s.readVReg32 r := by
+    change (execWords (row64Words.take 2) s).readVReg32 r=_
+    rw [show row64Words.take 2=[0x7100047f,0x5400078b] by decide,exec_cons,cmp_effect]
+    change (exec (.bCond .LT 240) _).readVReg32 r=_
+    rw [guard_branch]; split <;> rfl
+  have B := prefix64 a
+  have T := short_setup64 c
+  change (execWords ((row64Words.drop 7).take 2) c).regs.read 8=((s.regs.read 3).truncate 32).zeroExtend 64 ∧
+    (execWords ((row64Words.drop 7).take 2) c).regs.read 9=0 ∧
+    (execWords ((row64Words.drop 7).take 2) c).readVReg64 0=evalFpCvt32To64 (s.readVReg32 0) ∧
+    (execWords ((row64Words.drop 7).take 2) c).readVReg64 1=evalFpCvt32To64 (s.readVReg32 1)
+  refine ⟨?_,T.1,?_,?_⟩
+  · change c.regs.read 8=_
+    rw [CR,B.2.1,guard64_regs]
+  · change c.readVReg64 0=_
+    rw [CV,B.2.2.1,AV]
+  · change c.readVReg64 1=_
+    rw [CV,B.2.2.2,AV]
+
 end StereoApprox.Row
