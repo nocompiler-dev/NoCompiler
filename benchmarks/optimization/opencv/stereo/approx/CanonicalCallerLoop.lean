@@ -45,7 +45,7 @@ theorem admitted_pixel (width height : Fin 2593) (x y : Fin 2592) (d m : Fin 655
 
 /-- The fallback loop head has the original input, its prepared X and Y,
 the common minimum and current pre-kernel result, plus valid permissions. -/
-structure FallbackLoopHead (s : Arm64.State) (width height : Fin 2593) (x y : Fin 2592)
+structure FallbackLoopInputs (s : Arm64.State) (width height : Fin 2593) (x y : Fin 2592)
     (d m : Fin 65536) : Prop where
   pc : s.pc=0x1028f40
   src : s.mem.readSized .H16 true (s.regs.read 10)=(BitVec.ofNat 16 d.val).signExtend 64
@@ -60,6 +60,9 @@ structure FallbackLoopHead (s : Arm64.State) (width height : Fin 2593) (x y : Fi
   hr : s.mem.canRead (s.regs.read 11) 4=true
   ho0 : s.mem.canWrite (fallbackOutBase s) 8=true
   ho1 : s.mem.canWrite (s.regs.read 9) 4=true
+
+structure FallbackLoopHead (s : Arm64.State) (width height : Fin 2593) (x y : Fin 2592)
+    (d m : Fin 65536) : Prop extends FallbackLoopInputs s width height x y d m where
   pre : let p := fastPrePixel width.val height.val x.val y.val (BitVec.ofNat 16 d.val) (BitVec.ofNat 16 m.val)
     s.mem.read32 (fallbackOutBase s)=p.1 ∧
     s.mem.read32 (fallbackOutBase s+4#64)=p.2.1 ∧
