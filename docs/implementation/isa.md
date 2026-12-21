@@ -127,9 +127,13 @@ Part of base Armv8.0 AdvSIMD; no extra assembler flag.
 
 Results are stated over `Armv7em.Step prof c P`: fetch a 16- or 32-bit instruction from the code image,
 decode, check permissions, execute. `prof` is `Profile.base` (ARMv7-M) or `Profile.withDsp` (ARMv7E-M).
-Cortex-M4 and Cortex-M7 share the model.
+Cortex-M4 and Cortex-M7 share the model. So does Cortex-M33 (ARMv8-M Mainline with the DSP
+extension): every encoding the decoder accepts means the same in ARMv8-M Mainline, and the
+encodings ARMv8-M adds (security-state changes `sg`/`bxns`/`blxns`, `tt`, acquire/release loads and
+stores, the stack-limit registers) decode to no step. `nocompiler compile --cpu cortex-m33` builds
+for it.
 
-The model is compared with `qemu-arm` on random programs (both CPUs):
+The model is compared with `qemu-arm` on random programs (all three CPUs):
 
 - compared state: registers, the stack area, a scratch buffer, and the N, Z, C, V, Q flags;
 - covered: 16- and 32-bit encodings, IT blocks, shifts, multiplies and divides, bit-field, saturate, extend,

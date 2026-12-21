@@ -35,6 +35,52 @@ pub struct ClangArgs {
     #[arg(long = "opt-level", value_name = "LEVEL", default_value = "2",
           value_parser = ["1", "2", "3", "s", "z"])]
     pub opt_level: String,
+    /// Thumb: the processor the checked build is compiled for. `cortex-m4` is ARMv7E-M;
+    /// `cortex-m33` is ARMv8-M Mainline with the DSP extension (soft float in both). The Lean
+    /// model's ARMv7E-M semantics are the ARMv8-M Mainline semantics of every instruction it
+    /// decodes; ARMv8-M-only encodings (security state, `tt`, acquire/release) fail closed.
+    #[arg(long = "cpu", value_name = "CPU", default_value = "cortex-m4",
+          value_parser = ["cortex-m4", "cortex-m33"])]
+    pub cpu: String,
+    /// Thumb, `--cpu cortex-m33`: compile with `-mcmse` (a TrustZone secure image). Functions
+    /// that use the security extension (`cmse_nonsecure_entry`, `cmse_nonsecure_call`) compile
+    /// to `sg`/`bxns`/`blxns`, which the checker refuses.
+    #[arg(long = "cmse")]
+    pub cmse: bool,
+}
+
+impl ClangArgs {
+    /// The clang `-target` triple and the processor flags of the checked build.
+    fn arch(&self, target: Target) -> Result<(&'static str, Vec<&'static str>)> {
+        let base = target.clang_arch_flags();
+        if target != Target::Thumb {
+            if self.cpu != "cortex-m4" || self.cmse {
+                return Err("--cpu and --cmse apply to --target thumb only".into());
+            }
+            return Ok((target.clang_target(), base.to_vec()));
+        }
+        if self.cmse && self.cpu != "cortex-m33" {
+            return Err("--cmse needs --cpu cortex-m33 (ARMv8-M)".into());
+        }
+        let (triple, cpu) = match self.cpu.as_str() {
+            "cortex-m33" => ("thumbv8m.main-none-eabi", "-mcpu=cortex-m33"),
+            _ => (target.clang_target(), "-mcpu=cortex-m4"),
+        };
+        let mut flags: Vec<&'static str> = base
+            .iter()
+            .map(|flag| {
+                if flag.starts_with("-mcpu=") {
+                    cpu
+                } else {
+                    flag
+                }
+            })
+            .collect();
+        if self.cmse {
+            flags.push("-mcmse");
+        }
+        Ok((triple, flags))
+    }
 }
 
 pub fn compile(args: &ClangArgs, debug: bool, dir: &Path, target: Target) -> Result<build::Build> {
@@ -113,7 +159,7 @@ pub fn compile(args: &ClangArgs, debug: bool, dir: &Path, target: Target) -> Res
         llvm_hints: llvm::capture(&sysroot, &llvm_bin, &ir, dir, target)?,
         image,
         version: version.lines().next().unwrap_or_default().into(),
-        target_triple: target.clang_target().into(),
+        target_triple: args.arch(target)?.0.into(),
     })
 }
 
@@ -125,20 +171,18 @@ fn compile_unit(
     ir: &Path,
     target: Target,
 ) -> Result<()> {
+    let (triple, arch) = args.arch(target)?;
     let mut clang = Command::new(&args.compiler);
-    clang
-        .args(["-target", target.clang_target()])
-        .args(target.clang_arch_flags())
-        .args([
-            "-ffreestanding",
-            "-fno-pic",
-            // A switch lowered to a table is a computed jump, outside the checked profile
-            // (S1); branch trees are checked like any other conditional code.
-            "-fno-jump-tables",
-            "-S",
-            "-emit-llvm",
-            "-fno-discard-value-names",
-        ]);
+    clang.args(["-target", triple]).args(arch).args([
+        "-ffreestanding",
+        "-fno-pic",
+        // A switch lowered to a table is a computed jump, outside the checked profile
+        // (S1); branch trees are checked like any other conditional code.
+        "-fno-jump-tables",
+        "-S",
+        "-emit-llvm",
+        "-fno-discard-value-names",
+    ]);
     clang.arg(format!("-O{}", args.opt_level));
     // Debug information describes the parameters' C types; it does not change the code.
     let _ = debug;

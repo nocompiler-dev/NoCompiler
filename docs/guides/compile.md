@@ -45,6 +45,8 @@ A `.c` file is C; `.cpp`, `.cc` or `.cxx` is C++; `--bin` selects a Cargo projec
 | `-I DIR`, `-D MACRO`, `--link FILE` | C/C++ only: passed to clang, or linked into the image |
 | `--opt-level 1\|2\|3\|s\|z` | C/C++: clang's optimization level (default `2`); firmware is usually built with `s` |
 | `--device-regions FILE` | Thumb, C/C++: memory-mapped device blocks (`NAME BASE SIZE rw\|ro` per line); a function that forms an address in a block with `movw`/`movt`, or calls one that does, is lent the whole block. Static data symbols are lent the same way, without an option |
+| `--cpu cortex-m4\|cortex-m33` | Thumb, C/C++: the processor of the checked build (default `cortex-m4`, ARMv7E-M). `cortex-m33` builds ARMv8-M Mainline code (`thumbv8m.main`), checked against the same model ([isa.md](../implementation/isa.md#31-the-model)) |
+| `--cmse` | Thumb, `--cpu cortex-m33`: build a TrustZone secure image (`-mcmse`). Functions with `cmse_nonsecure_entry` or `cmse_nonsecure_call` compile to security-state changes, which are rejected |
 | `--profile`, `--features`, `--package`, `--locked` | Rust only: passed to Cargo |
 | `--checker`, `--lean-dir` | checker binary and Lean project, when not found automatically |
 
@@ -81,7 +83,7 @@ RV64 is the most complete target; AArch64 and Thumb-2 accept fewer functions.
 | --- | --- | --- | --- |
 | `riscv64` | freestanding RV64IMA, LP64 | up to 8 integer/pointer (`a0`–`a7`) | Rust built without compressed instructions |
 | `aarch64` | freestanding AAPCS64, general registers only | up to 8 integer/pointer (`x0`–`x7`) | Rust built without NEON/FP |
-| `thumb` | freestanding ARMv7E-M, AAPCS32, Cortex-M4 soft-float | up to 4 integer/pointer (`r0`–`r3`) | a `bl` callee must be a safe Thumb function or have an `--extern-contracts` contract (`proved_assuming`); borrows without fields or heap transfers |
+| `thumb` | freestanding ARMv7E-M (Cortex-M4) or ARMv8-M Mainline (Cortex-M33, `--cpu`), AAPCS32, soft-float | up to 4 integer/pointer (`r0`–`r3`) | a `bl` callee must be a safe Thumb function or have an `--extern-contracts` contract (`proved_assuming`); borrows without fields or heap transfers |
 
 ## 5. C and C++
 

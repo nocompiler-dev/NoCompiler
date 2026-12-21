@@ -4,7 +4,7 @@
 //! Random straight-line Thumb-2 programs over the integer and DSP instructions the model
 //! executes (`NoCompiler.ISA.Armv7EM.exec` under `Profile.withDsp`, the step every Cortex-M theorem
 //! is about) are assembled with clang for `thumbv7em`, linked with ld.lld and run under
-//! `qemu-arm -cpu cortex-m4` and `-cpu cortex-m7`. Operands lean on the boundaries (0, ±1, the
+//! `qemu-arm -cpu cortex-m4`, `-cpu cortex-m7` and `-cpu cortex-m33`. Operands lean on the boundaries (0, ±1, the
 //! 32-bit extremes, `0x8000`, halfword pairs) where saturation, the Q flag, carries and
 //! overflows differ. The programs mix 16- and 32-bit encodings, flag-setting forms, every
 //! shift, IT blocks (including flag-setting 16-bit forms inside them, which do not set flags),
@@ -71,8 +71,9 @@ const DST: [&str; 11] = [
 const SRC: [&str; 14] = [
     "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "lr",
 ];
-/// The CPUs every program runs on.
-const CPUS: [&str; 2] = ["cortex-m4", "cortex-m7"];
+/// The CPUs every program runs on: ARMv7E-M (cortex-m4, cortex-m7) and ARMv8-M Mainline with
+/// the DSP extension (cortex-m33), whose integer and DSP instructions are the ARMv7E-M ones.
+const CPUS: [&str; 3] = ["cortex-m4", "cortex-m7", "cortex-m33"];
 const LOW: [&str; 8] = ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7"];
 const CONDS: [&str; 14] = [
     "eq", "ne", "cs", "cc", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le",

@@ -854,7 +854,7 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, mode: Mode, target: Target)
                     }
                 }
                 let report = json!({
-                    "frontend":"clang", "target":target.clang_target(), "clang_version":image.version,
+                    "frontend":"clang", "target":image.target_triple, "clang_version":image.version,
                     "source":clang.source, "llvm_ir_file":"clang.ll", "llvm_hints":true,
                 });
                 (

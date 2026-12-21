@@ -1299,3 +1299,73 @@ fn export_writes_definitions_and_the_binding() {
     let text = std::fs::read_to_string(&all).unwrap();
     assert!(text.contains("namespace add3"), "{text}");
 }
+
+/// `compile --cpu cortex-m33`: an ARMv8-M Mainline build with the SY barriers is checked and
+/// proved (barriers step like `nop`); the same code with a store past its borrow is rejected,
+/// barriers or not.
+#[test]
+fn thumb_compile_cortex_m33_barriers() {
+    if !lean_ready("thumb_compile_cortex_m33_barriers") {
+        return;
+    }
+    let dir = Temp::new("thumb-m33");
+    let lean = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lean");
+    let source = dir.path("publish.c");
+    std::fs::write(
+        &source,
+        "void publish(volatile int *flag, int *data, int v) {\n\
+           data[0] = v;\n\
+           __builtin_arm_dmb(15);\n\
+           *flag = 1;\n\
+           __builtin_arm_dsb(15);\n\
+           __builtin_arm_isb(15);\n\
+         }\n\
+         struct word { int w; };\n\
+         void overrun(struct word *data, int v) {\n\
+           __builtin_arm_dsb(15);\n\
+           ((int *)data)[1] = v;\n\
+           __builtin_arm_dmb(15);\n\
+         }\n\
+         ",
+    )
+    .unwrap();
+    let out = dir.path("out");
+    let run = |function: &str, code: i32| {
+        nc(
+            &[
+                "compile",
+                &source,
+                "--target",
+                "thumb",
+                "--cpu",
+                "cortex-m33",
+                "--function",
+                function,
+                "-o",
+                &out,
+                "--lean-dir",
+                lean.to_str().unwrap(),
+                "--prove",
+            ],
+            code,
+        )
+    };
+    let accepted = run("publish", 0);
+    let stdout = String::from_utf8_lossy(&accepted.stdout);
+    assert!(stdout.contains("publish: checked (lean)"), "{stdout}");
+    let report: Value =
+        serde_json::from_slice(&std::fs::read(dir.path("out/current/report.json")).unwrap())
+            .unwrap();
+    assert_eq!(report["target"], "thumbv8m.main-none-eabi", "{report}");
+    let assembly = std::fs::read_to_string(dir.path("out/current/annotated.s")).unwrap();
+    for barrier in ["dmb\tsy", "dsb\tsy", "isb\tsy"] {
+        assert!(assembly.contains(barrier), "{barrier}: {assembly}");
+    }
+    // `data` is lent one `struct word` (4 bytes): the store at `data + 4` is outside it.
+    let rejected = run("overrun", 1);
+    let stdout = String::from_utf8_lossy(&rejected.stdout);
+    assert!(
+        stdout.contains("overrun: REJECTED") && stdout.contains("[mem-write]"),
+        "{stdout}"
+    );
+}
