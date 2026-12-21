@@ -450,6 +450,7 @@ impl ThumbState {
             | Instr::CmnReg { .. }
             | Instr::TestFlags
             | Instr::Nop
+            | Instr::Barrier
             | Instr::B { .. }
             | Instr::BCond { .. }
             | Instr::Cbz { .. }

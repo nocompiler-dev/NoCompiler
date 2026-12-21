@@ -111,7 +111,7 @@ private theorem takenEdge_sound {prof : Profile} {c : Code} {f : Fn} {E : Env32}
   · exact linearStep hi hprof (by cases i <;> simp_all only [Fn.linearTransfer,returnOp,Bool.not_eq_true',Bool.false_eq_true]) (by simpa only [NoCompiler.ISA.Armv7EM.Typed.Fn.stepBody, hlinear, ↓reduceIte] using hstep)
   simp only [NoCompiler.ISA.Armv7EM.Typed.Fn.stepBody, hlinear] at hstep
   cases i with
-  | nop | it =>
+  | nop | it | barrier =>
     simp only [Bool.false_eq_true, ↓reduceIte] at hstep
     obtain ⟨q, hok, hex, hpost⟩ := NoCompiler.ISA.Armv7EM.Lowering.checkTaken_sound prof _ hpc h.it hitWf hcond hstep
     obtain ⟨hnext, hedge⟩ := Bool.and_eq_true_iff.mp hpost

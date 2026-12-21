@@ -133,13 +133,35 @@ The model is compared with `qemu-arm` on random programs (both CPUs):
 
 - compared state: registers, the stack area, a scratch buffer, and the N, Z, C, V, Q flags;
 - covered: 16- and 32-bit encodings, IT blocks, shifts, multiplies and divides, bit-field, saturate, extend,
-  the modelled DSP instructions, and every load/store addressing mode.
+  the modelled DSP instructions, every load/store addressing mode, and the SY barriers.
 
 That test and an independent audit ([thumb2-isa.md](../audit/thumb2-isa.md)) found model bugs; each was
 fixed with a regression theorem. One consequence: a write to SP of a value with bits [1:0] set has no step,
 and the typed checker accepts an SP write only of a value it proves a multiple of 4.
 
-### 3.2 Not in the model (no step)
+### 3.2 Barriers
+
+`dmb sy`, `dsb sy` and `isb sy` decode to `Instr.barrier` and step like `nop`: the pc advances by 4
+and nothing else changes. That is exact for the machine the theorems are about, which has one core,
+memory that every load reads as the last store left it, and a fixed code image. In that machine a
+barrier cannot change a result:
+
+- DMB and DSB order this core's memory accesses as other observers see them (other cores, DMA, a
+  device behind a write buffer). The model has no other observer, and its loads and stores already
+  complete in program order.
+- DSB also waits for cache, branch-predictor and TLB maintenance and for an MPU or SCB write to take
+  effect. The model has no caches, no MPU and no system-register writes (`msr` has no step).
+- ISB flushes the pipeline so that later instructions are fetched again. Fetch reads the fixed code
+  image, which no store changes.
+
+So a barrier adds nothing to a memory-safety proof and takes nothing away. A function whose
+correctness depends on the ordering a barrier gives (a doorbell write after a buffer fill, code
+after an MPU change) gets no guarantee about that ordering. Its accesses are checked as usual.
+Other barrier options (`dmb ish`, …), `wfi`/`wfe`/`sev`, `cpsid`/`cpsie` and `mrs`/`msr` still
+have no step. The relational checker treats a barrier as unsupported, so an equivalence proof
+never relates code with a barrier to code without one.
+
+### 3.3 Not in the model (no step)
 
 - RRX, TEQ, SBC with an immediate;
 - DSP instructions beyond the modelled ones (APSR.GE is not modelled);
@@ -153,7 +175,7 @@ What this means for the theorems:
 - A **relational** theorem is a partial equivalence. It says nothing about an input on which either side
   reaches one, while the processor would continue.
 
-### 3.3 32-bit values in the 64-bit relational checker
+### 3.4 32-bit values in the 64-bit relational checker
 
 The relational checker works on 64-bit words. The ARMv7E-M instance:
 
@@ -166,7 +188,7 @@ address 0. Small test pairs check that accepted pairs are equal exactly modulo `
 comparison, extension, shifts, addresses wrapping to 0), and that pairs only a 64-bit reading would accept are
 rejected.
 
-### 3.4 What equivalence means: ABI-level function equivalence
+### 3.5 What equivalence means: ABI-level function equivalence
 
 Two functions called under AAPCS32 are entered in the same state and observed when each returns to the caller.
 
@@ -189,7 +211,7 @@ This is the right notion for replacing a compiled function behind its symbol. It
 Also, nothing yet forbids a pointer argument into the dead stack zone. No AAPCS-conforming caller passes one,
 but the checker does not enforce it.
 
-### 3.5 Capabilities in the Lean checker
+### 3.6 Capabilities in the Lean checker
 
 Signatures mean the same as elsewhere, at `w = 32, k = 4`: an `int` field is an aligned 4-byte word equal to
 its value modulo `2^32`; a `u8` field is a byte.

@@ -1306,7 +1306,7 @@ fn lower_thumb(
             },
             Some(CmpUpdate::Clear),
         ),
-        T::Nop | T::It { .. } => (MachineOp::Nop, None),
+        T::Nop | T::Barrier | T::It { .. } => (MachineOp::Nop, None),
         T::MulLong { lo, hi, .. } => (
             MachineOp::Clobber {
                 clobbers: vec![Reg(*lo), Reg(*hi)],

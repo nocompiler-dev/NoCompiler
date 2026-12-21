@@ -1621,7 +1621,7 @@ pub(super) fn function(
                         });
                         return Ok(conditional_edges(&state, target, index + 1, guards));
                     }
-                    Instr::It { .. } | Instr::Nop => {}
+                    Instr::It { .. } | Instr::Nop | Instr::Barrier => {}
                     Instr::Predicated { cond, instr } => {
                         // Taken: the update with the condition's fact; skipped: the state with the
                         // negated fact. Both continue at the next instruction (flags unchanged).

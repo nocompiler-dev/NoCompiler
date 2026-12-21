@@ -103,6 +103,9 @@ pub enum ShiftKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Instr {
     Nop,
+    /// `dmb sy` / `dsb sy` / `isb sy`: no architectural effect in the single-core memory model
+    /// (Lean `Instr.barrier`; docs/implementation/isa.md, §3.2).
+    Barrier,
     Udf,
     MovImm {
         rd: u8,
@@ -315,6 +318,7 @@ impl Instr {
             | Instr::Ldrd { .. }
             | Instr::Strd { .. }
             | Instr::Bl { .. }
+            | Instr::Barrier
             | Instr::MulLong { .. } => 4,
             Instr::PureOp { dsp: Some(_), .. } | Instr::Saturate { .. } => 4,
             Instr::Load {
@@ -610,6 +614,12 @@ fn parse_instr(mn_raw: &str, rest: &str) -> Result<Instr, String> {
     }
     if mn == "nop" {
         return Ok(Instr::Nop);
+    }
+    // Only the SY option: the Lean decoder refuses the other barrier options.
+    if matches!(mn, "dmb" | "dsb" | "isb")
+        && (ops.is_empty() || (ops.len() == 1 && matches!(ops[0], "sy" | "#15" | "#0xf" | "0xf")))
+    {
+        return Ok(Instr::Barrier);
     }
     if mn.starts_with("it")
         && mn.len() <= 5
@@ -1156,6 +1166,27 @@ pub fn parse(src: &str) -> Result<Program, ParseError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn barriers_only_with_the_sy_option() {
+        for (mn, ops) in [
+            ("dmb", "sy"),
+            ("dsb", "sy"),
+            ("isb", "sy"),
+            ("isb", ""),
+            ("dsb", "#15"),
+        ] {
+            assert_eq!(parse_instr(mn, ops), Ok(Instr::Barrier), "{mn} {ops}");
+        }
+        for (mn, ops) in [
+            ("dmb", "ish"),
+            ("dsb", "st"),
+            ("isb", "#0"),
+            ("dmb", "sy, sy"),
+        ] {
+            assert!(parse_instr(mn, ops).is_err(), "{mn} {ops}");
+        }
+    }
 
     #[test]
     fn saturation_operands() {

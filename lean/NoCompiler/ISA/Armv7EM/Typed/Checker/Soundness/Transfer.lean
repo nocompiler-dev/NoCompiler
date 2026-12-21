@@ -611,6 +611,9 @@ private theorem lower_skipsInIT {i : Instr} {ops : List Op} {s : State}
   case nop width =>
     cases hl
     simp [skipsInIT, fallthrough, Instr.width]
+  case barrier kind =>
+    cases hl
+    simp [skipsInIT, fallthrough, Instr.width]
   case it | bCond | cbz =>
     simp [itIllegal, hsIn] at hill
   case b | bl | bx | blx =>

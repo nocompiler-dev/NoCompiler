@@ -1001,7 +1001,7 @@ def checkCall (f : Fn) (k : Nat) (S : Ty) (i : Instr) : Bool :=
 
 /-- Instructions whose lowered transfer must reach the next instruction. -/
 def linearTransfer : Instr → Bool
-  | .nop .. | .it .. | .b .. | .bCond .. | .cbz .. | .bl .. | .blx .. | .bx ..
+  | .nop .. | .barrier .. | .it .. | .b .. | .bCond .. | .cbz .. | .bl .. | .blx .. | .bx ..
   | .fpUnsupported .. | .sysUnsupported .. => false
   | .pop rl _ | .ldm _ rl _ _ => !rl.getLsbD 15
   | _ => true
@@ -1016,6 +1016,9 @@ def stepBody (f : Fn) (k : Nat) (S : Ty) (i : Instr) : Bool :=
     match i with
     | .nop width =>
       NoCompiler.ISA.Armv7EM.Lowering.Flow.checkNop width (f.pcOf k) S.it fun q =>
+        q.pc == f.pcOf (k + 1) && f.edgeOk k (k + 1) { S with it := q.it }
+    | .barrier kind =>
+      NoCompiler.ISA.Armv7EM.Lowering.checkTaken (.barrier kind) (f.pcOf k) S.it fun q =>
         q.pc == f.pcOf (k + 1) && f.edgeOk k (k + 1) { S with it := q.it }
     | .it firstCond mask =>
       NoCompiler.ISA.Armv7EM.Lowering.checkTaken (.it firstCond mask) (f.pcOf k) S.it fun q =>
