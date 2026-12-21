@@ -70,7 +70,7 @@ structure FallbackLoopHead (s : Arm64.State) (width height : Fin 2593) (x y : Fi
 
 private theorem truncate_signed (v : BitVec 16) : ((v.signExtend 32).zeroExtend 64).truncate 16=v := by bv_decide
 
-private theorem fallback_dispatch_head (s : Arm64.State) (width height : Fin 2593) (x y : Fin 2592)
+theorem fallback_dispatch_head (s : Arm64.State) (width height : Fin 2593) (x y : Fin 2592)
     (d m : Fin 65536) (h : FallbackLoopHead s width height x y d m) :
     FallbackHead (callerDispatch s) width height x y d m := by
   have D := caller_dispatch s d m h.pc h.readSrc h.src h.min

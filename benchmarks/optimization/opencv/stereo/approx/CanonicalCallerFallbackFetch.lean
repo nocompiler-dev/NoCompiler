@@ -323,5 +323,95 @@ private theorem fallback_code_frame (s t : State) (code : FallbackLoopCode s)
     rw [E]
     exact H k i hi
 
+private theorem fallback_replacement_mono_status (s : State) (width height : Fin 2593)
+    (x y : Fin 2592) (d m : Fin 65536) (h : FallbackHead s width height x y d m) :
+    let t := execWords callerFallbackWords s
+    Typed.MemMono s.mem t.mem ∧ t.status=s.status := by
+  let b := execWords (callerFallbackDenominatorWords++[0xbd400164]) s
+  let c := execWords fallbackArithmeticWords b
+  have P := fallback_prefix s width height x y d m h
+  have A := fallback_arithmetic_frame b
+  have base : fallbackOutBase c=fallbackOutBase b := by unfold fallbackOutBase; rw [A.1]
+  have hc0 : c.mem.canWrite (fallbackOutBase c) 8=true := by rw [A.2.1,base]; exact P.1.ho0
+  have hc1 : c.mem.canWrite (c.regs.read 9) 4=true := by rw [A.2.1,A.1]; exact P.1.ho1
+  have M : c.mem=s.mem := A.2.1.trans P.2.2
+  have CE : execWords (callerFallbackWords.take 13) s=c := by unfold c b; rw [← exec_append]; rfl
+  have ST : c.status=s.status := (congrArg State.status CE).symm.trans (fallback_arithmetic_prefix_frame s h.hr ⟨13,by decide⟩).2.1
+  let t := execWords callerFallbackWords s
+  have E : t=execWords fallbackStoreWords c := by unfold t c b; rw [← exec_append,← exec_append]; rfl
+  have L (q : State) (p0 : q.mem.canWrite (fallbackOutBase q) 8=true)
+      (p1 : q.mem.canWrite (q.regs.read 9) 4=true) :
+      let u := execWords fallbackStoreWords q
+      Typed.MemMono q.mem u.mem ∧ u.status=q.status := by
+    have H := fallback_store_effect_live q p0 p1
+    let mm := q.mem.writeSized .X64 (fallbackOutBase q) (q.readVReg64 4)
+    have Q0 := Typed.memMono_writeSized q.mem .X64 (fallbackOutBase q) (q.readVReg64 4)
+    have Q1 := Typed.memMono_writeSized mm .W32 (q.regs.read 9) ((fallbackSelectedZ q).zeroExtend 64)
+    have Q : Typed.MemMono q.mem (fallbackStored q) := by
+      simpa only [mm,fallbackStored,Memory.writeSized,show ∀ v : BitVec 32, (v.zeroExtend 64).truncate 32=v by intro v; simp] using Q0.trans Q1
+    exact ⟨by rw [H.1]; exact Q,H.2.1⟩
+  have LM := L c hc0 hc1
+  have MM : Typed.MemMono s.mem c.mem := ⟨fun p => congrArg (fun mm : Memory => mm.perm p) M,
+    fun p hp => (congrArg (fun mm : Memory => mm.isLazyFree p) M) ▸ hp⟩
+  have TM : Typed.MemMono c.mem t.mem := by
+    have ME : t.mem=(execWords fallbackStoreWords c).mem := congrArg State.mem E
+    exact Eq.mpr (congrArg (fun mm : Memory => Typed.MemMono c.mem mm) ME) LM.1
+  exact ⟨MM.trans TM,(congrArg State.status E).trans (LM.2.trans ST)⟩
+
+theorem fallback_iteration_reach (s : State) (width height : Fin 2593) (x y : Fin 2592)
+    (d m : Fin 65536) (h : FallbackLoopHead s width height x y d m)
+    (hr : s.status=.Running) (code : FallbackLoopCode s) (sep : FallbackLoopCodeSeparated s 1) :
+    Core.Reach (HwStep Arm64.noSyscalls) (fun _ => True) (fun t => t=fallbackStep s) s ∧
+    Typed.MemMono s.mem (fallbackStep s).mem ∧ (fallbackStep s).status=s.status := by
+  let a := callerDispatch s
+  let b := fallbackBodyOrSkip s
+  have D := caller_dispatch s d m h.pc h.readSrc h.src h.min
+  have R := fallback_dispatch_reach s h.pc hr code.range code.minimum code.jump d h.readSrc h.src
+  have AC := fallback_code_same_mem s a D.2.2.2.1 code
+  have AR : a.status=.Running := D.2.2.2.2.1.trans hr
+  have AB : fallbackOutBase a=fallbackOutBase s := by
+    unfold fallbackOutBase
+    rw [D.2.2.2.2.2.1 9 (by decide) (by decide) (by decide)]
+  have H := fallback_dispatch_head s width height x y d m h
+  have B := fallback_body_or_skip s width height x y d m h
+  have BR : Core.Reach (HwStep Arm64.noSyscalls) (fun _ => True) (fun t => t=b) a ∧
+      Typed.MemMono s.mem b.mem ∧ b.status=s.status := by
+    by_cases hp : a.pc=0x1028ee4
+    · have S : ∀ j : Fin 19, ∀ i<4, 12≤
+          (0x1028ee4#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-fallbackOutBase a).toNat := by
+        intro j i hi
+        rw [AB]
+        simpa only [Nat.mul_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero] using sep 0 (by omega) ⟨j.val,by have := j.isLt; omega⟩ i hi
+      have F := fetched_trace callerFallbackWords a (fallback_body_fetch a width height x y d m H hp AR AC.body S)
+      have M := fallback_replacement_mono_status a width height x y d m H
+      have E : b=execWords callerFallbackWords a := by unfold b fallbackBodyOrSkip; rw [ite_eq_left hp]
+      have AM : Typed.MemMono s.mem a.mem := by rw [D.2.2.2.1]; exact Typed.MemMono.refl _
+      rw [E]
+      exact ⟨F,AM.trans M.1,M.2.trans D.2.2.2.2.1⟩
+    · have E : b=a := by unfold b fallbackBodyOrSkip; rw [ite_eq_right hp]
+      rw [E]
+      exact ⟨.done rfl,by rw [D.2.2.2.1]; exact Typed.MemMono.refl _,D.2.2.2.2.1⟩
+  have BC := fallback_code_frame s b code BR.2.1 B.1.2.2.2 sep
+  have A := fetched_trace fallbackAdvanceWords b
+    (fallback_advance_fetch b B.2.2.2.2 (BR.2.2.trans hr) BC.advance)
+  have M : (fallbackStep s).mem=b.mem := (fallback_advance b B.2.2.2.2).2.2.2.1
+  have advanceStatus (b : State) : (execWords fallbackAdvanceWords b).status=b.status := by
+    let q := execWords (fallbackAdvanceWords.take 3) b
+    change (exec (.bCond .EQ (-984#64)) q).status=_
+    change (if q.pstate.z then q.setPC (q.pc+(-984#64)) else q.advancePC).status=_
+    split <;> rfl
+  have Status : (fallbackStep s).status=b.status := advanceStatus b
+  have MM : Typed.MemMono s.mem (fallbackStep s).mem := Eq.mpr (congrArg (fun mm : Memory => Typed.MemMono s.mem mm) M) BR.2.1
+  refine ⟨?_,MM,Status.trans BR.2.2⟩
+  apply Core.Reach.trans R
+  intro t ht
+  change t=a at ht
+  subst t
+  apply Core.Reach.trans BR.1
+  intro t ht
+  change t=b at ht
+  subst t
+  exact A
+
 #print axioms fallback_dispatch_reach
 end StereoApprox.Canonical
