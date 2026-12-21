@@ -394,4 +394,30 @@ theorem standard_vector_only_row (width height : Fin 2593) (y : Fin 2592) (m : F
   · rw [D.2.2.2,ite_eq_left eq,standard_vector_phase_exit width height y m src 0 g s hg H]
     decide
 
+/-- Scalar-tail live SIMD values survive every reference vector iteration. -/
+theorem standard_vector_phase_live (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State)
+    (h : StandardVectorAdmitted width height y m src start n s)
+    (r : BitVec 5) (hr : r.toNat<9 ∨ (16≤r.toNat ∧ r.toNat≤25) ∨ 29≤r.toNat) :
+    (runN standardVectorStep n s).readVReg128 r=s.readVReg128 r := by
+  induction n generalizing start s with
+  | zero => rfl
+  | succ n ih =>
+    obtain ⟨hx,H,hw,_,_,hn⟩ := h
+    exact (ih (start+2) (standardVectorStep s) hn).trans
+      (vector_iteration_live s width height ⟨start,hx⟩ y src m H hw r hr)
+
+/-- The complete vector phase preserves the permissions of every output byte. -/
+theorem standard_vector_phase_write (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State)
+    (h : StandardVectorAdmitted width height y m src start n s)
+    (p : BitVec 64) (bytes : Nat) :
+    (runN standardVectorStep n s).mem.canWrite p bytes=s.mem.canWrite p bytes := by
+  induction n generalizing start s with
+  | zero => rfl
+  | succ n ih =>
+    obtain ⟨hx,H,hw,_,_,hn⟩ := h
+    exact (ih (start+2) (standardVectorStep s) hn).trans
+      (scalar_suffix_write (vector_iteration_mono s width height ⟨start,hx⟩ y src m H hw) p bytes)
+
 end StereoApprox.Canonical
