@@ -175,4 +175,72 @@ theorem w_iteration_fetch (s : Arm64.State) (d m : Fin 65536)
 
 #print axioms w_iteration_fetch
 
+def WCodeSeparated (n : Nat) (s : Arm64.State) : Prop :=
+  ∀ k < n, ∀ j : Fin 12, ∀ i < 4,
+    4 ≤ (0x1028ca0#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-
+      (s.regs.read 12+BitVec.ofNat 64 (4*k))).toNat
+
+/-- Fetched hardware execution of the counted scalar denominator loop from
+one loaded-code and data invariant. -/
+theorem w_loop_reach (m : Fin 65536) (src : Nat → Fin 65536) (n : Nat)
+    (s : Arm64.State) (h : WLoopHead m src (n+1) s) (hn : n+1 < 2^64)
+    (hr : s.status=.Running) (code : WCode s) (sep : WCodeSeparated (n+1) s) :
+    Core.Reach (HwStep Arm64.noSyscalls) (fun _ => True)
+      (fun t => t=runN wStep (n+1) s) s := by
+  induction n generalizing s src
+  all_goals
+    have R := h.reads 0 (by omega)
+    have V := h.values 0 (by omega)
+    have W := h.writes 0 (by omega)
+    simp only [Nat.mul_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero] at R V W
+    have S : ∀ j : Fin 12, ∀ i < 4, 4 ≤
+        (0x1028ca0#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-s.regs.read 12).toNat := by
+      intro j i hi
+      simpa using sep 0 (by omega) j i hi
+    have F := w_iteration_fetch s (src 0) m h.pc hr code R V h.minimum h.scale h.range h.placeholder W S
+    have H := fetched_trace callerScalarGuardWords s F
+  · exact H
+  · rename_i n ih
+    let t := wStep s
+    have I := caller_w_iteration s (src 0) m h.pc R V h.minimum h.scale h.range h.placeholder W
+    have L := w_loop_step m src (n+1) s h hn
+    have C : WCode t := by
+      intro j
+      have C := w_code_after_store s (fastPreW (BitVec.ofNat 16 (src 0).val) (BitVec.ofNat 16 m.val)) code S j
+      change t.mem.read32 _ = _ ∧ t.mem.canExec _ 4=true
+      change (execWords callerScalarGuardWords s).mem.read32 _ = _ ∧ (execWords callerScalarGuardWords s).mem.canExec _ 4=true
+      rw [I.1]
+      exact C
+    have Sep : WCodeSeparated (n+1) t := by
+      intro k hk j i hi
+      have B : t.regs.read 12=s.regs.read 12+4#64 := I.2.2.1
+      rw [B]
+      have E : s.regs.read 12+4#64+BitVec.ofNat 64 (4*k)=
+          s.regs.read 12+BitVec.ofNat 64 (4*(k+1)) := by
+        rw [Nat.mul_succ,BitVec.ofNat_add]; bv_omega
+      rw [E]
+      exact sep (k+1) (by omega) j i hi
+    apply Core.Reach.trans H
+    intro u hu
+    subst u
+    exact ih (fun j => src (j+1)) t (L.2.2.2.2 (by omega)) (by omega)
+      (L.2.1.trans hr) C Sep
+
+#print axioms w_loop_reach
+
+theorem w_loop_hardware_exact (m : Fin 65536) (src : Nat → Fin 65536) (n : Nat)
+    (s : Arm64.State) (h : WLoopHead m src (n+1) s) (hn : 4*(n+1) < 2^64)
+    (hr : s.status=.Running) (code : WCode s) (sep : WCodeSeparated (n+1) s) :
+    Core.Reach (HwStep Arm64.noSyscalls) (fun _ => True)
+      (fun t => ExactPhase wBase 1 (n+1)
+        (fun j => fastPreW (BitVec.ofNat 16 (src j).val) (BitVec.ofNat 16 m.val)) s t ∧
+        t.pc=0x1028cd0 ∧ t.regs.read 9=0 ∧ t.status=.Running) s := by
+  apply Core.Reach.mono _ (w_loop_reach m src n s h (by omega) hr code sep)
+  intro t ht
+  subst t
+  have H := w_loop_exact m src n s h hn
+  exact ⟨H.1,H.2.1,H.2.2.1,H.2.2.2.trans hr⟩
+
+#print axioms w_loop_hardware_exact
+
 end StereoApprox.Canonical
