@@ -126,4 +126,42 @@ theorem row64_tail_offsets : ∀ w : Fin 2593,
     BitVec.ofNat 64 w.val-BitVec.ofNat 64 (4*(w.val/4))=BitVec.ofNat 64 (w.val%4) ∧
     (0<w.val%4 → BitVec.ofNat 64 (4*(w.val/4))≠BitVec.ofNat 64 w.val) := by native_decide
 
+/-- The vector exit retains precisely the original ABI arguments used by the tail. -/
+theorem fast_vector_exit_abi (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (s : Arm64.State)
+    (h : FastKernelEntry width height y src m s) (hg : 0<width.val/4) :
+    let t := runN vectorLeft (width.val/4) (rowEntry64 (width.val/4) s)
+    t.pc=0x10628 ∧ t.regs.read 0=s.regs.read 0 ∧ t.regs.read 1=s.regs.read 1 ∧
+    t.regs.read 2=s.regs.read 2 ∧ t.regs.read 8=BitVec.ofNat 64 width.val ∧
+    t.regs.read 9=BitVec.ofNat 64 (4*(width.val/4)) ∧
+    t.readVReg64 0=evalFpCvt32To64 (axis32 height.val y.val) ∧
+    t.readVReg64 1=evalFpCvt32To64 0x447a0000 ∧
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem t.mem := by
+  let g := width.val/4
+  let a := rowEntry64 g s
+  let t := runN vectorLeft g a
+  have H := fast_vector_entry width height y src m s h hg
+  have E := fast_vector_suffix_exit width height y src m 0 g a (by omega) H
+  have R := row_entry64_vector_regs g s (by omega)
+  have M := row_entry64_mem g s
+  have A (r : BitVec 5) (hr : r=0 ∨ r=1 ∨ r=2) : a.regs.read r=s.regs.read r :=
+    row_entry64_original_ptrs g s r hr
+  have N : ((BitVec.ofNat 32 width.val).zeroExtend 64)=BitVec.ofNat 64 width.val := by
+    apply BitVec.eq_of_toNat_eq
+    have hw := width.isLt
+    simp [Nat.mod_eq_of_lt (show width.val<2^32 by omega)]
+  refine ⟨by rw [E.2.2.2.2.1,ite_eq_right (by omega)],
+    (E.1 0 (by decide) (by decide) (by decide) (by decide)).trans (A 0 (by decide)),
+    (E.1 1 (by decide) (by decide) (by decide) (by decide)).trans (A 1 (by decide)),
+    (E.1 2 (by decide) (by decide) (by decide) (by decide)).trans (A 2 (by decide)),?_,?_,?_,?_,?_⟩
+  · rw [E.1 8 (by decide) (by decide) (by decide) (by decide),R.2.2.2.2.2.2.2.1,h.count,N]
+  · rw [E.1 9 (by decide) (by decide) (by decide) (by decide),R.2.2.2.2.2.2.2.2,h.count,row64_width_count]
+  · change (t.readVReg128 0).truncate 64=_
+    rw [E.2.1 0 (by decide)]
+    exact R.2.2.2.2.2.1.trans (congrArg evalFpCvt32To64 h.y)
+  · change (t.readVReg128 1).truncate 64=_
+    rw [E.2.1 1 (by decide)]
+    exact R.2.2.2.2.2.2.1.trans (congrArg evalFpCvt32To64 h.z)
+  · rw [← M]; exact E.2.2.1
+
 end StereoApprox.Canonical
