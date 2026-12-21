@@ -235,4 +235,55 @@ theorem vector_w_select (d m : Fin 65536) (range eqMask product : BitVec 32)
 
 #print axioms vector_w_select
 
+private theorem sshll16_generic (v : BitVec 128) (i : Nat) (hi : i<4) :
+    lane32 ((execWords [0x0f10a444] ((default : Arm64.State).writeVReg128 2 v)).readVReg128 4) i =
+      (lane16 v i).signExtend 32 := sshll16_lane _ i hi
+
+/-- The same widening operation with a different source and destination. -/
+theorem sshll16_other (s : Arm64.State) (i : Nat) (hi : i<4) :
+    lane32 ((execWords [0x0f10a465] s).readVReg128 5) i =
+      (lane16 (s.readVReg128 3) i).signExtend 32 := by
+  exact sshll16_generic (s.readVReg128 3) i hi
+
+theorem sshll16_mask (s : Arm64.State) (i : Nat) (hi : i<4) :
+    lane32 ((execWords [0x0f10a442] s).readVReg128 2) i =
+      (lane16 (s.readVReg128 2) i).signExtend 32 := sshll16_generic _ i hi
+
+theorem ushll32_low (s : Arm64.State) (i : Nat) (hi : i<2) :
+    lane64 ((execWords [0x2f20a486] s).readVReg128 6) i =
+      (lane32 (s.readVReg128 4) i).zeroExtend 64 := by
+  exact ushll32_lane false _ i hi
+
+theorem ushll32_high (s : Arm64.State) (i : Nat) (hi : i<2) :
+    lane64 ((execWords [0x6f20a487] s).readVReg128 7) i =
+      (lane32 (s.readVReg128 4) (i+2)).zeroExtend 64 := by
+  exact ushll32_lane true _ i hi
+
+#print axioms sshll16_other
+#print axioms ushll32_high
+
+theorem vector_range_prefix (s : Arm64.State) (i : Nat) (hi : i<4)
+    (hc : lane16 (s.readVReg128 11) i = 0xfff0#16)
+    (hr : lane16 (s.readVReg128 12) i = 4081#16) :
+    lane16 ((execWords [0x0e6b8442,0x2e623582] s).readVReg128 2) i =
+      if lane16 (s.readVReg128 2) i-16#16 < 4081#16 then ~~~0#16 else 0#16 := by
+  let a := execWords [0x0e6b8442] s
+  rw [exec_cons,cmhi16_lane _ _ hi]
+  change (if lane16 (a.readVReg128 2) i < lane16 (a.readVReg128 12) i then _ else _) = _
+  rw [show a.readVReg128 12=s.readVReg128 12 by rfl,hr,add16_lane s i hi,hc]
+  have H (x : BitVec 16) : x+0xfff0#16=x-16#16 := by bv_decide
+  rw [H]
+
+theorem vector_range_widen (s : Arm64.State) (i : Nat) (hi : i<4)
+    (hc : lane16 (s.readVReg128 11) i = 0xfff0#16)
+    (hr : lane16 (s.readVReg128 12) i = 4081#16) :
+    lane32 ((execWords [0x0e6b8442,0x2e623582,0x0f10a442] s).readVReg128 2) i =
+      if lane16 (s.readVReg128 2) i-16#16 < 4081#16 then ~~~0#32 else 0#32 := by
+  let a := execWords [0x0e6b8442,0x2e623582] s
+  change lane32 ((execWords [0x0f10a442] a).readVReg128 2) i = _
+  rw [sshll16_mask _ _ hi,vector_range_prefix s i hi hc hr]
+  split <;> rfl
+
+#print axioms vector_range_widen
+
 end StereoApprox.Canonical
