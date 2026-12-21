@@ -6,7 +6,7 @@ open Arm64 NoCompiler NoCompiler.ISA.AArch64 StereoApprox.Row
 set_option maxRecDepth 10000
 set_option maxHeartbeats 2000000
 
-private theorem w_output_geometry (width height : Fin 2593) (y : Fin 2592)
+theorem w_output_geometry (width height : Fin 2593) (y : Fin 2592)
     (src : Nat → Fin 65536) (m : Fin 65536) (s : State)
     (K : CallerBeforeW width height y src m s) (hw : 0<width.val) :
     callerRowOutput (wPreparation width.val s)=callerRowOutput s := by
