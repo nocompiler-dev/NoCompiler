@@ -464,4 +464,37 @@ theorem reference_vector_entry_tail (s : Arm64.State) (width height : Fin 2593)
       rw [source,base]
       exact tail.scalarSeparate j hj k hk i hi
 
+/-- Transport the initial row memory contract through memory-preserving
+caller preparation with unchanged stack and row bases. -/
+theorem reference_vector_entry_memory_frame (s t : Arm64.State) (src : Nat → Fin 65536) (g : Nat)
+    (M : ReferenceVectorEntryMemory s src g)
+    (mem : t.mem=s.mem) (sp : t.sp=s.sp)
+    (source : t.regs.read 9=s.regs.read 9) (output : t.regs.read 27=s.regs.read 27) :
+    ReferenceVectorEntryMemory t src g := by
+  constructor
+  · unfold State.spAligned; rw [sp]; exact M.stackAligned
+  · rw [mem,sp]; exact M.scratchWrite
+  · rw [mem,sp]; exact M.scratchRead
+  · rw [mem,sp]; exact M.countRead
+  · rw [mem,sp]; exact M.indexRead
+  · rw [mem,sp]; exact M.count
+  · rw [mem,sp]; exact M.indices
+  · rw [mem,source]; exact M.source
+  · rw [mem,source]; exact M.reads
+  · rw [mem,output]; exact M.writes
+  · rw [source,output]; exact M.sourceSeparate
+  · rw [source,sp]; exact M.scratchSourceSeparate
+  · rw [sp,output]; exact M.stackSeparate
+
+theorem reference_scalar_tail_memory_frame (s t : Arm64.State) (src : Nat → Fin 65536)
+    (g n : Nat) (outBase : BitVec 64) (M : ScalarTailMemory s src g n outBase)
+    (mem : t.mem=s.mem) (source : t.regs.read 9=s.regs.read 9) :
+    ScalarTailMemory t src g n outBase := by
+  constructor
+  · rw [mem,source]; exact M.source
+  · rw [mem,source]; exact M.reads
+  · rw [mem]; exact M.writes
+  · rw [source]; exact M.vectorSeparate
+  · rw [source]; exact M.scalarSeparate
+
 end StereoApprox.Canonical
