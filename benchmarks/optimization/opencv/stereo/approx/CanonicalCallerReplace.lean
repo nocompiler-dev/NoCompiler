@@ -203,6 +203,56 @@ theorem fallback_prefix_frame (s : Arm64.State) (hr : s.mem.canRead (s.regs.read
   rw [exec_append]
   exact load_cut_frame a s ha F.1 (fallback_denominator_pc s)
 
+/-- All replacement prefixes before the store block preserve memory and
+execution status and advance the sequential PC. -/
+theorem fallback_arithmetic_prefix_frame (s : State)
+    (hr : s.mem.canRead (s.regs.read 11) 4=true) (j : Fin 14) :
+    let t := execWords (callerFallbackWords.take j.val) s
+    t.mem=s.mem ∧ t.status=s.status ∧ t.pc=s.pc+BitVec.ofNat 64 (4*j.val) := by
+  let a := execWords callerFallbackDenominatorWords s
+  let b := execWords [0xbd400164] a
+  have F := fallback_denominator_frame s
+  have H : a.mem.canRead (a.regs.read 11) 4=true := by
+    rw [F.2.1,F.1 11 (by decide)]; exact hr
+  have loadFrame (q : State) (hp : q.mem.canRead (q.regs.read 11) 4=true) :
+      let t := execWords [0xbd400164] q
+      t.mem=q.mem ∧ t.status=q.status ∧ t.pc=q.pc+4#64 := by
+    rw [load_x q hp]; exact ⟨rfl,rfl,rfl⟩
+  have BA := loadFrame a H
+  have BM : b.mem=s.mem := BA.1.trans F.2.1
+  have BS : b.status=s.status := BA.2.1.trans F.2.2.1
+  have BP : b.pc=s.pc+20#64 := BA.2.2.trans (by rw [fallback_denominator_pc]; bv_omega)
+  by_cases hj : j.val<5
+  · have J : j.val=0 ∨ j.val=1 ∨ j.val=2 ∨ j.val=3 ∨ j.val=4 := by omega
+    rcases J with J|J|J|J|J
+    all_goals dsimp only; rw [J]
+    all_goals refine ⟨rfl,rfl,?_⟩
+    · change s.pc=_
+      bv_omega
+    · change s.pc+4#64=_
+      bv_omega
+    · change s.pc+4#64+4#64=_
+      bv_omega
+    · change s.pc+4#64+4#64+4#64=_
+      bv_omega
+    · change s.pc+4#64+4#64+4#64+4#64=_
+      bv_omega
+  · let k : Fin 9 := ⟨j.val-5,by have := j.isLt; omega⟩
+    have E : callerFallbackWords.take j.val =
+        (callerFallbackDenominatorWords++[0xbd400164])++fallbackArithmeticWords.take k.val := by
+      have J : j.val=5+k.val := by change j.val=5+(j.val-5); omega
+      have K : k.val=0 ∨ k.val=1 ∨ k.val=2 ∨ k.val=3 ∨ k.val=4 ∨ k.val=5 ∨ k.val=6 ∨ k.val=7 ∨ k.val=8 := by have := k.isLt; omega
+      rw [J]
+      rcases K with K|K|K|K|K|K|K|K|K <;> rw [K] <;> decide
+    dsimp only
+    rw [E,exec_append,exec_append]
+    have Q := fallback_after_load_prefix b k
+    have N : 4*j.val=20+4*k.val := by change 4*j.val=20+4*(j.val-5); omega
+    have PC : b.pc+BitVec.ofNat 64 (4*k.val)=s.pc+BitVec.ofNat 64 (4*j.val) := by
+      rw [BP,N,BitVec.ofNat_add]
+      bv_omega
+    exact ⟨Q.1.trans BM,Q.2.1.trans BS,Q.2.2.trans PC⟩
+
 private theorem fallback_tail_frame (b : Arm64.State)
     (h0 : b.mem.canWrite (fallbackOutBase b) 8=true) (h1 : b.mem.canWrite (b.regs.read 9) 4=true) :
     let t := execWords (fallbackArithmeticWords++fallbackStoreWords) b
