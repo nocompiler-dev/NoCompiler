@@ -118,7 +118,7 @@ theorem measured_row_pipeline_exact (width height : Fin 2593) (y : Fin 2592)
     have h : 4*3*width.val ≤ (p-fallbackOutBase b).toNat := by rw [bb]; exact hp
     exact (E.other p h).trans (by rw [bm]; exact F.2 p hp)
 
-/-- Row equivalence with a single fallback entry contract. -/
+/-- Row equivalence with single-entry fast vector, scalar and fallback contracts. -/
 theorem measured_row_pipeline_suffix_exact (width height : Fin 2593) (y : Fin 2592)
     (m : Fin 65536) (src : Nat → Fin 65536)
     (g n u v : Nat) (a c f k b : Arm64.State)
@@ -129,8 +129,8 @@ theorem measured_row_pipeline_suffix_exact (width height : Fin 2593) (y : Fin 25
     (hm : c.mem = (runN standardVectorStep g a).mem)
     (hb : scalarOutBase c = standardVectorBase a+BitVec.ofNat 64 (24*g))
     (fsize : 4*u+v=width.val)
-    (fv : FastVectorAdmitted width height y src m 0 u f)
-    (fs : FastScalarAdmitted width height y src m (4*u) v k)
+    (fv : FastVectorSuffix width height y src m 0 u f)
+    (fs : FastScalarSuffix width height y src m (4*u) v k)
     (fm : k.mem = (runN vectorLeft u f).mem)
     (fb : sBase k = vBase f+BitVec.ofNat 64 (48*u))
     (bm : b.mem = (runN scalarLeft v k).mem)
@@ -143,7 +143,9 @@ theorem measured_row_pipeline_suffix_exact (width height : Fin 2593) (y : Fin 25
       (runN standardScalarStep n c).mem.read8 p=a.mem.read8 p) ∧
     (∀ p, 12*width.val ≤ (p-vBase f).toNat →
       (runN fallbackStep width.val b).mem.read8 p=f.mem.read8 p) := by
-  have F := fast_row_phases width height y src m u v f k fsize fv fs fm fb
+  have F := fast_row_phases width height y src m u v f k fsize
+    (fast_vector_suffix_admitted width height y src m 0 u f (by omega) fv)
+    (fast_scalar_suffix_admitted width height y src m (4*u) v k (by omega) fs) fm fb
   have H : FallbackSuffix width height y m src 0 width.val b := by
     refine ⟨inputs,?_⟩
     intro j hj l hl
