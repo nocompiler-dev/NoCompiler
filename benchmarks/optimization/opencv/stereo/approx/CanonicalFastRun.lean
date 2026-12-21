@@ -396,6 +396,50 @@ theorem fast_vector_suffix_admitted (width height : Fin 2593) (y : Fin 2592)
       exact ih (start+4) (vectorLeft s) (by omega)
         (fast_vector_suffix_next width height y src m start (n+1) s (by omega) (by omega) h)
 
+/-- The vector phase preserves the original ABI pointers, count, rounded prefix
+and widened constants needed by the scalar setup, as well as memory permissions. -/
+theorem fast_vector_suffix_exit (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start n : Nat) (s : Arm64.State)
+    (hs : start+4*n ≤ width.val) (h : FastVectorSuffix width height y src m start n s) :
+    let t := runN vectorLeft n s
+    (∀ r : BitVec 5, r≠10 → r≠11 → r≠12 → r≠13 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, r=0 ∨ r=1 ∨ r=2 → t.readVReg128 r=s.readVReg128 r) ∧
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem t.mem ∧
+    t.status=s.status ∧ t.pc=(if n=0 then s.pc else 0x10628) ∧
+    t.regs.read 13=0 := by
+  induction n generalizing start s with
+  | zero =>
+    exact ⟨fun _ _ _ _ _ => rfl,fun _ _ => rfl,
+      NoCompiler.ISA.AArch64.Typed.MemMono.refl _,rfl,rfl,h.count⟩
+  | succ n ih =>
+    let t := vectorLeft s
+    have H := fast_vector_suffix_head width height y src m start n s h
+    have F := vector64_iteration_frame s h.pc (vector64_block_frame s H.hw H.hx H.ho)
+    have M := vector64_iteration_mono s H.hw H.hx H.ho
+    have R (r : BitVec 5) (h10 : r≠10) (h11 : r≠11) (h12 : r≠12) (h13 : r≠13) :
+        t.regs.read r=s.regs.read r := by
+      change (execWords vector64Iteration s).regs.read r=_
+      rw [F.regs]
+      change (if r=13 then _ else if r=12 then _ else if r=11 then _ else if r=10 then _ else s.regs.read r)=_
+      rw [ite_eq_right h13,ite_eq_right h12,ite_eq_right h11,ite_eq_right h10]
+    have C : t.regs.read 13=BitVec.ofNat 64 (4*n) := by
+      change (execWords vector64Iteration s).regs.read 13=_
+      rw [F.regs]
+      change s.regs.read 13-4#64=_
+      rw [h.count,Nat.mul_succ,BitVec.ofNat_add]; bv_omega
+    cases n with
+    | zero =>
+      refine ⟨R,F.live,M,F.status,?_,C⟩
+      change (execWords vector64Iteration s).pc=_
+      rw [F.pc,h.count]
+      rfl
+    | succ n =>
+      have N := fast_vector_suffix_next width height y src m start (n+1) s (by omega) (by omega) h
+      have I := ih (start+4) t (by omega) N
+      exact ⟨fun r a b c d => (I.1 r a b c d).trans (R r a b c d),
+        fun r hr => (I.2.1 r hr).trans (F.live r hr),M.trans I.2.2.1,
+        I.2.2.2.1.trans F.status,I.2.2.2.2.1,I.2.2.2.2.2⟩
+
 theorem fast_vector_trace (width height : Fin 2593) (y : Fin 2592) (src : Nat → Fin 65536) (m : Fin 65536)
     (start n : Nat) (s : Arm64.State) (h : FastVectorAdmitted width height y src m start n s) :
     ExactTrace vectorLeft vBase 12 n (fastPreWord width height y m src start) s := by
