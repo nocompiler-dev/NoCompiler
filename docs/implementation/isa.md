@@ -225,8 +225,7 @@ The Lean Thumb checker:
 - tracks known fields of the signature's borrows: loads read them, stores at constant offsets update or drop
   them, joins and the exit must entail them;
 - accepts guarded borrows in the function's own signature, usable only where the guard is entailed;
-- rejects `take`, `give`, tokens, heap capabilities, `partial` signatures, and callee signatures with fields
-  or guards.
+- rejects `take`, `give`, tokens, heap capabilities, and callee signatures with fields or guards.
 
 Stacked arguments: `in sp: int(e)` binds the entry `sp`; `Fn.inKept` adds `sp₀ ≡ e (mod 2^32)` to the base
 facts, and a field address may differ from its borrow's base by a constant only after replacing `sp₀` by
@@ -242,6 +241,36 @@ at or above `sp` and apart from every writable loan not covered by a caller borr
 callee's frame condition then keeps its bytes.
 
 Features the Rust Thumb checker accepts beyond these give `checked` verdicts, not `proved` ones.
+
+### 3.7 Functions that may run forever (`partial`, `ensures false`)
+
+A `partial` Thumb signature means `MeetsFP` (`Typed/Sem.lean`): from every entry that meets the
+precondition, every finite prefix of every run is safe (each step stays in the code domain and is allowed by
+the signature's permissions), and a run that returns meets the postcondition and the memory frame. Nothing
+is claimed about termination. `Fn.check_soundP` proves it; `Fn.check_soundA` gives `MeetsFA` (`MeetsF` for a
+total signature, `MeetsFP` for a `partial` one), and `Lib.Ok`/`Prog.check_sound` carry `MeetsFA` per
+function.
+
+- Loops of a `partial` function need no measure: `Fn.edgeOk` checks only the subtyping into the target point
+  (its `inv`), and the driver is `Core.ReachP.points` (one checked step from each point, then every prefix
+  reaches a point or the exit) instead of the ranked `Core.Reach.points`. A total function's edges still
+  decrease the rank, so `Fn.check_soundIn` (total, `MeetsF`) holds as before; it takes
+  `f.sig.isPartial = false` (by `rfl` for a concrete function).
+- A total function may not call a `partial` one (`Fn.structOk`: `!callee.isPartial || f.sig.isPartial`);
+  a `partial` caller may call either. At a call the callee's `MeetsFP` run is lifted into the caller
+  (`CallTarget.liftPrefix`); where it returns, the caller resumes at its next point.
+- `ensures false` (`Sig.noReturn`): no state meets the exit condition, so a run that calls such a callee
+  never comes back to the caller. `Fn.callNext` then requires no edge to the next point, only that the return
+  address lies in the caller (`k + 1 < f.size`), which keeps it outside the callee's domain (the callee's
+  `Entry` needs `retOutside`). The callee's precondition is still checked at the call (borrows, registers,
+  stack), as for any call. A `bl` that ends a function (the return address would be the next function) is
+  rejected, so `compile` builds Thumb with `-trap-unreachable`: a `udf` follows such a call, an untyped point.
+- A function claimed `ensures false` that can return is rejected: its return must entail `false`.
+
+This is partial correctness for the function itself, and a safety property of every step: an
+`Error_Handler` that spins in `while (1);` or waits for a reset after writing `SCB->AIRCR`, and a polling loop
+such as `while (!(STATUS & READY));`, are `partial`, and so is every function that calls one. Total
+correctness (`MeetsF`) of their callers is then not claimed.
 
 ## 4. Adding an ISA
 

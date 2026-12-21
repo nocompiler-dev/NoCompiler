@@ -797,14 +797,14 @@ theorem storeUpdate_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {
 
 /-! ## Callee environment & `applyCall_sound` -/
 
-/-- Every callee of `f` has a verified `MeetsF` proof on a disjoint sub-domain inside `D`,
-    together with a resolution witness `resolved`. -/
+/-- Every callee of `f` has a verified `MeetsFA` proof (total, or `partial`) on a disjoint
+    sub-domain inside `D`, together with a resolution witness `resolved`. -/
 def Fn.CalleesWith (prof : Profile) (c : Code) (D : Dom32) (T : TokEnv32)
     (resolved : Addr32 → NoCompiler.Typed.Sig → Dom32 → Prop) (f : Fn) : Prop :=
   ∀ p ∈ f.callees, ∃ Dg : Dom32,
     Dg.sub D ∧
     (∀ a, Machine.Dom.mem [(f.entry, f.byteSize)] a → ¬ Dg.mem a) ∧
-    MeetsF prof c Dg p.1 T p.2 ∧
+    MeetsFA prof c Dg p.1 T p.2 ∧
     resolved p.1 p.2 Dg
 
 /-- Every callee of `f` has a verified `MeetsF` proof on a disjoint sub-domain inside `D`. -/
@@ -814,20 +814,36 @@ def Fn.CalleesOk (prof : Profile) (c : Code) (D : Dom32) (T : TokEnv32) (f : Fn)
     (∀ a, Machine.Dom.mem [(f.entry, f.byteSize)] a → ¬ Dg.mem a) ∧
     MeetsF prof c Dg p.1 T p.2
 
+/-- Every callee of `f` has a verified `MeetsFA` proof on a disjoint sub-domain inside `D`. -/
+def Fn.CalleesOkA (prof : Profile) (c : Code) (D : Dom32) (T : TokEnv32) (f : Fn) : Prop :=
+  ∀ p ∈ f.callees, ∃ Dg : Dom32,
+    Dg.sub D ∧
+    (∀ a, Machine.Dom.mem [(f.entry, f.byteSize)] a → ¬ Dg.mem a) ∧
+    MeetsFA prof c Dg p.1 T p.2
+
+theorem Fn.CalleesOkA.withTrivial {prof : Profile} {c : Code} {D : Dom32} {T : TokEnv32} {f : Fn}
+    (h : f.CalleesOkA prof c D T) : f.CalleesWith prof c D T (fun _ _ _ => True) :=
+  fun p hp => let ⟨Dg, h1, h2, h3⟩ := h p hp; ⟨Dg, h1, h2, h3, trivial⟩
+
+theorem Fn.CalleesOk.toA {prof : Profile} {c : Code} {D : Dom32} {T : TokEnv32} {f : Fn}
+    (h : f.CalleesOk prof c D T) : f.CalleesOkA prof c D T :=
+  fun p hp => let ⟨Dg, h1, h2, h3⟩ := h p hp; ⟨Dg, h1, h2, h3.toA⟩
+
 theorem Fn.CalleesOk.withTrivial {prof : Profile} {c : Code} {D : Dom32} {T : TokEnv32} {f : Fn}
     (h : f.CalleesOk prof c D T) : f.CalleesWith prof c D T (fun _ _ _ => True) :=
-  fun p hp => let ⟨Dg, h1, h2, h3⟩ := h p hp; ⟨Dg, h1, h2, h3, trivial⟩
+  h.toA.withTrivial
 
 /-- Runtime position `(k, ι)` inside `f`. -/
 def At (f : Fn) (E : Env32) (a : Nat × Val) (s : State) : Prop :=
   a.1 < f.size ∧ s.pc = f.pcOf a.1 ∧ ∃ S, f.tyAt a.1 = some S ∧ Holds f E S s a.2
 
 /-- Target postcondition of a single point inside `f`: either exit `D` cleanly meeting `f.sig`
-    and `Frame`, or land at another point of `f` with strictly smaller `Core.Rank`. -/
+    and `Frame`, or land at another point of `f` with strictly smaller `Core.Rank` (no rank
+    for a `partial` function). -/
 def PointPost (f : Fn) (E : Env32) (D : Dom32) (a : Nat × Val) (s' : State) : Prop :=
   (¬ InD D s' ∧ (NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).Done (E.ιp, E.F) E.s0 s' ∧
     Frame ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0) E.s0.mem s'.mem) ∨
-  ∃ a', At f E a' s' ∧ Core.RankLt (f.rk a') (f.rk a)
+  ∃ a', At f E a' s' ∧ (f.sig.isPartial = true ∨ Core.RankLt (f.rk a') (f.rk a))
 
 theorem spans_meas {f : Fn} (sf : StructFacts f) {ι ι' : Val}
     (h : ∀ x < f.fresh, ι' x = ι x) :
@@ -862,7 +878,8 @@ structure CallTransitionAt (prof : Profile) (c : Code) (f : Fn) (E : Env32) (D :
   step : Step prof c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0) s t
   dgSub : Dg.sub D
   dgApart : ∀ x, Machine.Dom.mem [(f.entry, f.byteSize)] x → ¬ Dg.mem x
-  meets : MeetsF prof c Dg tgt E.T sig
+  meets : MeetsFA prof c Dg tgt E.T sig
+  calleeOk : (!sig.isPartial || f.sig.isPartial) = true
   resolvedOk : resolved tgt sig Dg
   entryG : Entry Dg tgt t
   preG : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre sig E.T ιg E.F t
@@ -873,7 +890,7 @@ structure CallTransitionAt (prof : Profile) (c : Code) (f : Fn) (E : Env32) (D :
   resume : ∀ s2,
     (NoCompiler.ISA.Armv7EM.Typed.Sig32.spec sig E.T).Done (ιg, E.F) t s2 →
     Frame ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec sig E.T).perm (ιg, E.F) t) t.mem s2.mem →
-    ∃ a', At f E a' s2 ∧ Core.RankLt (f.rk a') (f.rk a)
+    ∃ a', At f E a' s2 ∧ (f.sig.isPartial = true ∨ Core.RankLt (f.rk a') (f.rk a))
 
 /-- Existential wrapper for a checked `bl`/`blx` step. -/
 def CallTransition (prof : Profile) (c : Code) (f : Fn) (E : Env32) (D : Dom32)
@@ -883,9 +900,11 @@ def CallTransition (prof : Profile) (c : Code) (f : Fn) (E : Env32) (D : Dom32)
 /-- Turn a checked single-step call transition into summarized `Reach` via `Core.CallTarget`. -/
 theorem CallTransition.toReach {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Dom32}
     {resolved : Addr32 → NoCompiler.Typed.Sig → Dom32 → Prop} {a : Nat × Val} {s : State}
-    (h : CallTransition prof c f E D resolved a s) :
+    (h : CallTransition prof c f E D resolved a s) (hf : f.sig.isPartial = false) :
     Reach prof c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0) D (PointPost f E D a) s := by
   obtain ⟨t, tgt, sig, Dg, ιg, tr⟩ := h
+  have hmeets : MeetsF prof c Dg tgt E.T sig := tr.meets.total (by
+    have h := tr.calleeOk; rw [hf] at h; simpa using h)
   let contract : Core.CallContract (thumbTarget prof) := {
     target := tgt
     returnAddr := some (f.pcOf (a.1 + 1))
@@ -915,7 +934,7 @@ theorem CallTransition.toReach {prof : Profile} {c : Code} {f : Fn} {E : Env32} 
       exact eq ▸ ⟨hcontract, rfl⟩)) tr.dgSub ?_ ?_
   · intro u _ hu
     subst u
-    have run := tr.meets (ιg, E.F) t tr.entryG tr.preG tr.protG
+    have run := hmeets (ιg, E.F) t tr.entryG tr.preG tr.protG
     exact Core.Exec.mono (fun _ hv => ⟨hv.1.2.1.trans tr.retPc, hv⟩) run
   · intro u s2 _ hu _ _ ⟨hDone, hFrame⟩
     subst u
@@ -949,11 +968,11 @@ abbrev PointProgress (prof : Profile) (c : Code) (f : Fn) (E : Env32) (D : Dom32
   PointProgressWith prof c f E D (fun _ _ _ => True) a s
 
 theorem PointProgressWith.toReach {prof c f E D resolved a s}
-    (h : PointProgressWith prof c f E D resolved a s) :
+    (h : PointProgressWith prof c f E D resolved a s) (hf : f.sig.isPartial = false) :
     Reach prof c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0) D (PointPost f E D a) s := by
   cases h with
   | one hd hs hp _ => exact Core.Reach.one hd ⟨_, hs⟩ (fun _ ht => Step.det hs ht ▸ hp)
-  | call tr => exact tr.toReach
+  | call tr => exact tr.toReach hf
 
 /-- Lift a single non-call instruction step landing at `k'` with checked edge `f.edgeOk k k' S'`
     into a local checked transition. -/
@@ -1122,10 +1141,18 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
     (hs1_mem : s1.mem = s.mem)
     (hs1_regs : ∀ r : Reg4, r ≠ NoCompiler.ISA.Armv7EM.Reg4.lr → r ≠ NoCompiler.ISA.Armv7EM.Reg4.pc → s1.reg r = s.reg r)
     (happ : f.applyCall S σg nextIt = some S')
-    (hedge : f.edgeOk k (k + 1) S' = true) :
+    (hnext : f.callNext k σg S' = true) :
     CallTransition prof c f E D resolved (k, ι) s := by
   have hH := baseFacts_hold sf he rfl hpre h
-  obtain ⟨htgtEven, _, hsigG, _, hGoutNd, _⟩ := sf.calleesOk (tgt, σg) hmemCallee
+  have hlt1 : k + 1 < f.size := by
+    unfold Fn.callNext at hnext
+    split at hnext
+    · exact of_decide_eq_true hnext
+    · unfold Fn.edgeOk at hnext
+      split at hnext
+      · cases hnext
+      · rename_i hge; omega
+  obtain ⟨htgtEven, _, hsigG, hcalleeOk, _, hGoutNd, _⟩ := sf.calleesOk (tgt, σg) hmemCallee
   obtain ⟨Dg, hDgSub, hDgApart, hMeetsG, hResG⟩ := hcall (tgt, σg) hmemCallee
   unfold NoCompiler.ISA.Armv7EM.Typed.Fn.applyCall at happ
   have hIt0 : nextIt = 0#8 := by
@@ -1244,13 +1271,7 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
         omega
       omega
     · rw [hretPc]
-      by_cases hlt1 : k + 1 < f.size
-      · exact hDgApart _ (pcOf_mem sf hlt1)
-      · exfalso
-        unfold Fn.edgeOk at hedge
-        split at hedge
-        · cases hedge
-        · rename_i hge; omega
+      exact hDgApart _ (pcOf_mem sf hlt1)
     · rw [hs1_sp]
       unfold aligned32
       have h8 : ((s.reg NoCompiler.ISA.Armv7EM.Reg4.sp).toNat : Int) % 8 = 0 := by rw [hcurSpEq]; exact hspDvdH
@@ -1498,12 +1519,21 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
         exact List.mem_flatMap.2 ⟨bf.cap, List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_map.2 ⟨bf, hbfm, rfl⟩), hexC hex⟩, hrf⟩
       · exact ⟨Spec.stackRegion E.s0 f.sig.stack, List.mem_append_right _ (List.mem_cons_self ..), hStackSub x hxr⟩
   refine ⟨s1, tgt, σg, Dg, ιg, (fun hn => by simp [hn] at hmemCallee), hd, hstep,
-    hDgSub, hDgApart, hMeetsG, hResG, hEntryG, hPreG, hPermLe,
+    hDgSub, hDgApart, hMeetsG, hcalleeOk, hResG, hEntryG, hPreG, hPermLe,
     (fun x hx => hprot x (hPermLe.2 x hx)), hretPc, ?_⟩
   intro s2 hDoneG hFrameG
   have hpc2 : s2.pc = f.pcOf (k + 1) := hDoneG.2.1.trans hretPc
   obtain ⟨hhalt2, _, hit2, hpres2, hpostG⟩ := hDoneG
   obtain ⟨ιg', _, hιg'Eq, houtRegsG, hpostHoldG, _, _, _, _⟩ := hpostG
+  -- A callee that never returns (`post false`) has no exit state to resume from.
+  have hnr : σg.noReturn = false := by
+    cases hnr : σg.noReturn
+    · rfl
+    · unfold NoCompiler.Typed.Sig.noReturn at hnr
+      rw [eq_of_beq hnr] at hpostHoldG
+      exact absurd hpostHoldG (by simp [Constr.holds, Constr.eval])
+  have hedge := hnext
+  simp only [Fn.callNext, hnr, Bool.false_eq_true, ↓reduceIte] at hedge
   let x0 := max f.fresh (S.maxVar + 1)
   have hx0F : f.fresh ≤ x0 := Nat.le_max_left ..
   have hx0S : S.maxVar + 1 ≤ x0 := Nat.le_max_right ..
@@ -1732,28 +1762,5 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
   obtain ⟨hk1, S'', ι'', hS'', hholds'', hrk⟩ := edgeOk_sound sf he hpre hk hHolds2 hedge
   rw [rank_congr sf hlowFresh] at hrk
   exact ⟨(k + 1, ι''), ⟨hk1, hpc2, S'', hS'', hholds''⟩, hrk⟩
-
-/-- Soundness of calling a verified callee `σg` at `tgt` via `bl` or `blx`. -/
-theorem applyCall_sound {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Dom32}
-    {S S' : Ty} {s s1 : State} {ι : Val} {k : Nat} {tgt : Addr32} {σg : NoCompiler.Typed.Sig}
-    {nextIt : BitVec 8}
-    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig E.T E.ιp E.F E.s0)
-    (hprot : Protected c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0))
-    (hcall : f.CalleesOk prof c D E.T) (hk : k < f.size)
-    (hmemCallee : (tgt, σg) ∈ f.callees)
-    (hd : InD D s)
-    (hstep : Step prof c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0) s s1)
-    (h : Holds f E S s ι)
-    (hs1_pc : s1.pc = tgt)
-    (hs1_lr : s1.reg NoCompiler.ISA.Armv7EM.Reg4.lr = (f.pcOf (k + 1)) ||| 1#32)
-    (hs1_it : s1.itState = nextIt)
-    (hs1_halted : s1.halted = false)
-    (hs1_mem : s1.mem = s.mem)
-    (hs1_regs : ∀ r : Reg4, r ≠ NoCompiler.ISA.Armv7EM.Reg4.lr → r ≠ NoCompiler.ISA.Armv7EM.Reg4.pc → s1.reg r = s.reg r)
-    (happ : f.applyCall S σg nextIt = some S')
-    (hedge : f.edgeOk k (k + 1) S' = true) :
-    Reach prof c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0) D (PointPost f E D (k, ι)) s :=
-  (applyCall_parts sf he hpre hprot hcall.withTrivial hk hmemCallee hd hstep h
-    hs1_pc hs1_lr hs1_it hs1_halted hs1_mem hs1_regs happ hedge).toReach
 
 end NoCompiler.ISA.Armv7EM.Typed

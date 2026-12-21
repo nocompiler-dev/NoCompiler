@@ -503,7 +503,6 @@ theorem FieldOk.transfer {σ : NoCompiler.Typed.Sig} {ι ι' : Val} {m : Addr32 
     exact ⟨by rw [hL]; exact h1, by rw [hB, hval]; exact h2⟩
 
 structure SigFacts (σ : NoCompiler.Typed.Sig) : Prop where
-  notPartial : σ.isPartial = false
   noTake : σ.take = []
   noGive : σ.give = []
   borrowOk : ∀ b ∈ σ.borrow, b.outFields = [] ∧
@@ -519,7 +518,6 @@ structure SigFacts (σ : NoCompiler.Typed.Sig) : Prop where
 /-- The checked function's own signature (`sigOkWith true`): borrows may carry fields and
     `outFields`. -/
 structure SigFactsF (σ : NoCompiler.Typed.Sig) : Prop where
-  notPartial : σ.isPartial = false
   noTake : σ.take = []
   noGive : σ.give = []
   borrowOk : ∀ b ∈ σ.borrow, ∃ bc, b.cap.kind = .bytes bc ∧ bc.heap = false
@@ -536,8 +534,8 @@ theorem sigOkF_spec {σ : NoCompiler.Typed.Sig} (h : NoCompiler.ISA.Armv7EM.Type
   unfold NoCompiler.ISA.Armv7EM.Typed.Fn.sigOkWith at h
   simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_iff, List.all_eq_true,
     Bool.or_eq_true, decide_eq_true_eq, Bool.true_or, true_and] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hnp, ht⟩, hg⟩, hb⟩, hir⟩, hor⟩, horv⟩, hpv⟩, hirv⟩, hprv⟩, hbv⟩, hofv⟩ := h
-  refine ⟨hnp, ht, hg, ?_, hir, hor, horv, hpv, hirv, hprv, hbv, hofv⟩
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨ht, hg⟩, hb⟩, hir⟩, hor⟩, horv⟩, hpv⟩, hirv⟩, hprv⟩, hbv⟩, hofv⟩ := h
+  refine ⟨ht, hg, ?_, hir, hor, horv, hpv, hirv, hprv, hbv, hofv⟩
   intro b hbm
   have hkind := hb b hbm
   cases hk : b.cap.kind with
@@ -551,8 +549,8 @@ theorem sigOk_spec {σ : NoCompiler.Typed.Sig} (h : Fn.sigOk σ = true) : SigFac
   unfold Fn.sigOk NoCompiler.ISA.Armv7EM.Typed.Fn.sigOkWith at h
   simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_iff, List.all_eq_true,
     Bool.or_eq_true, decide_eq_true_eq, Bool.false_or, Bool.false_eq_true, false_or] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hnp, ht⟩, hg⟩, hb⟩, hir⟩, hor⟩, horv⟩, hpv⟩, hirv⟩, hprv⟩, hbv⟩, -⟩ := h
-  refine ⟨hnp, ht, hg, ?_, hir, hor, horv, hpv, hirv, hprv, hbv⟩
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨ht, hg⟩, hb⟩, hir⟩, hor⟩, horv⟩, hpv⟩, hirv⟩, hprv⟩, hbv⟩, -⟩ := h
+  refine ⟨ht, hg, ?_, hir, hor, horv, hpv, hirv, hprv, hbv⟩
   intro b hbm
   obtain ⟨hof, hkind⟩ := hb b hbm
   cases hk : b.cap.kind with
@@ -582,7 +580,7 @@ structure StructFacts (f : Fn) : Prop where
     (∀ v ∈ L.vars, v < f.fresh) ∧ (∀ v ∈ L.meas.vars, v < f.fresh)
   loopsOrd : NoCompiler.ISA.Armv7EM.Typed.Fn.loopsOrdered f.loops = true
   calleesOk : ∀ p ∈ f.callees, p.1.getLsbD 0 = false ∧ p.1.toNat < 0xF0000000 ∧
-    SigFacts p.2 ∧ p.2.params.Nodup ∧ p.2.outVars.Nodup ∧
+    SigFacts p.2 ∧ (!p.2.isPartial || f.sig.isPartial) = true ∧ p.2.params.Nodup ∧ p.2.outVars.Nodup ∧
     ∀ v ∈ p.2.outVars, v ∉ p.2.params
   itWf : f.itTypesWf = true
 
@@ -597,8 +595,8 @@ theorem structOk_spec {f : Fn} (h : f.structOk = true) : StructFacts f := by
     fun v hv => ⟨(hov v hv).1, (hov v hv).2⟩,
     fun L hL => ⟨(hlok L hL).1.1.1, (hlok L hL).1.1.2, (hlok L hL).1.2, (hlok L hL).2⟩,
     hlo, fun p hp =>
-      ⟨(hcok p hp).1.1.1.1.1, (hcok p hp).1.1.1.1.2, sigOk_spec (hcok p hp).1.1.1.2,
-       (hcok p hp).1.1.2, (hcok p hp).1.2, (hcok p hp).2⟩, hitwf⟩
+      ⟨(hcok p hp).1.1.1.1.1.1, (hcok p hp).1.1.1.1.1.2, sigOk_spec (hcok p hp).1.1.1.1.2,
+       (hcok p hp).1.1.1.2, (hcok p hp).1.1.2, (hcok p hp).1.2, (hcok p hp).2⟩, hitwf⟩
 
 theorem offsetsOk_mono : ∀ (l : List Nat) (k : Nat),
     NoCompiler.ISA.Armv7EM.Typed.Fn.offsetsOk l = true → k < l.length - 1 → l.getD k 0 < l.getD (l.length - 1) 0
@@ -1315,7 +1313,7 @@ theorem edgeOk_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D : D
     (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig E.T E.ιp E.F E.s0)
     (hk : k < f.size) (h : Holds f E S s ι) (hedge : f.edgeOk k k' S = true) :
     k' < f.size ∧ ∃ S' ι', f.tyAt k' = some S' ∧ Holds f E S' s ι' ∧
-      Core.RankLt (f.rk (k', ι')) (f.rk (k, ι)) := by
+      (f.sig.isPartial = true ∨ Core.RankLt (f.rk (k', ι')) (f.rk (k, ι))) := by
   have hH := baseFacts_hold sf he rfl hpre h
   unfold Fn.edgeOk at hedge
   split at hedge
@@ -1336,6 +1334,11 @@ theorem edgeOk_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D : D
         let ι' := IExpr.upd ι θ
         have hholds' : Holds f E S' s ι' := sub_sound sf he hpre h hsub
         refine ⟨hk', S', ι', rfl, hholds', ?_⟩
+        cases hpart : f.sig.isPartial
+        case true => exact .inl rfl
+        rw [hpart] at hedge
+        simp only [Bool.false_eq_true, ↓reduceIte] at hedge
+        refine .inr ?_
         unfold Fn.rk
         apply Core.rank_lt (loopsOrdered_pairwise f.loops sf.loopsOrd) hk hk'
         · intro K hK hin hin' hor

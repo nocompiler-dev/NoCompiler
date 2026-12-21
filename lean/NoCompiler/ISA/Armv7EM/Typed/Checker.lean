@@ -249,7 +249,6 @@ def hypsOf (f : Fn) (S : Ty) : List Constr := S.facts ++ f.baseFacts
     signature), borrows may carry `fields` and `outFields` (docs/implementation/isa.md, M1);
     a callee's may not. -/
 def sigOkWith (fields : Bool) (σ : NoCompiler.Typed.Sig) : Bool :=
-  !σ.isPartial &&
   σ.take.isEmpty && σ.give.isEmpty &&
   σ.borrow.all (fun b =>
     (fields || b.outFields.isEmpty) &&
@@ -309,7 +308,7 @@ def structOk (f : Fn) : Bool :=
     L.meas.vars.all (fun v => v < f.fresh)) &&
   loopsOrdered f.loops &&
   f.callees.all (fun p => !p.1.getLsbD 0 && decide (p.1.toNat < 0xF0000000) &&
-    sigOk p.2 && p.2.params.Nodup && p.2.outVars.Nodup &&
+    sigOk p.2 && (!p.2.isPartial || f.sig.isPartial) && p.2.params.Nodup && p.2.outVars.Nodup &&
     p.2.outVars.all (fun v => v ∉ p.2.params)) &&
   f.itTypesWf
 
@@ -405,6 +404,8 @@ def edgeOk (f : Fn) (k k' : Nat) (S : Ty) : Bool :=
   | some S' =>
     let θ := f.inferSubst S S'
     if !f.sub S S' θ then false
+    -- `partial`: no measures, any checked edge (`MeetsFP` promises no termination)
+    else if f.sig.isPartial then true
     else
       let H := f.hypsOf S
       if k < k' then
@@ -1046,10 +1047,15 @@ def checkLinear (f : Fn) (k : Nat) (S : Ty) (i : Instr) : Bool :=
 def checkReturn (f : Fn) (k : Nat) (S : Ty) (i : Instr) : Bool :=
   f.checkLowered k S i fun q => q.returning && q.ty.it == 0#8 && f.retOk q.ty
 
+/-- After a call: the edge to the next point, or for a callee that never returns
+    (`post false`) only that the return address lies inside `f` (so outside the callee). -/
+def callNext (f : Fn) (k : Nat) (sig : NoCompiler.Typed.Sig) (S' : Ty) : Bool :=
+  if sig.noReturn then decide (k + 1 < f.size) else f.edgeOk k (k + 1) S'
+
 def checkCall (f : Fn) (k : Nat) (S : Ty) (i : Instr) : Bool :=
   f.checkLowered k S i fun q =>
     !q.returning && (f.callees.lookup q.pc).any (fun sig =>
-      (f.applyCall S sig q.ty.it).any (f.edgeOk k (k + 1)))
+      (f.applyCall S sig q.ty.it).any (f.callNext k sig))
 
 /-- Instructions whose lowered transfer must reach the next instruction. -/
 def linearTransfer : Instr → Bool
