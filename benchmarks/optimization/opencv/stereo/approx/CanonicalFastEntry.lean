@@ -250,4 +250,39 @@ theorem fast_scalar_after_vector (width height : Fin 2593) (y : Fin 2592)
     ⟨by rw [ite_eq_right (by omega)]; exact E.1,E.2⟩
     (fast_vector_tail_memory width height y src m s h hg)
 
+theorem fast_mixed_row_exact (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (s : Arm64.State)
+    (h : FastKernelEntry width height y src m s) (hg : 0<width.val/4) (hn : 0<width.val%4) :
+    let g := width.val/4
+    let n := width.val%4
+    let a := rowEntry64 g s
+    let b := rowTransition64 g n (runN vectorLeft g a)
+    let t := runN scalarLeft n b
+    (∀ j<3*width.val, t.mem.read32 (s.regs.read 2+BitVec.ofNat 64 (4*j))=
+      fastPreWord width height y m src 0 j) ∧
+    (∀ p, 12*width.val ≤ (p-s.regs.read 2).toNat → t.mem.read8 p=s.mem.read8 p) := by
+  let g := width.val/4
+  let n := width.val%4
+  let a := rowEntry64 g s
+  let v := runN vectorLeft g a
+  let b := rowTransition64 g n v
+  have V := fast_vector_entry width height y src m s h hg
+  have S := fast_scalar_after_vector width height y src m s h hg hn
+  have E := fast_vector_exit_abi width height y src m s h hg
+  have D := row64_tail_offsets width
+  have T := row_transition64_tail g n v (by omega)
+    (by rw [ite_eq_right (by omega)]; exact E.1)
+    (by rw [E.2.2.2.2.2.1,E.2.2.2.2.1]; exact D.2.2.2 hn)
+  have A : vBase a=s.regs.read 2 := (row_entry64_vector_regs g s (by omega)).1
+  have B : sBase b=vBase a+BitVec.ofNat 64 (48*g) := by
+    unfold sBase
+    rw [T.2.2.1,E.2.2.2.1,E.2.2.2.2.2.1,D.1,A]
+    bv_omega
+  have H := fast_row_phases width height y src m g n a b (by omega)
+    (fast_vector_suffix_admitted width height y src m 0 g a (by omega) V)
+    (fast_scalar_suffix_admitted width height y src m (4*g) n b (by omega) S) T.2.1 B
+  change (∀ j<3*width.val, (runN scalarLeft n b).mem.read32 (s.regs.read 2+BitVec.ofNat 64 (4*j))=_) ∧ _
+  rw [← A]
+  exact ⟨H.1,fun p hp => (H.2 p hp).trans (congrArg (fun mem : Memory => mem.read8 p) (row_entry64_mem g s))⟩
+
 end StereoApprox.Canonical
