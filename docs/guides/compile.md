@@ -83,7 +83,7 @@ RV64 is the most complete target; AArch64 and Thumb-2 accept fewer functions.
 | --- | --- | --- | --- |
 | `riscv64` | freestanding RV64IMA, LP64 | up to 8 integer/pointer (`a0`–`a7`) | Rust built without compressed instructions |
 | `aarch64` | freestanding AAPCS64, general registers only | up to 8 integer/pointer (`x0`–`x7`) | Rust built without NEON/FP |
-| `thumb` | freestanding ARMv7E-M (Cortex-M4) or ARMv8-M Mainline (Cortex-M33, `--cpu`), AAPCS32, soft-float | up to 4 integer/pointer (`r0`–`r3`) | a `bl` callee must be a safe Thumb function or have an `--extern-contracts` contract (`proved_assuming`); borrows without fields or heap transfers |
+| `thumb` | freestanding ARMv7E-M (Cortex-M4) or ARMv8-M Mainline (Cortex-M33, `--cpu`), AAPCS32, soft-float | up to 4 registers (`r0`–`r3`) of integers, pointers, small structs by value and an `sret` result pointer | a `bl` callee must be a safe Thumb function or have an `--extern-contracts` contract (`proved_assuming`); borrows without fields or heap transfers |
 
 ## 5. C and C++
 
@@ -91,6 +91,7 @@ RV64 is the most complete target; AArch64 and Thumb-2 accept fewer functions.
 - An entry returns an integer or void.
 - Callees defined in the same module are checked with the selection; other linked functions need `--extern-contracts` (example: [examples/typed/c/libc.contracts](../../examples/typed/c/libc.contracts)).
 - A pointer to a complete struct borrows one object of that type, read-only if it is never written through.
+- Thumb: a struct returned by value through a hidden result pointer (`sret`, in `r0`) is a writable borrow of the struct's size; a struct of up to four words passed by value (clang's `[N x i32]`) is one integer per register, named `x<i>_<word>`. A caller may lend a callee part of its own frame at or above `sp` (the result object, a local whose address it passes); its stack slots in the lent writable bytes are forgotten across the call.
 - Entry conditions can be stated in the source:
   - `__attribute__((annotate("nocompiler.borrow p 8*n ro")))`: `p` points to `8*n` readable bytes;
   - `annotate("nocompiler.align p 8")`: `p` is 8-byte aligned;

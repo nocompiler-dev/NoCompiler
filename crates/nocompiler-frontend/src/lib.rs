@@ -781,7 +781,10 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, mode: Mode, target: Target)
                         targets.insert(name.clone(), name.clone());
                         let mut layout = layout.clone();
                         // A pointer to a complete struct names an object of that type.
-                        if let Some(params) = struct_parameters.get(name) {
+                        if let Some(params) = struct_parameters
+                            .get(name)
+                            .map(|p| source_parameters(&image.llvm_hints, name, p))
+                        {
                             for (index, arg) in layout.args.iter_mut().enumerate() {
                                 if *arg == abi::Arg::Int(signed_word)
                                     && let Some(Some(word @ abi::Arg::Int(_))) = params.get(index)
@@ -1024,8 +1027,11 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, mode: Mode, target: Target)
             for callee in next {
                 let mut layout = image.llvm_hints.entry_layouts[&callee].clone();
                 // Unsigned word parameters by their C type, as for the selection.
-                if let Some(params) = struct_parameters.get(&callee) {
-                    for (arg, param) in layout.args.iter_mut().zip(params) {
+                if let Some(params) = struct_parameters
+                    .get(&callee)
+                    .map(|p| source_parameters(&image.llvm_hints, &callee, p))
+                {
+                    for (arg, param) in layout.args.iter_mut().zip(params.iter()) {
                         if *arg == abi::Arg::Int(signed_word)
                             && let Some(word @ abi::Arg::Int(_)) = param
                         {
@@ -1773,6 +1779,19 @@ fn check_function_names(args: &Args) -> Result<()> {
     }
     Ok(())
 }
+/// The C parameter types of `name` by LLVM parameter index: a hidden `sret` result pointer
+/// comes first and has no C parameter.
+fn source_parameters(
+    hints: &llvm::Hints,
+    name: &str,
+    params: &[Option<abi::Arg>],
+) -> Vec<Option<abi::Arg>> {
+    let hidden = usize::from(hints.hidden_result.contains(name));
+    std::iter::repeat_n(None, hidden)
+        .chain(params.iter().cloned())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     #[cfg(unix)]

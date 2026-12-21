@@ -1369,3 +1369,64 @@ fn thumb_compile_cortex_m33_barriers() {
         "{stdout}"
     );
 }
+
+/// A two-word struct returned through `sret` and passed by value as `[2 x i32]` (MCUboot's
+/// `fih_int`): the callee borrows its 8-byte result, and the caller lends a slot of its own
+/// frame for it and passes the copy back in r0, r1.
+#[test]
+fn thumb_compile_struct_by_value() {
+    if !lean_ready("thumb_compile_struct_by_value") {
+        return;
+    }
+    let dir = Temp::new("thumb-struct");
+    let lean = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lean");
+    let source = dir.path("fih.c");
+    std::fs::write(
+        &source,
+        "typedef struct { volatile int val; volatile int msk; } fih_int;\n\
+         #define MASK 0x5a5a5a5a\n\
+         __attribute__((noinline)) fih_int fih_make(int v) {\n\
+           fih_int r; r.val = v; r.msk = v ^ MASK; return r;\n\
+         }\n\
+         __attribute__((noinline)) int fih_ok(fih_int x) { return x.val == (x.msk ^ MASK); }\n\
+         int fih_round(int v) { fih_int r = fih_make(v); return fih_ok(r); }\n",
+    )
+    .unwrap();
+    let out = dir.path("out");
+    for function in ["fih_make", "fih_ok", "fih_round"] {
+        let run = nc(
+            &[
+                "compile",
+                &source,
+                "--target",
+                "thumb",
+                "--cpu",
+                "cortex-m33",
+                "--opt-level",
+                "s",
+                "--function",
+                function,
+                "-o",
+                &out,
+                "--lean-dir",
+                lean.to_str().unwrap(),
+                "--prove",
+            ],
+            0,
+        );
+        let stdout = String::from_utf8_lossy(&run.stdout);
+        assert!(
+            stdout.contains(&format!("{function}: checked (lean)")),
+            "{stdout}"
+        );
+        let assembly = std::fs::read_to_string(dir.path("out/current/annotated.s")).unwrap();
+        match function {
+            "fih_make" => assert!(assembly.contains("borrow p0 |-> bytes[8] rw"), "{assembly}"),
+            "fih_ok" => assert!(
+                assembly.contains("in r0: int(x0_0), r1: int(x0_1)"),
+                "{assembly}"
+            ),
+            _ => assert!(assembly.contains("ldrd\tr0, r1, [sp]"), "{assembly}"),
+        }
+    }
+}

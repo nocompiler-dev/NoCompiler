@@ -272,7 +272,7 @@ impl SourceContract {
             .map(|(index, arg, register)| {
                 let origin = match arg {
                     Arg::Int(int) if int.bits < word_bits => "abi-extension",
-                    Arg::Int(_) => "none",
+                    Arg::Int(_) | Arg::Words(_) => "none",
                     Arg::Slice { .. } | Arg::Ref { .. } | Arg::Box { .. } => types,
                     Arg::Ptr => self.origins.get(&index).copied().unwrap_or_else(|| {
                         if machine.is_some_and(|m| m.contains_key(&Reg(register))) {
@@ -491,6 +491,7 @@ pub fn source_report(
                                                "alignment": align.to_string(), "ownership": "take"}),
             Arg::Int(int) => json!({"argument": index, "kind": arg.kind_for(target), "int": int.to_string()}),
             Arg::Ptr => json!({"argument": index, "kind": arg.kind_for(target)}),
+            Arg::Words(n) => json!({"argument": index, "kind": arg.kind_for(target), "words": n}),
         })
         .collect();
     let requirements: Vec<_> = contract
@@ -604,6 +605,17 @@ pub fn build(
             let hi_name = target.reg_name(Reg(register + 1));
             let ty = if int.signed { "i64" } else { "u64" };
             inputs.push(format!("{reg_name}:{hi_name}: {ty}({name})"));
+            continue;
+        }
+        if let Arg::Words(n) = arg {
+            // A struct by value: one integer per word register, unrelated to each other.
+            for word in 0..*n {
+                let name = format!("x{index}_{word}");
+                let var = param(name.clone());
+                let reg = Reg(register + word);
+                state.regs.insert(reg, Lin::var(var));
+                inputs.push(format!("{}: int({name})", target.reg_name(reg)));
+            }
             continue;
         }
         if let Arg::Int(int) = arg {
@@ -732,7 +744,9 @@ pub fn build(
                 permission,
                 aggregate,
             } => (*size, *align, *permission, Some(aggregate)),
-            Arg::Int(_) | Arg::Ptr => unreachable!("scalar arguments are handled above"),
+            Arg::Int(_) | Arg::Ptr | Arg::Words(_) => {
+                unreachable!("scalar arguments are handled above")
+            }
         };
         let permission = permission.keyword();
         inputs.push(format!("{reg_name}: int({base})"));
