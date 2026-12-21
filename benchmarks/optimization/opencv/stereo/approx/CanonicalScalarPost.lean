@@ -131,6 +131,52 @@ private theorem store_depth (s : Arm64.State) (h : s.mem.canWrite (s.regs.read 1
     (s.setMem (s.mem.write32 (s.regs.read 11+4#64) (s.readVReg32 26))).advancePC) = _
   simp only [h,Bool.not_true,Bool.false_eq_true,ite_false]
 
+/-- The reference pair store precedes the Z selection and final depth store. -/
+def standardPairStored (s : State) : Memory :=
+  (s.mem.write32 (scalarOutBase s) (s.readVReg32 28)).write32 (s.regs.read 11) (s.readVReg32 29)
+
+theorem standard_pair_prefix_frame (s : State)
+    (h0 : s.mem.canWrite (scalarOutBase s) 4=true)
+    (h1 : s.mem.canWrite (s.regs.read 11) 4=true) (j : Fin 3) :
+    let t := execWords (standardScalarStoreWords.take (j.val+1)) s
+    t.mem=standardPairStored s ∧ t.status=s.status ∧ t.pc=s.pc+BitVec.ofNat 64 (4*(j.val+1)) := by
+  have E := pair_store s h0 h1
+  have J : j.val=0 ∨ j.val=1 ∨ j.val=2 := by omega
+  rcases J with J|J|J
+  all_goals dsimp only; rw [J]
+  · rw [show standardScalarStoreWords.take (0+1)=[0x2d3ff57c] by decide,E]
+    exact ⟨rfl,rfl,rfl⟩
+  · rw [show standardScalarStoreWords.take (1+1)=[0x2d3ff57c,0x1e27023a] by decide,exec_cons,E]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64=_; bv_omega⟩
+  · rw [show standardScalarStoreWords.take (2+1)=[0x2d3ff57c,0x1e27023a,0x1e3a8f7a] by decide,exec_cons,E]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64+4#64=_; bv_omega⟩
+
+theorem standard_pair_stored_mono (s : State) : Typed.MemMono s.mem (standardPairStored s) := by
+  let a := s.mem.writeSized .W32 (scalarOutBase s) ((s.readVReg32 28).zeroExtend 64)
+  have A := Typed.memMono_writeSized s.mem .W32 (scalarOutBase s) ((s.readVReg32 28).zeroExtend 64)
+  have B := Typed.memMono_writeSized a .W32 (s.regs.read 11) ((s.readVReg32 29).zeroExtend 64)
+  simpa [a,standardPairStored,Memory.writeSized] using A.trans B
+
+open NoCompiler NoCompiler.ISA.AArch64.Rel in
+theorem standard_pair_stored_other (s : State) (p : BitVec 64)
+    (h : 12≤(p-scalarOutBase s).toNat) : (standardPairStored s).read8 p=s.mem.read8 p := by
+  have view32 (m : Memory) (a : BitVec 64) (v : BitVec 32) :
+      view (m.write32 a v)=writeLE (view m) a v.toNat 4 := by
+    have H := view_writeSized m .W32 a (v.zeroExtend 64)
+    simpa [Memory.writeSized,Nat.mod_eq_of_lt (Nat.lt_trans v.isLt (by decide : 2^32<2^64))] using H
+  have E : view (standardPairStored s)=writeLE (writeLE (view s.mem) (scalarOutBase s) (s.readVReg32 28).toNat 4)
+      (s.regs.read 11) (s.readVReg32 29).toNat 4 := by unfold standardPairStored; rw [view32,view32]
+  have H := congrFun E p
+  change (standardPairStored s).read8 p=_ at H
+  rw [H,Machine.Bytes.writeLE_apply _ _ _ (by decide)]
+  have F : 4≤(p-s.regs.read 11).toNat := by
+    have K : p-s.regs.read 11=(p-scalarOutBase s)-4#64 := by unfold scalarOutBase; bv_omega
+    rw [K,BitVec.toNat_sub,show (4#64).toNat=4 by decide]
+    have := (p-scalarOutBase s).isLt
+    omega
+  rw [ite_eq_right (by omega),Machine.Bytes.writeLE_apply _ _ _ (by decide),ite_eq_right (by omega)]
+  rfl
+
 /-- Measured STP, MOV, FCSEL and STR, including exact Z sentinel and output
 addresses. The third store has the same permissions after the first two. -/
 theorem standard_scalar_store_effect (s : Arm64.State)
