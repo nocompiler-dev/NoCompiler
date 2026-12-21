@@ -135,5 +135,102 @@ theorem fallback_dispatch_reach (s : State)
     exact S
   · exact .done (by unfold callerDispatch; rw [ite_eq_right h])
 
+private theorem fallback_pair_store_other (mem : Memory) (base p : BitVec 64) (v : BitVec 64)
+    (h : 8≤(p-base).toNat) : (mem.write64 base v).read8 p=mem.read8 p := by
+  have H := congrFun (NoCompiler.ISA.AArch64.Rel.view_write64 mem base v) p
+  change (mem.write64 base v).read8 p=_ at H
+  rw [H,Machine.Bytes.writeLE_apply _ _ _ (by decide),ite_eq_right (by omega)]
+  rfl
+
+private theorem fallback_body_code_transport (s t b : State)
+    (BM : b.mem=s.mem) (B : fallbackOutBase b=fallbackOutBase s)
+    (code : FallbackSliceCode s 0x1028ee4 callerFallbackWords)
+    (sep : ∀ j : Fin 19, ∀ i<4, 12≤
+      (0x1028ee4#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-fallbackOutBase s).toNat)
+    (Q : t.mem=s.mem ∨ t.mem=b.mem.write64 (fallbackOutBase b) (b.readVReg64 4)) :
+    FallbackSliceCode t 0x1028ee4 callerFallbackWords := by
+  intro j
+  rcases Q with E|E
+  · exact slice_code_mem s t _ _ E code j
+  · let p := 0x1028ee4#64+BitVec.ofNat 64 (4*j.val)
+    have Read : t.mem.read32 p=s.mem.read32 p := by
+      apply read32_preserved
+      intro i hi
+      rw [E]
+      have O : 8≤(p+BitVec.ofNat 64 i-fallbackOutBase b).toNat := by
+        rw [B]
+        exact Nat.le_trans (by decide : 8≤12) (sep ⟨j.val,by simpa [callerFallbackWords] using j.isLt⟩ i hi)
+      exact (fallback_pair_store_other b.mem (fallbackOutBase b) _ (b.readVReg64 4) O).trans
+        (congrArg (fun mm : Memory => mm.read8 (p+BitVec.ofNat 64 i)) BM)
+    have M : Typed.MemMono b.mem t.mem := by
+      rw [E]
+      exact Typed.memMono_writeSized b.mem .X64 (fallbackOutBase b) (b.readVReg64 4)
+    have X : t.mem.canExec p 4=s.mem.canExec p 4 :=
+      (Adequacy.canExec_congr (m:=b.mem) (m':=t.mem) M.1 p 4).trans
+        (congrArg (fun mm : Memory => mm.canExec p 4) BM)
+    exact ⟨Read.trans (code j).1,X.trans (code j).2⟩
+
+theorem fallback_body_fetch (s : State) (width height : Fin 2593) (x y : Fin 2592)
+    (d m : Fin 65536) (h : FallbackHead s width height x y d m)
+    (pc : s.pc=0x1028ee4) (hr : s.status=.Running)
+    (code : FallbackSliceCode s 0x1028ee4 callerFallbackWords)
+    (sep : ∀ j : Fin 19, ∀ i<4, 12≤
+      (0x1028ee4#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-fallbackOutBase s).toNat) :
+    FetchTrace callerFallbackWords s := by
+  let a := execWords (callerFallbackDenominatorWords++[0xbd400164]) s
+  let b := execWords fallbackArithmeticWords a
+  have F := fallback_prefix_frame s h.hr
+  have A := fallback_arithmetic_frame a
+  have G : b.regs.read 9=a.regs.read 9 := congrArg (fun r : RegFile => r.read 9) A.1
+  have B : fallbackOutBase b=fallbackOutBase s :=
+    congrArg (fun v : BitVec 64 => v+(-8#64)) (G.trans (F.1 9 (by decide)))
+  have P := fallback_arithmetic_prefix_frame s h.hr ⟨13,by decide⟩
+  have E : execWords (callerFallbackWords.take 13) s=b := by unfold b a; rw [← exec_append]; rfl
+  have BM : b.mem=s.mem := (congrArg State.mem E).symm.trans P.1
+  have BS : b.status=s.status := (congrArg State.status E).symm.trans P.2.1
+  have BP : b.pc=s.pc+52#64 := (congrArg State.pc E).symm.trans P.2.2
+  have W : b.mem.canWrite (fallbackOutBase b) 8=true := by rw [BM,B]; exact h.ho0
+  apply fetch_trace_of_prefixes
+  intro j
+  let k : Fin 19 := ⟨j.val,by simpa [callerFallbackWords] using j.isLt⟩
+  let t := execWords (callerFallbackWords.take j.val) s
+  have D : ∀ k : Fin 19, (Arm64.decode (callerFallbackWords[k.val]'(by simp [callerFallbackWords]))).isSome=true := by decide
+  have H := D k
+  have Q : (t.mem=s.mem ∨ t.mem=b.mem.write64 (fallbackOutBase b) (b.readVReg64 4)) ∧
+      t.status=s.status ∧ t.pc=0x1028ee4#64+BitVec.ofNat 64 (4*k.val) := by
+    by_cases hk : k.val≤13
+    · have L := fallback_arithmetic_prefix_frame s h.hr ⟨k.val,by omega⟩
+      exact ⟨Or.inl L.1,L.2.1,L.2.2.trans (congrArg (fun p : BitVec 64 => p+BitVec.ofNat 64 (4*k.val)) pc)⟩
+    · let q : Fin 6 := ⟨k.val-13,by have := k.isLt; omega⟩
+      have E : t=execWords (fallbackStoreWords.take q.val) b := by
+        have J : k.val=13+q.val := by change k.val=13+(k.val-13); omega
+        have K : q.val=0 ∨ q.val=1 ∨ q.val=2 ∨ q.val=3 ∨ q.val=4 ∨ q.val=5 := by have := q.isLt; omega
+        unfold t b a
+        change execWords (callerFallbackWords.take k.val) s=_
+        rw [J,← exec_append,← exec_append]
+        rcases K with K|K|K|K|K|K <;> rw [K] <;> rfl
+      have L := fallback_store_prefix_frame b W q
+      rw [E]
+      have N : 4*k.val=52+4*q.val := by change 4*k.val=52+4*(k.val-13); omega
+      have PC : b.pc+BitVec.ofNat 64 (4*q.val)=0x1028ee4#64+BitVec.ofNat 64 (4*k.val) := by
+        rw [BP,pc,N,BitVec.ofNat_add]
+        bv_omega
+      exact ⟨L.1.elim (fun e => Or.inl (e.trans BM)) Or.inr,L.2.1.trans BS,L.2.2.trans PC⟩
+  have C := fallback_body_code_transport s t b BM B code sep Q.1
+  refine ⟨?_,Q.2.1.trans hr,?_,?_,?_⟩
+  · cases hd : Arm64.decode (callerFallbackWords[k.val]'(by simp [callerFallbackWords])) with
+    | none => simp [hd] at H
+    | some i => exact ⟨i,rfl⟩
+  · change t.pc.toNat%4=0
+    rw [Q.2.2]
+    have A : ∀ k : Fin 19, (0x1028ee4#64+BitVec.ofNat 64 (4*k.val)).toNat%4=0 := by decide
+    exact A k
+  · change t.mem.canExec t.pc 4=true
+    rw [Q.2.2]
+    exact (C j).2
+  · change t.mem.read32 t.pc=_
+    rw [Q.2.2]
+    exact (C j).1
+
 #print axioms fallback_dispatch_reach
 end StereoApprox.Canonical
