@@ -72,5 +72,28 @@ theorem caller_y_setup_reach (s : State) (pc : s.pc=0x1028cd0)
   have F := caller_y_prefix_frame s ha h0 h1 ⟨j.val,by simpa [callerYSetupWords] using j.isLt⟩
   exact ⟨F.1,F.2.1,F.2.2.trans (congrArg (fun p : BitVec 64 => p+BitVec.ofNat 64 (4*j.val)) pc)⟩
 
+/-- The setup modifies only x2, x9, x10 and SIMD registers v0/v1. -/
+theorem caller_y_setup_liveouts (s : State) (ha : s.spAligned=true)
+    (h0 : s.mem.canRead (s.sp+96#64) 8=true)
+    (h1 : s.mem.canRead (s.sp+104#64) 8=true) :
+    let t := execWords callerYSetupWords s
+    t.sp=s.sp ∧ (∀ r : BitVec 5, r≠2 → r≠9 → r≠10 → t.regs.read r=s.regs.read r) ∧
+      (∀ r : BitVec 5, r≠0 → r≠1 → t.readVReg128 r=s.readVReg128 r) := by
+  let a := execWords [0x1e230380] s
+  let b := ((a.writeReg64 (.gpr 10) (a.mem.read64 (a.sp+96#64))).writeReg64
+    (.gpr 9) (a.mem.read64 (a.sp+104#64))).advancePC
+  have L : execWords [0xa94627ea] a=b := y_load a ha h0 h1
+  dsimp only
+  rw [show callerYSetupWords=[0x1e230380,0xa94627ea,0x9b1c2542,0x1e220101,0x1e280821,0x1e212800] by decide,
+    exec_cons,exec_cons,L]
+  refine ⟨rfl,?_,?_⟩
+  · intro r h2 h9 h10
+    change (if r=2 then _ else if r=9 then _ else if r=10 then _ else s.regs.read r)=_
+    rw [ite_eq_right h2,ite_eq_right h9,ite_eq_right h10]
+  · intro r h0 h1
+    change (if r=0 then _ else if r=1 then _ else if r=1 then _ else if r=0 then _ else s.readVReg128 r)=_
+    rw [ite_eq_right h0,ite_eq_right h1,ite_eq_right h1,ite_eq_right h0]
+
+#print axioms caller_y_setup_liveouts
 #print axioms caller_y_setup_reach
 end StereoApprox.Canonical
