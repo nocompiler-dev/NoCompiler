@@ -153,6 +153,37 @@ pub(crate) fn check_sources<'a>(
         crate::checker::cfg::CalleeOrder::FirstReady,
     );
     if !blocked.is_empty() {
+        // Report each blocked function as a rejection at its first call that has no contract
+        // (or that closes a cycle), like any other rejected function, so a caller can still
+        // check the remaining functions on their own.
+        let mut reported = false;
+        for name in &blocked {
+            let Some(func) = functions.iter().find(|f| f.name == *name) else {
+                continue;
+            };
+            let call = func.instrs.iter().find_map(|p| match &p.instr {
+                parse::Instr::Bl { target } if !assumed.contains(target.as_str()) => {
+                    let missing = signatures.get(target).is_none_or(|s| !check::callable(s));
+                    let blocked_callee = blocked.contains(&target.as_str());
+                    (missing || blocked_callee).then_some((p.line, target, missing))
+                }
+                _ => None,
+            });
+            if let Some((line, target, missing)) = call {
+                let why = if missing {
+                    format!("callee {target} has no Thumb contract")
+                } else {
+                    format!(
+                        "callee {target} is in a call cycle or calls a function without a contract"
+                    )
+                };
+                eprintln!("{name}: rejected [call-sig] at line {line}: {why}");
+                reported = true;
+            }
+        }
+        if reported {
+            return ExitCode::FAILURE;
+        }
         return fail(format!(
             "missing safe callee or recursive call among {}",
             blocked.join(", ")
