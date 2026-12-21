@@ -1,78 +1,68 @@
 # CPU stereo vision optimization (AArch64)
 
-An OpenCV 4.12.0 pilot targeting 5 MP stereo-to-3D processing on a small CPU board such as Raspberry Pi 5 (Cortex-A76). The latency goal is 100 ms, compared with a customer-reported CPU latency of 700 ms.
-
-## Pipeline and bottlenecks
-
-```mermaid
-flowchart TD
-    A[Left and right images] --> B[Rectification and preprocessing]
-    B --> C[Matching cost]
-    C --> D[SGM path aggregation]
-    D --> E[Disparity selection and subpixel interpolation]
-    E --> F[Disparity filtering]
-    F --> G[3D reprojection]
-    G --> H[Point cloud]
-```
-
-Path aggregation accounts for approximately **58% of disparity computation** in the native SGBM 3WAY profile. BT matching cost accounts for 18% and raw matching cost for 13%.
-
 ## Results
 
-| Optimization | Result | Verification |
-| --- | --- | --- |
-| BT matching cost | 3.3% fewer guest instruction slots | Lane identities and differential tests |
-| Left/top and right path aggregation | 2.5% and 5.5% fewer guest instruction slots | Differential tests and exact scheduling-slice proofs |
-| StereoBM SAD update | 10–13% lower QEMU disparity latency in the first run, mixed repeat results | Byte-identical tested outputs and lane identity |
-| 8-bit single-path prototype | 1.43–1.59× faster in QEMU, including conversion | Recurrence error bounds and conditional winner stability |
-| Subpixel interpolation | Negligible native speedup | Arithmetic error ≤0.25 px |
-| Specialized FP32 3D reprojection | 1.6× faster on EPYC, 5.6–6.1× in QEMU | Conditional coordinate error ≤0.0001 units at IEEE-operation level, plus ELF-bound FP32 approximation certificates |
+**Up to 1.38× full-frame speedup with exact FP64 specialization, 1.66× with approximate SGBM, and 2.10× with approximate StereoBM.**
 
-The initial lower-width path experiment used a single-path prototype. Over 99.97% of tested disparity winners match, with rare errors of up to 249 px. Conservative certificates establish the same winner for roughly 4% of candidates. The [integrated 3WAY experiment](integrated/README.md) now measures a real three-direction byte-state implementation. Its cost range is bounded, and rare large disparity changes still require a stronger output contract.
+Measured on 5 MP (2592 × 1944) images, four OpenCV threads, using Cortex-A76 AArch64 binaries under QEMU. Each speedup is relative to the original OpenCV 4.12.0 implementation of the same matcher and disparity range (D).
 
-## Reviewed full-frame QEMU results
+| Accuracy | Pipeline | D=64 | D=128 | D=256 |
+| --- | --- | ---: | ---: | ---: |
+| Exact | SGBM 3WAY + specialized FP64 projection | **1.38×** | **1.37×** | **1.28×** |
+| Approximate | SGBM 3WAY + scheduling patches + FP32 projection | 1.58× | 1.41× | 1.39× |
+| Approximate | SGBM 3WAY + fused 8-bit aggregation + FP32 projection | **1.66×** | **1.47×** | **1.43×** |
+| Approximate | StereoBM + SAD patch + FP32 projection | **2.10×** | **1.81×** | **1.53×** |
 
-Actual Cortex-A76 NEON binaries, 2592×1944, four threads, 60 interleaved timed trials with loaded ELF path, executable mapping and SHA-256 validation. Ratios compare against unmodified OpenCV in the same matcher and measurement matrix.
+The exact variant produces bit-identical disparity and XYZ outputs in the tested cases. In the earlier [primary timing matrix](integrated/README.md#primary-matrix-results), the exact StereoBM SAD patch alone improved total time by 1.03×, 1.06× and 1.10× at D=64/128/256. FP32 projection preserves disparity and has a conditional absolute XYZ error bound of 0.0001 coordinate units. The 8-bit SGBM variant can change disparity and validity classifications substantially and remains experimental.
 
-| Pipeline | D=64 | D=128 | D=256 |
-| --- | ---: | ---: | ---: |
-| 3WAY canonical FP64 specialization | 1.38× | 1.37× | 1.28× |
-| 3WAY canonical FP32 specialization | 1.52× | 1.29× | 1.32× |
-| 3WAY schedule-only patches + FP32 (exact disparity) | 1.58× | 1.41× | 1.39× |
-| 3WAY patches + bucket + FP32 projection | 1.51× | 1.33× | 1.28× |
-| 3WAY padded byte aggregation + patches + bucket + FP32 | 1.59× | 1.46× | 1.42× |
-| 3WAY fused unary byte aggregation + FP32 (exact subpixel) | 1.66× | 1.47× | 1.43× |
-| StereoBM SAD patch + FP32 projection (vs unmodified BM) | 2.10× | 1.81× | 1.53× |
+For 3D projection alone, the FP64 specialization is 3.25–3.41× faster than OpenCV in QEMU. The FP32 specialization is 5.55–6.03× faster than OpenCV in the same measurement matrix. On native AMD EPYC, specialized FP32 projection is approximately 1.6× faster, and the D=64 SGBM pipeline falls from 151.4 ms to 143.1 ms. Physical Raspberry Pi 5 timing and the 100 ms target remain unverified.
 
-Projection provides most of the gain. Canonical FP64 specialization is exact on the tested outputs, and FP32 reduces projection time another 1.71–1.77× with exact disparity and a bounded coordinate error. The experimental byte aggregation has a three-path cost error bound of 2445 under its restricted grayscale contract; synthetic tests expose rare large disparity deviations, and the preceding representative-image stress test changes 8.22–8.93% of validity classifications. The [review report](integrated/REVIEW.md) includes all measurements, fail-closed regression checks, the new fused-cost cases and the proof scope. QEMU speedups do not establish Pi 5 performance.
-
-## Full-frame baseline
-
-Native AMD EPYC 9R14, 2592 × 1944 grayscale images, four OpenCV threads. Median disparity and 3D reprojection time combined, in milliseconds.
-
-| Matcher | D=64 | D=128 | D=256 |
-| --- | ---: | ---: | ---: |
-| SGBM | 726 | 1,198 | 2,356 |
-| SGBM 3WAY | 150 | 226 | 416 |
-| StereoBM | 84 | 116 | 176 |
-
-Specialized FP32 reprojection reduced a separate native 3WAY D=64 run from 151.4 to 143.1 ms. The 100 ms target on Raspberry Pi 5 remains unverified. AArch64 timings are QEMU emulation results, and the matcher variants produce different disparities.
+[Full timings, accuracy and measurement protocol](integrated/REVIEW.md)
 
 ## Formal verification
 
-- Six exact machine-code slices have ELF-bound partial-equivalence results and kernel-only Lean proofs.
-- Scalar and four-lane SIMD FP32 reciprocal multiplication have ELF-bound approximation certificates under the stated input contracts.
-- NoCompiler now supports AArch64 vector FDIV, with 2,120 floating-point oracle cases passing. New integer recurrence and IEEE rounding bounds are proved in Lean.
-- Integrated experiments replayed ten ELF-bound exact region proofs, two FP32 approximation proofs and new integer/actual instruction-lane bounds. The conditional winner audit found zero wrong certificates but certified fewer than 0.05% of candidates.
-- The [core proof review](approx/CORE_PROOF_REVIEW.md) proves conditional decoded-ELF loop equivalence for both StereoBM short-SAD clones, including writeback and branch control, and adds sound UABD lifting with 192 focused QEMU oracle cases. Caller invariant, exit scratch liveness and Step/Reach linkage remain open; full aggregation machine proofs remain open.
-- The measured FP64-to-FP32 reprojection row symbols have a conditional decoded-execution proof of the 0.0001 absolute XYZ coordinate bound, including vector groups and scalar tails. The caller invariant and fetched-execution/ABI-return linkage remain open.
-- Canonical FP64 specialization has conditional exact XYZ bit equality for the measured AArch64 row paths, including fetched row execution from the geometry entry, denominator preparation and fallback. Whole-frame entry, reference conversion/minimum-scan linkage and outer-loop invariants remain open. See [exact canonical-Q proof scope](approx/README.md#exact-canonical-q-proof-review-in-progress).
+| Optimization | Proved with NoCompiler/Lean | Remaining proof obligation |
+| --- | --- | --- |
+| Exact FP64 projection | Conditional bit equality of the actual AArch64 row paths, including scalar/SIMD arithmetic, memory writes and fallback; fetched row execution from geometry entry | Reference conversion/minimum-scan linkage, outer image loop and initial caller contracts |
+| FP64 → FP32 projection | Conditional absolute error ≤0.0001 per XYZ coordinate for the measured decoded row, including vector and scalar tails | Establish caller invariants and fetched-execution/ABI-return linkage |
+| Exact StereoBM SAD | Conditional decoded-loop equivalence for both optimized ELF clones, including writeback and control | Caller invariants, exit scratch-register liveness and Step/Reach linkage |
+| Exact SGBM instruction patches | Selected scheduling slices proved; larger rewrites tested byte-for-byte | Full BT and aggregation loop equivalence |
+| Approximate 8-bit SGBM | Integer recurrence and cost-error bounds, conditional winner stability | Whole-matcher machine proof and useful disparity-error guarantee |
+
+The exact FP64 conditional result was tested against OpenCV on 14,850,558 XYZ components, with zero mismatches. All major proof claims have reproducible Lean scripts and measured ELF byte audits. The end-to-end ROS pipeline has yet to be formally verified.
+
+[Exact FP64 and mixed-precision proof details](approx/README.md) · [StereoBM proof review](approx/CORE_PROOF_REVIEW.md)
+
+## What was optimized
+
+| Stage | Exact optimization | Approximate optimization |
+| --- | --- | --- |
+| Matching cost | BT NEON instruction rewrite (3.3% fewer guest instruction slots) | — |
+| SGBM path aggregation | Reused SIMD loads and simplified selection (2.5–5.5% fewer guest slots) | Fused 8-bit cost generation and three-direction byte state |
+| StereoBM matching | Widening SAD update; preserves tested disparity bytes | — |
+| Subpixel interpolation | — | Bounded correction (≤0.25 px); negligible native speedup |
+| 3D projection | Specialize the calibrated Q matrix and share a reciprocal, retaining FP64 | Use FP32 intermediates with a proved conditional error bound |
+
+FP64 projection specialization is the strongest measured exact pipeline improvement. The SGBM quantization experiment has an integrated three-path cost bound of 2445, but the real-image stress test changes 8.22–8.93% of validity classifications. Small instruction savings also do not imply equivalent elapsed-time gains.
+
+## Application and pipeline
+
+The motivating open-source reference is [ros2_inference_stereo](https://github.com/slgrobotics/ros2_inference_stereo), a Raspberry Pi 5 ROS 2 perception node using OpenCV StereoSGBM, sparse depth extraction, point-cloud publishing and a separate object detection loop. This pilot isolates OpenCV's disparity estimation and 3D reprojection at a higher, 5 MP resolution. Camera capture, rectification, ROS publishing and YOLO inference are outside the measured stages.
+
+```mermaid
+flowchart LR
+    A[Stereo images] --> B[Rectification]
+    B --> C[Matching cost]
+    C --> D[Path aggregation]
+    D --> E[Disparity selection and filtering]
+    E --> F[3D reprojection]
+    F --> G[Point cloud]
+```
+
+Path aggregation accounts for approximately 58% of native SGBM 3WAY disparity computation. BT matching cost accounts for 18%, and raw matching cost for 13%. StereoBM uses a different, local block-matching algorithm and is evaluated against its own baseline.
 
 ## Details and reproduction
 
-- [Exact optimization experiments, profiles, measurements and reproduction commands](EXPERIMENTS.md)
-- [Error-bounded optimization experiments and proof conditions](approx/README.md)
-- [Exact proof certificates](certs/) and [raw results](results/)
-- [Approximate optimization results and certificates](approx/results/)
-- [Integrated 3WAY/BM experiments, accuracy and reproduction](integrated/README.md) and [results](integrated/results/)
-- [Reviewed identity-verified integration](integrated/REVIEW.md)
+- [Exact optimization experiments and native baselines](EXPERIMENTS.md)
+- [Integrated benchmark and reviewed full-frame measurements](integrated/REVIEW.md) · [Raw results](integrated/results/)
+- [Approximation bounds and exact canonical-Q proof](approx/README.md) · [Proof certificates](certs/) · [Approximate results](approx/results/)
