@@ -188,4 +188,30 @@ theorem standard_vector_to_scalar_frame (s : Arm64.State)
   · rw [scalar_setup_simd,vector_exit_jump_simd]
     exact A.2.1
 
+/-- The measured short setup changes only the scalar loop index and output
+pointer among its GPRs, preserving all SIMD constants. -/
+theorem standard_short_setup_frame (s : Arm64.State) :
+    let t := execWords standardScalarEntryWords s
+    (∀ r : BitVec 5, r≠10 → r≠11 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, t.readVReg64 r=s.readVReg64 r) := by
+  let a := (s.writeReg64 (.gpr 10) 0).advancePC
+  have A : execWords [0xaa1f03ea] s = a := by
+    change (s.writeReg64 (.gpr 10) (0#64 ||| shiftVal .W64 0 .LSL 0)).advancePC = _
+    rw [show 0#64 ||| shiftVal .W64 0 .LSL 0 = 0#64 by decide]
+    rfl
+  have H : execWords standardScalarEntryWords s = execWords (standardScalarEntryWords.drop 1) a := by
+    calc
+      _ = execWords ([0xaa1f03ea] ++ standardScalarEntryWords.drop 1) s := rfl
+      _ = _ := by rw [exec_append,A]
+  dsimp only
+  rw [H]
+  refine ⟨?_,?_⟩
+  · intro r h10 h11
+    rw [scalar_setup_reg a r h11]
+    change (if r=10 then _ else s.regs.read r)=_
+    rw [ite_eq_right h10]
+  · intro r
+    rw [scalar_setup_simd]
+    rfl
+
 end StereoApprox.Canonical
