@@ -130,12 +130,12 @@ structure XVectorHead (width start n : Nat) (s : Arm64.State) : Prop where
   center : ∀ i<4, lane32 (s.readVReg128 1) i=center32 width
   writes : ∀ j<2*n, s.mem.canWrite (xVectorOut s+BitVec.ofNat 64 (16*j)) 16=true
 
-private theorem x_write128_perm (m : Memory) (a : BitVec 64) (v : BitVec 128) (p : BitVec 64) :
-    (m.write128 a v).canWrite p 16=m.canWrite p 16 := by
+private theorem x_write128_perm (m : Memory) (a : BitVec 64) (v : BitVec 128) (p : BitVec 64) (bytes : Nat) :
+    (m.write128 a v).canWrite p bytes=m.canWrite p bytes := by
   unfold Memory.write128
   have H (m : Memory) (a : BitVec 64) (v : BitVec 64) :
-      (m.write64 a v).canWrite p 16=m.canWrite p 16 :=
-    NoCompiler.ISA.AArch64.Lowering.canWrite_after_store m .X64 a v p 16
+      (m.write64 a v).canWrite p bytes=m.canWrite p bytes :=
+    NoCompiler.ISA.AArch64.Lowering.canWrite_after_store m .X64 a v p bytes
   rw [H,H]
 
 private theorem x_vector_count_next (n : Nat) (hn : 8*(n+1)<2^64) :
@@ -148,7 +148,10 @@ theorem x_vector_loop_trace (width start n : Nat) (s : Arm64.State)
     ExactTrace xVectorStep xVectorOut 8 (n+1) (fun j => axis32 width (start+j)) s ∧
     (runN xVectorStep (n+1) s).pc=0x1028a88 ∧
     (runN xVectorStep (n+1) s).regs.read 10=0 ∧
-    (runN xVectorStep (n+1) s).status=s.status := by
+    (runN xVectorStep (n+1) s).status=s.status ∧
+    (∀ r : BitVec 5, r≠10 → r≠9 → (runN xVectorStep (n+1) s).regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, r≠2 → r≠5 → r≠6 → (runN xVectorStep (n+1) s).readVReg128 r=s.readVReg128 r) ∧
+    (∀ p bytes, (runN xVectorStep (n+1) s).mem.canWrite p bytes=s.mem.canWrite p bytes) := by
   induction n generalizing start s
   case' zero => let m : Nat := 0
   case' succ n ih => let m : Nat := n+1
@@ -163,6 +166,9 @@ theorem x_vector_loop_trace (width start n : Nat) (s : Arm64.State)
     have I := x_vector_iteration s width start h.pc h.indices h.four h.center W0 W1
     let t := xVectorStep s
     have F : ExactStep xVectorOut 8 (fun j => axis32 width (start+j)) s t := I.1
+    have Perm : ∀ p bytes, t.mem.canWrite p bytes=s.mem.canWrite p bytes := by
+      intro p bytes
+      rw [I.2.2.2.2.2.2.2,x_write128_perm,x_write128_perm]
     have C : t.regs.read 10=BitVec.ofNat 64 (8*m) := by
       rw [I.2.1,h.count]
       exact x_vector_count_next m (by omega)
@@ -182,7 +188,7 @@ theorem x_vector_loop_trace (width start n : Nat) (s : Arm64.State)
       · rw [if_neg (fun e => z (J.mp e)),if_neg z]
   case zero =>
     rw [if_pos (show m=0 by rfl)] at P
-    exact ⟨⟨F,trivial⟩,P,C,I.2.2.1⟩
+    exact ⟨⟨F,trivial⟩,P,C,I.2.2.1,I.2.2.2.1,I.2.2.2.2.1,Perm⟩
   case succ =>
     rw [if_neg (show m≠0 by omega)] at P
     have K : XVectorHead width (start+8) (n+1) t := by
@@ -206,19 +212,27 @@ theorem x_vector_loop_trace (width start n : Nat) (s : Arm64.State)
         rw [E]
         exact h.writes (j+2) (by omega)
     have R := ih (start+8) t K
-    refine ⟨⟨F,?_⟩,R.2.1,R.2.2.1,R.2.2.2.trans I.2.2.1⟩
-    have E : (fun j => axis32 width (start+8+j))=(fun j => axis32 width (start+(j+8))) := by
-      funext j; congr 1; omega
-    rw [← E]
-    exact R.1
-
+    refine ⟨⟨F,?_⟩,R.2.1,R.2.2.1,R.2.2.2.1.trans I.2.2.1,?_,?_,?_⟩
+    · have E : (fun j => axis32 width (start+8+j))=(fun j => axis32 width (start+(j+8))) := by
+        funext j; congr 1; omega
+      rw [← E]
+      exact R.1
+    · intro r h10 h9
+      exact (R.2.2.2.2.1 r h10 h9).trans (I.2.2.2.1 r h10 h9)
+    · intro r h2 h5 h6
+      exact (R.2.2.2.2.2.1 r h2 h5 h6).trans (I.2.2.2.2.1 r h2 h5 h6)
+    · intro p bytes
+      exact (R.2.2.2.2.2.2 p bytes).trans (Perm p bytes)
 theorem x_vector_loop_exact (width start n : Nat) (s : Arm64.State)
     (h : XVectorHead width start (n+1) s) :
     ExactPhase xVectorOut 8 (n+1) (fun j => axis32 width (start+j)) s
       (runN xVectorStep (n+1) s) ∧
     (runN xVectorStep (n+1) s).pc=0x1028a88 ∧
     (runN xVectorStep (n+1) s).regs.read 10=0 ∧
-    (runN xVectorStep (n+1) s).status=s.status := by
+    (runN xVectorStep (n+1) s).status=s.status ∧
+    (∀ r : BitVec 5, r≠10 → r≠9 → (runN xVectorStep (n+1) s).regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, r≠2 → r≠5 → r≠6 → (runN xVectorStep (n+1) s).readVReg128 r=s.readVReg128 r) ∧
+    (∀ p bytes, (runN xVectorStep (n+1) s).mem.canWrite p bytes=s.mem.canWrite p bytes) := by
   have T := x_vector_loop_trace width start n s h
   have B : 4*8*(n+1)<2^64 := by have := h.bound; have := h.widthBound; omega
   exact ⟨exact_phase xVectorStep xVectorOut 8 (n+1) _ s B T.1,T.2⟩
