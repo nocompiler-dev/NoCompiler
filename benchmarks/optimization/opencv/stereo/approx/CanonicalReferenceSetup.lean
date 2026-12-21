@@ -203,4 +203,47 @@ theorem reference_minimum_dispatch (s : Arm64.State) (ha : s.spAligned=true)
         State.readVReg128,State.advancePC,State.setPState,VRegFile.write,VRegFile.read]
     · change s.pc+4#64+4#64+4#64=_; bv_omega
 
+/-- Row conversion touches only D0 among the scalar constants. -/
+theorem reference_row_y_live (s : Arm64.State) (r : BitVec 5) (hne : r≠0) :
+    (execWords [0x1e630300] s).readVReg64 r=s.readVReg64 r := by
+  have E : execWords [0x1e630300] s =
+      ((s.writeVReg64 0 (evalIntToFp64_32 true ((s.regs.read 24).truncate 32))).orFpsr
+        (evalIntToFpFlags64_32 true ((s.regs.read 24).truncate 32))).advancePC := rfl
+  rw [E]
+  change ((if r=0 then _ else s.readVReg128 r) : BitVec 128).truncate 64=_
+  rw [ite_eq_right hne]
+  rfl
+
+/-- The Q loads leave D0 (row), D8 (zero) and D9 (one) intact. -/
+theorem reference_q_loads_live (s : Arm64.State) (ha : s.spAligned=true)
+    (hr : ∀ p∈referenceQPairs, s.mem.canRead (s.sp+p.2.2.2) 8=true ∧
+      s.mem.canRead (s.sp+p.2.2.2+8#64) 8=true) :
+    let t := execWords ((standardRowConstantsWords.drop 1).take 8) s
+    t.readVReg64 0=s.readVReg64 0 ∧ t.readVReg64 8=s.readVReg64 8 ∧
+    t.readVReg64 9=s.readVReg64 9 := by
+  dsimp only
+  rw [reference_q_loads s ha hr]
+  simp (config := {decide := true}) only [referenceQPairs,List.foldl_cons,List.foldl_nil,
+    referenceQWrite,State.writeVReg64,State.writeVReg128,State.readVReg64,State.readVReg128,
+    State.advancePC,VRegFile.write,VRegFile.read,ite_false]
+
+theorem reference_minimum_dispatch_live (s : Arm64.State) (ha : s.spAligned=true)
+    (hr : s.mem.canRead (s.sp+192#64) 8=true) :
+    let t := execWords (standardRowConstantsWords.drop 9) s
+    t.sp=s.sp ∧ t.status=s.status ∧ (∀ r : BitVec 5, r≠25 → t.readVReg64 r=s.readVReg64 r) := by
+  let a := (s.setPState (AddWithCarry32 ((s.regs.read 26).truncate 32) (~~~1#32) true).2).advancePC
+  let b := (a.writeVReg64 25 (a.mem.read64 (a.sp+192#64))).advancePC
+  have E : execWords [0xfd4063f9] a=b := by
+    change (if !a.spAligned then a.setStatus (.Exception "SP alignment fault") else
+      if !(a.mem.canRead (a.sp+192#64) 8) then a.setStatus (.Exception "permission fault") else b)=_
+    have A : a.spAligned=true := ha
+    have R : a.mem.canRead (a.sp+192#64) 8=true := hr
+    simp only [A,R,Bool.not_true,Bool.false_eq_true,ite_false]
+  dsimp only
+  rw [show standardRowConstantsWords.drop 9=[0x7100075f,0xfd4063f9,0x54000120] by decide,
+    exec_cons,reference_width_cmp,exec_cons,E,reference_width_branch]
+  split <;> refine ⟨rfl,rfl,?_⟩ <;> intro r h25 <;>
+    change ((if r=25 then _ else s.readVReg128 r) : BitVec 128).truncate 64=_ <;>
+    rw [ite_eq_right h25] <;> rfl
+
 end StereoApprox.Canonical
