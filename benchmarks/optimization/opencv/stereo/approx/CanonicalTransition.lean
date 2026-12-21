@@ -140,4 +140,52 @@ theorem standard_vector_to_scalar (s : Arm64.State) (start : Nat)
   rw [Z,BitVec.ofNat_mul]
   bv_omega
 
+private theorem vector_exit_prefix_simd (s : Arm64.State) (ha : s.spAligned=true)
+    (hr : s.mem.canRead (s.sp+96#64) 8=true) (r : BitVec 5) (hne : r≠9) :
+    (execWords (standardVectorExitWords.take 4) s).readVReg64 r=s.readVReg64 r := by
+  rw [show standardVectorExitWords.take 4 = [0xf94033ea,0xeb1c015f,0x1e6e1009,0x54fff000] by decide,
+    exec_cons,load_prefix_count s ha hr,exec_cons,compare_prefix_count,exec_cons,reset_one,branch_row_done]
+  split <;> change ((if r=9 then _ else s.readVReg128 r) : BitVec 128).truncate 64=_ <;>
+    rw [ite_eq_right hne] <;> rfl
+
+private theorem scalar_setup_simd (s : Arm64.State) (r : BitVec 5) :
+    (execWords (standardScalarEntryWords.drop 1) s).readVReg64 r=s.readVReg64 r := by rfl
+
+private theorem scalar_setup_reg (s : Arm64.State) (r : BitVec 5) (hne : r≠11) :
+    (execWords (standardScalarEntryWords.drop 1) s).regs.read r=s.regs.read r := by
+  change (if r=11 then _ else if r=11 then _ else if r=11 then _ else s.regs.read r)=_
+  rw [ite_eq_right hne,ite_eq_right hne,ite_eq_right hne]
+
+private theorem vector_exit_jump_simd (s : Arm64.State) (r : BitVec 5) :
+    (execWords [0x17ffff4f] s).readVReg64 r=s.readVReg64 r := by
+  simp only [show execWords [0x17ffff4f] s = s.setPC (s.pc+(-708#64)) by rfl, State.setPC, State.readVReg64, State.readVReg128]
+
+/-- All live scalar-tail input registers survive the measured dispatch;
+D9 is reinitialized to the exact FP64 one. -/
+theorem standard_vector_to_scalar_frame (s : Arm64.State)
+    (ha : s.spAligned=true) (hr : s.mem.canRead (s.sp+96#64) 8=true) :
+    let t := execWords (standardVectorExitWords ++ standardScalarEntryWords.drop 1) s
+    (∀ r : BitVec 5, r≠10 → r≠11 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, r≠9 → t.readVReg64 r=s.readVReg64 r) ∧
+    t.readVReg64 9=0x3ff0000000000000 := by
+  let a := execWords (standardVectorExitWords.take 4) s
+  let b := execWords [0x17ffff4f] a
+  have E : execWords (standardVectorExitWords ++ standardScalarEntryWords.drop 1) s =
+      execWords (standardScalarEntryWords.drop 1) b := by
+    rw [show standardVectorExitWords = standardVectorExitWords.take 4 ++ [0x17ffff4f] by decide,
+      List.append_assoc,exec_append,exec_append]
+  have B := vector_exit_jump a
+  have A := vector_exit_prefix s ha hr
+  dsimp only
+  rw [E]
+  refine ⟨?_,?_,?_⟩
+  · intro r h10 h11
+    rw [scalar_setup_reg b r h11,B.2.1]
+    exact vector_exit_prefix_reg s ha hr r h10
+  · intro r h9
+    rw [scalar_setup_simd,vector_exit_jump_simd]
+    exact vector_exit_prefix_simd s ha hr r h9
+  · rw [scalar_setup_simd,vector_exit_jump_simd]
+    exact A.2.1
+
 end StereoApprox.Canonical
