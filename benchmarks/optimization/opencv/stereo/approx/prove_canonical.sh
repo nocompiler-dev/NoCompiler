@@ -27,6 +27,6 @@ for module in ProjectionBounds RowLanes RowBody RowStore RowVector RowScalar Row
     CanonicalCallerWVectorIteration CanonicalCallerWVectorLoop CanonicalCallerXVectorControl CanonicalCallerXVectorLoop CanonicalCallerXVectorSetup CanonicalCallerWVectorSetup CanonicalCallerWCompose CanonicalCallerWDispatch \
     CanonicalCallerXCompose CanonicalCallerXDispatch CanonicalCallerMinBranch CanonicalCallerRangeBranch CanonicalCallerReplace CanonicalConvert CanonicalConvertVector CanonicalConvertVectorMemory \
     CanonicalConvertVectorControl CanonicalConvertScalarLoop CanonicalConvertVectorRun CanonicalConvertSetup CanonicalCallerDispatch CanonicalCallerAdvance CanonicalCallerLoop CanonicalCallerTrace \
-    CanonicalCallerFallbackFetch CanonicalCallerPostReturnFetch CanonicalCallerSuffix CanonicalCallerRowFetch CanonicalRowExact CanonicalMeasuredRowFetch; do
+    CanonicalCallerFallbackFetch CanonicalCallerPostReturnFetch CanonicalCallerSuffix CanonicalCallerYFallbackContract CanonicalCallerRowFetch CanonicalRowExact CanonicalMeasuredRowFetch; do
     lean "+$toolchain" -o "$cache/$module.olean" "$here/$module.lean"
 done

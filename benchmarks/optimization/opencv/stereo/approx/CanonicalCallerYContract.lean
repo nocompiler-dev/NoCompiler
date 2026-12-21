@@ -62,15 +62,13 @@ private theorem read64_frame (a b : Memory) (p : BitVec 64)
   rw [h 0 (by decide),h 1 (by decide),h 2 (by decide),h 3 (by decide),
     h 4 (by decide),h 5 (by decide),h 6 (by decide),h 7 (by decide)]
 
-theorem caller_y_derives_kernel_contract (width height : Fin 2593) (y : Fin 2592)
+theorem caller_y_mode_mono (width height : Fin 2593) (y : Fin 2592)
     (src : Nat → Fin 65536) (m : Fin 65536) (s : State)
     (H : CallerBeforeY width height y src m s) :
-    FastCallerInputs width height y src m (callerYModeEntry s) := by
+    Typed.MemMono s.mem (callerYModeEntry s).mem := by
   let a := execWords callerYSetupWords s
   let t := callerYModeEntry s
-  have E := caller_y_mode_exact s height y H.pc H.aligned H.strideRead H.baseRead
-    H.outSlot H.ySlot H.rowIndex H.negHeight H.half H.mode
-  obtain ⟨pc,st,sp,out,cy,_,_,g,_,frame⟩ := E
+  change Typed.MemMono s.mem t.mem
   have Y := caller_y_setup s height y H.pc H.aligned H.strideRead H.baseRead H.rowIndex H.negHeight H.half
   obtain ⟨_,_,am,_,ap⟩ := Y
   have L := caller_y_setup_liveouts s H.aligned H.strideRead H.baseRead
@@ -80,10 +78,21 @@ theorem caller_y_derives_kernel_contract (width height : Fin 2593) (y : Fin 2592
   have aw1 : a.mem.canWrite (a.sp+128#64) 16=true := by rw [am,asp]; exact H.ySlot
   have md : (a.regs.read 26).truncate 32=0#32 := by rw [ag 26 (by decide) (by decide) (by decide)]; exact H.mode
   have M := caller_fp64_mode a ap md aa aw0 aw1
-  have mm : Typed.MemMono s.mem t.mem := by
-    have TM : t.mem=callerModeMemory a := M.2.1
-    rw [TM,← am]
-    exact mode_mono a
+  have TM : t.mem=callerModeMemory a := M.2.1
+  rw [TM,← am]
+  exact mode_mono a
+
+
+theorem caller_y_derives_kernel_contract (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (s : State)
+    (H : CallerBeforeY width height y src m s) :
+    FastCallerInputs width height y src m (callerYModeEntry s) := by
+  let a := execWords callerYSetupWords s
+  let t := callerYModeEntry s
+  have E := caller_y_mode_exact s height y H.pc H.aligned H.strideRead H.baseRead
+    H.outSlot H.ySlot H.rowIndex H.negHeight H.half H.mode
+  obtain ⟨pc,st,sp,out,cy,_,_,g,_,frame⟩ := E
+  have mm := caller_y_mode_mono width height y src m s H
   have R (p : BitVec 64) (n : Nat) : s.mem.canRead p n=true → t.mem.canRead p n=true :=
     mono_read mm p n
   have W (p : BitVec 64) (n : Nat) : t.mem.canWrite p n=s.mem.canWrite p n :=
