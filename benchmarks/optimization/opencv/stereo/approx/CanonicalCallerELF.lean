@@ -56,4 +56,12 @@ def callerCallWords : List (BitVec 32) := [
   0x52a88f48, 0x1e270101, 0xaa1303e0, 0xaa1703e1, 0xf9402be8, 0xd63f0100
 ]
 
+/-- Actual post-kernel return and fallback entry sequence for the FP64 mode. -/
+def callerReturnWords : List (BitVec 32) := [0xb9400ec3,0x1400005c]
+
+def callerFallbackSetupWords : List (BitVec 32) := [
+  0x7100047f,0x54ffe56b,0xfc5c83a0,0x3dc023e1,0x1e22c021,
+  0x2a0303e8,0xf9402fe9,0x91002129,0xa9472beb,0x9b1c296a,0xaa1303eb,0x14000018
+]
+
 end StereoApprox.Canonical
