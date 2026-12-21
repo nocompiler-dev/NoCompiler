@@ -285,4 +285,113 @@ theorem reference_vector_entry_frame (s : Arm64.State) :
     simp only [h12,h31,h30,h29,
       h26,h27,ite_false]
 
+theorem reference_vector_entry_indices (s : Arm64.State) :
+    (referenceVectorEntryModel s).readVReg128 12=(s.mem.read64 (s.sp+64#64)).zeroExtend 128 := by
+  have X := reference_stack_read64_preserved s 64 (by decide)
+  unfold referenceVectorEntryModel
+  simp [State.writeVReg64,State.writeVReg128,State.readVReg128,State.advancePC,VRegFile.read,
+    VRegFile.write,State.writeReg64,State.setMem,X]
+
+/-- The initial stack and source/output geometry for the actual reference
+vector entry. All memory facts refer to the state before the stack stores. -/
+structure ReferenceVectorEntryMemory (s : Arm64.State) (src : Nat → Fin 65536) (g : Nat) : Prop where
+  stackAligned : s.spAligned=true
+  scratchWrite : ∀ off : Nat, off=144 ∨ off=160 ∨ off=176 → s.mem.canWrite (s.sp+BitVec.ofNat 64 off) 16=true
+  scratchRead : ∀ off : Nat, off=144 ∨ off=160 ∨ off=176 → s.mem.canRead (s.sp+BitVec.ofNat 64 off) 16=true
+  countRead : s.mem.canRead (s.sp+96#64) 8=true
+  indexRead : s.mem.canRead (s.sp+64#64) 8=true
+  count : s.mem.read64 (s.sp+96#64)=BitVec.ofNat 64 (2*g)
+  indices : s.mem.read64 (s.sp+64#64)=0x0000000100000000
+  source : ∀ j<g, ∀ i<2, lane32 ((s.mem.read64 (s.regs.read 9+BitVec.ofNat 64 (8*j))).zeroExtend 128) i=
+    disparity32 (BitVec.ofNat 16 (src (2*j+i)).val)
+  reads : ∀ j<g, s.mem.canRead (s.regs.read 9+BitVec.ofNat 64 (8*j)) 8=true
+  writes : ∀ j<g, s.mem.canWrite (s.regs.read 27+BitVec.ofNat 64 (24*j)) 24=true
+  sourceSeparate : ∀ j<g, ∀ k<g, ∀ i<8,
+    24≤(s.regs.read 9+BitVec.ofNat 64 (8*j)+BitVec.ofNat 64 i-
+      (s.regs.read 27+BitVec.ofNat 64 (24*k))).toNat
+  scratchSourceSeparate : ∀ j<g, ∀ i<8,
+    48≤(s.regs.read 9+BitVec.ofNat 64 (8*j)+BitVec.ofNat 64 i-(s.sp+144#64)).toNat
+  stackSeparate : ∀ off : Nat, off=144 ∨ off=160 ∨ off=176 → ∀ k<g, ∀ i<16,
+    24≤(s.sp+BitVec.ofNat 64 off+BitVec.ofNat 64 i-
+      (s.regs.read 27+BitVec.ofNat 64 (24*k))).toNat
+
+private theorem reference_stack_read64_other (s : Arm64.State) (p : BitVec 64)
+    (sep : ∀ i<8, 48≤(p+BitVec.ofNat 64 i-(s.sp+144#64)).toNat) :
+    (referenceVectorStack s).read64 p=s.mem.read64 p := by
+  have H (i : Nat) (hi : i<8) : (referenceVectorStack s).read8 (p+BitVec.ofNat 64 i)=
+      s.mem.read8 (p+BitVec.ofNat 64 i) := reference_vector_stack_other s _ (sep i hi)
+  unfold Memory.read64
+  rw [H 0 (by decide),H 1 (by decide),H 2 (by decide),H 3 (by decide),H 4 (by decide),
+    H 5 (by decide),H 6 (by decide),H 7 (by decide)]
+
+private theorem reference_low_lane (v : BitVec 128) : lane64 v 0=v.truncate 64 := by
+  unfold lane64 getSimdLane
+  bv_decide
+
+/-- The measured vector setup establishes the complete initial vector suffix
+invariant from the scalar Q constants and initial row memory. -/
+theorem reference_vector_entry_suffix (s : Arm64.State) (width height : Fin 2593)
+    (y : Fin 2592) (m : Fin 65536) (src : Nat → Fin 65536) (g : Nat)
+    (pc : s.pc=0x15835c#64)
+    (Q : ScalarTailConstants s width height y m)
+    (M : ReferenceVectorEntryMemory s src g) :
+    StandardVectorSuffix width height y m src 0 g (execWords standardVectorEntryWords s) := by
+  have E := reference_vector_entry_effect s M.stackAligned (M.scratchWrite 160 (by decide))
+    (M.scratchWrite 176 (by decide)) (M.scratchWrite 144 (by decide)) M.countRead M.indexRead
+  rw [E]
+  let t := referenceVectorEntryModel s
+  have F := reference_vector_entry_frame s
+  obtain ⟨r10,r11,r12,v12,v29,v30,v31,mem,sp,PC,status,regs,simd⟩ := F
+  have S := reference_vector_stack_values s
+  have mono := reference_vector_stack_mono s
+  have lane (r : BitVec 5) : lane64 (t.readVReg128 r) 0=t.readVReg64 r := reference_low_lane _
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · rw [PC,pc]; decide
+  · rw [r12,M.count]
+  · intro i hi
+    constructor
+    · rw [v31,broadcast64_lane _ i hi]; exact Q.y
+    · rw [lane,simd 1 (by decide)]; exact Q.q00
+    · rw [lane,simd 2 (by decide)]; exact Q.q01
+    · rw [lane,simd 3 (by decide)]; exact Q.q02
+    · rw [v30,broadcast64_lane _ i hi]; exact Q.q03
+    · rw [lane,simd 5 (by decide)]; exact Q.q10
+    · rw [lane,simd 6 (by decide)]; exact Q.q11
+    · rw [lane,simd 7 (by decide)]; exact Q.q12
+    · rw [v29,broadcast64_lane _ i hi]; exact Q.q13
+    · rw [lane,simd 17 (by decide)]; exact Q.q20
+    · rw [lane,simd 18 (by decide)]; exact Q.q21
+    · rw [lane,simd 19 (by decide)]; exact Q.q22
+    · rw [mem,sp,S.2.2,broadcast64_lane _ i hi]; exact Q.q23
+    · rw [lane,simd 21 (by decide)]; exact Q.q30
+    · rw [lane,simd 22 (by decide)]; exact Q.q31
+    · rw [lane,simd 23 (by decide)]; exact Q.q32
+    · rw [mem,sp,S.2.1,broadcast64_lane _ i hi]; exact Q.q33
+    · rw [mem,sp,S.1,broadcast64_lane _ i hi]; exact Q.minimum
+    · rw [regs 16 (by decide) (by decide) (by decide)]; exact Q.epsilon
+    · rw [regs 17 (by decide) (by decide) (by decide)]; exact Q.bigZ
+  · intro i hi
+    rw [reference_vector_entry_indices,M.indices]
+    have h : i=0 ∨ i=1 := by omega
+    rcases h with rfl|rfl <;> decide
+  · intro j hj i hi
+    rw [r10,mem,reference_stack_read64_other s _ (M.scratchSourceSeparate j hj)]
+    simpa only [Nat.zero_add] using M.source j hj i hi
+  · intro j hj
+    rw [r10,mem]
+    exact reference_mem_read_mono mono _ _ (M.reads j hj)
+  · intro j hj
+    rw [r11,mem,reference_mem_write_mono mono]
+    exact M.writes j hj
+  · unfold State.spAligned; rw [sp]; exact M.stackAligned
+  · intro off ho
+    rw [sp,mem]
+    exact reference_mem_read_mono mono _ _ (M.scratchRead off ho)
+  · intro j hj k hk i hi
+    rw [r10,r11]
+    exact M.sourceSeparate j hj k hk i hi
+  · intro off ho k hk i hi
+    rw [sp,r11]
+    exact M.stackSeparate off ho k hk i hi
+
 end StereoApprox.Canonical
