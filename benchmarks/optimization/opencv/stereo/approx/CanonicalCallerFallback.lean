@@ -190,4 +190,53 @@ theorem fallback_xy_lanes (x : BitVec 32) (y w : BitVec 64) :
     fallback_pair0,fallback_pair1,fallback_extend0]
   exact ⟨rfl,rfl⟩
 
+private def preservesFallback (s t : Arm64.State) : Prop :=
+  t.regs=s.regs ∧ t.mem=s.mem ∧ t.status=s.status ∧
+  t.readVReg64 0=s.readVReg64 0 ∧ t.readVReg64 2=s.readVReg64 2
+
+private theorem preserves_trans (a b c : Arm64.State) (h : preservesFallback a b)
+    (k : preservesFallback b c) : preservesFallback a c :=
+  ⟨k.1.trans h.1,k.2.1.trans h.2.1,k.2.2.1.trans h.2.2.1,
+    k.2.2.2.1.trans h.2.2.2.1,k.2.2.2.2.trans h.2.2.2.2⟩
+
+private theorem preserves_words (ws : List (BitVec 32)) (s : Arm64.State)
+    (h : ∀ w ∈ ws, ∀ q, preservesFallback q (execWords [w] q)) :
+    preservesFallback s (execWords ws s) := by
+  induction ws generalizing s with
+  | nil => exact ⟨rfl,rfl,rfl,rfl,rfl⟩
+  | cons w ws ih =>
+    have E : execWords (w::ws) s=execWords ws (execWords [w] s) := rfl
+    rw [E]
+    exact preserves_trans _ _ _ (h w (by simp) s) (ih _ (fun v hv q => h v (by simp [hv]) q))
+
+/-- FP-only slice preserves all GPRs, memory, and incoming minimum operands. -/
+theorem fallback_arithmetic_frame (s : Arm64.State) :
+    let t := execWords fallbackArithmeticWords s
+    t.regs=s.regs ∧ t.mem=s.mem ∧ t.status=s.status ∧
+    t.readVReg64 0=s.readVReg64 0 ∧ t.readVReg64 2=s.readVReg64 2 := by
+  apply preserves_words
+  intro w hw q
+  have H : fallbackArithmeticWords = [0x1e22c084,0x6e180424,0x1e6319c3,0x4fc39084,
+    0x0e616884,0x9e6702a5,0x1e650863,0x1e624063] := by decide
+  rw [H] at hw
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hw
+  rcases hw with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    exact ⟨rfl,rfl,rfl,rfl,rfl⟩
+
+/-- The denominator prefix only clobbers x12 and v2/v3. -/
+theorem fallback_denominator_frame (s : Arm64.State) :
+    let t := execWords callerFallbackDenominatorWords s
+    (∀ r : BitVec 5, r≠12 → t.regs.read r=s.regs.read r) ∧
+    t.mem=s.mem ∧ t.status=s.status ∧
+    (∀ r : BitVec 5, r≠2 → r≠3 → t.readVReg64 r=s.readVReg64 r) := by
+  dsimp only
+  refine ⟨?_,rfl,rfl,?_⟩
+  · intro r hr
+    change (if r=12 then _ else if r=12 then _ else s.regs.read r) = _
+    rw [ite_eq_right hr,ite_eq_right hr]
+  · intro r h2 h3
+    change ((if r=3 then _ else if r=2 then _ else s.readVReg128 r).truncate 64) = _
+    rw [ite_eq_right h3,ite_eq_right h2]
+    rfl
+
 end StereoApprox.Canonical
