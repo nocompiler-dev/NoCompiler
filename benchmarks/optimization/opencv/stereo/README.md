@@ -29,9 +29,9 @@ Measured on 5 MP (2592 × 1944) images, four OpenCV threads, using Cortex-A76 AA
 | Approximate | SGBM 3WAY + fused 8-bit aggregation + FP32 projection | **1.66×** | **1.47×** | **1.43×** | 254.125 px disparity; 177.384 XYZ; up to 8.93% invalid-mask changes on stress input | Cost error ≤2445; no global disparity/XYZ bound |
 | Approximate | StereoBM + SAD patch + FP32 projection | **2.10×** | **1.81×** | **1.53×** | 0 px disparity; 0.00001526 XYZ | Conditional projection error ≤0.0001 per coordinate |
 
-XYZ errors are absolute per-coordinate values in the experiment’s Q-matrix units. Maxima cover the tested disparity ranges; the 8-bit maxima are measured on jointly valid pixels (finite XYZ) of a separate 1280 × 800 stress-image pair. The exact variant produces bit-identical disparity and XYZ outputs in the tested cases. In the earlier [primary timing matrix](integrated/README.md#primary-matrix-results), the exact StereoBM SAD patch alone improved total time by 1.03×, 1.06× and 1.10× at D=64/128/256. FP32 projection preserves disparity and has a conditional absolute XYZ error bound of 0.0001 coordinate units. The 8-bit SGBM variant can change disparity and validity classifications substantially and remains experimental.
+XYZ errors are absolute per-coordinate values in Q-matrix units. The 8-bit maxima come from jointly valid pixels in a 1280 × 800 stress test. Exact StereoBM SAD alone achieved 1.03–1.10× full-frame speedup.
 
-For 3D projection alone, the FP64 specialization is 3.25–3.41× faster than OpenCV in QEMU. The FP32 specialization is 5.55–6.03× faster than OpenCV in the same measurement matrix. On native AMD EPYC, specialized FP32 projection is approximately 1.6× faster, and the D=64 SGBM pipeline falls from 151.4 ms to 143.1 ms. Physical Raspberry Pi 5 timing and the 100 ms target remain unverified.
+Projection alone is **3.25–3.41× faster with FP64** and **5.55–6.03× with FP32** in QEMU. On native EPYC, FP32 projection is ~1.6× faster, reducing the D=64 SGBM pipeline from 151.4 to 143.1 ms. Raspberry Pi 5 performance remains unmeasured.
 
 [Full timings, accuracy and measurement protocol](integrated/README.md#identity-verified-full-frame-rerun)
 
