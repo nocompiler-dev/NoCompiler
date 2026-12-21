@@ -59,4 +59,127 @@ theorem caller_fallback_positive (s : Arm64.State) (pc : s.pc=0x1028eb4#64)
   change s.pc+4#64+4#64=_
   rw [pc]; decide
 
+private theorem fallback_setup_min_load (s : Arm64.State)
+    (hr : s.mem.canRead (s.regs.read 29+(-56#64)) 8=true) :
+    execWords [0xfc5c83a0] s=(s.writeVReg64 0 (s.mem.read64 (s.regs.read 29+(-56#64)))).advancePC := by
+  change (if !(s.mem.canRead (s.regs.read 29+(-56#64)) 8) then s.setStatus (.Exception "permission fault") else
+    (s.writeVReg64 0 (s.mem.read64 (s.regs.read 29+(-56#64)))).advancePC)=_
+  simp only [hr,Bool.not_true,Bool.false_eq_true,ite_false]
+
+private theorem fallback_setup_y_load (s : Arm64.State)
+    (ha : s.spAligned=true) (hr : s.mem.canRead (s.sp+128#64) 16=true) :
+    execWords [0x3dc023e1] s=(s.writeVReg128 1 (s.mem.read128 (s.sp+128#64))).advancePC := by
+  change (if !s.spAligned then s.setStatus (.Exception "SP alignment fault") else
+    if !(s.mem.canRead (s.sp+128#64) 16) then s.setStatus (.Exception "permission fault") else
+    (s.writeVReg128 1 (s.mem.read128 (s.sp+128#64))).advancePC)=_
+  simp only [ha,hr,Bool.not_true,Bool.false_eq_true,ite_false]
+
+/-- Actual minimum and widened Y-coordinate loads before the fallback loop. -/
+theorem caller_fallback_fp_setup (s : Arm64.State) (ha : s.spAligned=true)
+    (hmin : s.mem.canRead (s.regs.read 29+(-56#64)) 8=true)
+    (hy : s.mem.canRead (s.sp+128#64) 16=true) :
+    let t := execWords ((callerFallbackSetupWords.drop 2).take 3) s
+    t.readVReg64 0=s.mem.read64 (s.regs.read 29+(-56#64)) ∧
+    t.readVReg64 1=evalFpCvt32To64 ((s.mem.read128 (s.sp+128#64)).truncate 32) ∧
+    t.mem=s.mem ∧ t.regs=s.regs ∧ t.sp=s.sp ∧ t.pc=s.pc+12#64 ∧
+    (∀ r : BitVec 5, r≠0 → r≠1 → t.readVReg64 r=s.readVReg64 r) := by
+  let a := (s.writeVReg64 0 (s.mem.read64 (s.regs.read 29+(-56#64)))).advancePC
+  let b := (a.writeVReg128 1 (s.mem.read128 (s.sp+128#64))).advancePC
+  have A : execWords [0xfc5c83a0] s=a := fallback_setup_min_load s hmin
+  have B : execWords [0x3dc023e1] a=b := fallback_setup_y_load a ha hy
+  have C : execWords [0x1e22c021] b=
+      ((b.writeVReg64 1 (evalFpCvt32To64 (b.readVReg32 1))).orFpsr
+        (evalFpCvt32To64Flags (b.readVReg32 1))).advancePC := rfl
+  dsimp only
+  rw [show (callerFallbackSetupWords.drop 2).take 3=[0xfc5c83a0,0x3dc023e1,0x1e22c021] by decide,
+    exec_cons,A,exec_cons,B,C]
+  simp (config := {decide := true}) only [a,b,State.writeVReg64,State.writeVReg128,State.readVReg64,
+    State.readVReg32,State.readVReg128,State.orFpsr,State.advancePC,VRegFile.write,VRegFile.read,
+    BitVec.add_assoc,ite_true,ite_false]
+  simp
+  intro r h0 h1
+  simp only [h0,h1,ite_false]
+
+private theorem fallback_count_move (s : Arm64.State) :
+    execWords [0x2a0303e8] s=(s.writeReg32 (.gpr 8) ((s.regs.read 3).truncate 32)).advancePC := by
+  change (s.writeReg .W32 (.gpr 8) ((0#64 ||| shiftVal .W32
+    (((s.regs.read 3).truncate 32).zeroExtend 64) .LSL 0).truncate 32 |>.zeroExtend 64)).advancePC=_
+  simp [shiftVal,shift32,State.writeReg,State.writeReg32]
+
+private theorem fallback_output_load (s : Arm64.State) (ha : s.spAligned=true)
+    (hr : s.mem.canRead (s.sp+88#64) 8=true) :
+    execWords [0xf9402fe9] s=(s.writeReg64 (.gpr 9) (s.mem.read64 (s.sp+88#64))).advancePC := by
+  change (if !s.spAligned then s.setStatus (.Exception "SP alignment fault") else
+    if !(s.mem.canRead (s.sp+88#64) 8) then s.setStatus (.Exception "permission fault") else
+    (s.writeReg64 (.gpr 9) (s.mem.read64 (s.sp+88#64))).advancePC)=_
+  simp only [ha,hr,Bool.not_true,Bool.false_eq_true,ite_false]
+
+private theorem fallback_output_offset (s : Arm64.State) :
+    execWords [0x91002129] s=(s.writeReg64 (.gpr 9) (s.regs.read 9+8#64)).advancePC := by
+  change (s.writeReg64 (.gpr 9) (AddWithCarry64 (s.regs.read 9) 8 false).1).advancePC=_
+  have E (a : BitVec 64) : (AddWithCarry64 a 8 false).1=a+8#64 := by
+    change ((0#65+((8#64).zeroExtend 65+a.zeroExtend 65)).truncate 64)=_
+    bv_decide
+  rw [E]
+
+private theorem fallback_source_pair (s : Arm64.State) (ha : s.spAligned=true)
+    (h0 : s.mem.canRead (s.sp+112#64) 8=true)
+    (h1 : s.mem.canRead (s.sp+120#64) 8=true) :
+    execWords [0xa9472beb] s=
+      ((s.writeReg64 (.gpr 11) (s.mem.read64 (s.sp+112#64))).writeReg64
+        (.gpr 10) (s.mem.read64 (s.sp+120#64))).advancePC := by
+  change (if !s.spAligned then s.setStatus (.Exception "SP alignment fault") else
+    if !(s.mem.canRead (s.sp+112#64) 8 && s.mem.canRead (s.sp+112#64+8#64) 8) then
+      s.setStatus (.Exception "permission fault") else
+    ((s.writeReg64 (.gpr 11) (s.mem.read64 (s.sp+112#64))).writeReg64
+      (.gpr 10) (s.mem.read64 (s.sp+112#64+8#64))).advancePC)=_
+  rw [BitVec.add_assoc,show 112#64+8#64=120#64 by decide]
+  simp only [ha,h0,h1,Bool.and_self,Bool.not_true,Bool.false_eq_true,ite_false]
+
+private theorem fallback_source_madd (s : Arm64.State) :
+    execWords [0x9b1c296a] s=(s.writeReg64 (.gpr 10) (s.regs.read 10+s.regs.read 11*s.regs.read 28)).advancePC := rfl
+
+private theorem fallback_coords_move (s : Arm64.State) :
+    execWords [0xaa1303eb] s=(s.writeReg64 (.gpr 11) (s.regs.read 19)).advancePC := by
+  change (s.writeReg64 (.gpr 11) (0#64 ||| shiftVal .W64 (s.regs.read 19) .LSL 0)).advancePC=_
+  simp [shiftVal,shift64]
+
+/-- Actual fallback count and three pointers, from PC 0x1028ec8. -/
+theorem caller_fallback_pointer_setup (s : Arm64.State) (pc : s.pc=0x1028ec8#64)
+    (ha : s.spAligned=true) (h0 : s.mem.canRead (s.sp+88#64) 8=true)
+    (h1 : s.mem.canRead (s.sp+112#64) 8=true) (h2 : s.mem.canRead (s.sp+120#64) 8=true) :
+    let t := execWords (callerFallbackSetupWords.drop 5) s
+    t.pc=0x1028f40#64 ∧ t.regs.read 8=((s.regs.read 3).truncate 32).zeroExtend 64 ∧
+    t.regs.read 9=s.mem.read64 (s.sp+88#64)+8#64 ∧
+    t.regs.read 10=s.mem.read64 (s.sp+120#64)+s.mem.read64 (s.sp+112#64)*s.regs.read 28 ∧
+    t.regs.read 11=s.regs.read 19 ∧ t.mem=s.mem ∧ t.sp=s.sp ∧
+    (∀ r : BitVec 5, r≠8 → r≠9 → r≠10 → r≠11 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, t.readVReg64 r=s.readVReg64 r) := by
+  let a := (s.writeReg32 (.gpr 8) ((s.regs.read 3).truncate 32)).advancePC
+  let b := (a.writeReg64 (.gpr 9) (s.mem.read64 (s.sp+88#64))).advancePC
+  let c := (b.writeReg64 (.gpr 9) (s.mem.read64 (s.sp+88#64)+8#64)).advancePC
+  let d := ((c.writeReg64 (.gpr 11) (s.mem.read64 (s.sp+112#64))).writeReg64
+    (.gpr 10) (s.mem.read64 (s.sp+120#64))).advancePC
+  let e := (d.writeReg64 (.gpr 10) (s.mem.read64 (s.sp+120#64)+s.mem.read64 (s.sp+112#64)*s.regs.read 28)).advancePC
+  let f := (e.writeReg64 (.gpr 11) (s.regs.read 19)).advancePC
+  have A : execWords [0x2a0303e8] s=a := fallback_count_move s
+  have B : execWords [0xf9402fe9] a=b := fallback_output_load a ha h0
+  have C : execWords [0x91002129] b=c := fallback_output_offset b
+  have D : execWords [0xa9472beb] c=d := fallback_source_pair c ha h1 h2
+  have E : execWords [0x9b1c296a] d=e := fallback_source_madd d
+  have F : execWords [0xaa1303eb] e=f := fallback_coords_move e
+  have G : execWords [0x14000018] f=f.setPC (f.pc+96#64) := rfl
+  dsimp only
+  rw [show callerFallbackSetupWords.drop 5=[0x2a0303e8,0xf9402fe9,0x91002129,
+    0xa9472beb,0x9b1c296a,0xaa1303eb,0x14000018] by decide,
+    exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D,exec_cons,E,exec_cons,F,G]
+  refine ⟨?_,rfl,rfl,rfl,rfl,rfl,rfl,?_,fun _ => rfl⟩
+  · change s.pc+4#64+4#64+4#64+4#64+4#64+4#64+96#64=_
+    rw [pc]; decide
+  · intro r h8 h9 h10 h11
+    change (if r=11 then _ else if r=10 then _ else if r=10 then _ else if r=11 then _ else
+       if r=9 then _ else if r=9 then _ else if r=8 then _ else s.regs.read r)=_
+    rw [ite_eq_right h11,ite_eq_right h10,ite_eq_right h10,ite_eq_right h11,
+      ite_eq_right h9,ite_eq_right h9,ite_eq_right h8]
+
 end StereoApprox.Canonical
