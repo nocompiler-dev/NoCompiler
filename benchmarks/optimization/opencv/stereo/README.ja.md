@@ -4,7 +4,7 @@
 
 ## 対象アプリケーションとパイプライン
 
-参照したOSSは [ros2_inference_stereo](https://github.com/slgrobotics/ros2_inference_stereo) です。Raspberry Pi 5上で動作するROS 2ノードで、OpenCV StereoSGBMによる視差計算、疎な奥行き情報の抽出、点群の配信、独立した物体検出ループを備えています。本実験では、より高解像度の5 MP画像を対象に、OpenCVの視差計算と3D座標変換を高速化しました。カメラ撮影、画像補正、ROS配信、YOLOによる推論は計測対象外です。
+[ros2_inference_stereo](https://github.com/slgrobotics/ros2_inference_stereo) を参考にし、Raspberry Pi 5上で動作するROS 2ノードで、OpenCV StereoSGBMによる視差計算、疎な奥行き情報の抽出、点群の配信、独立した物体検出ループを備えたアプリケーションの最適化を行う実験です。本実験では、より高解像度の5 MP画像を対象に、OpenCVの視差計算と3D座標変換を高速化しました。カメラ撮影、画像補正、ROS配信、YOLOによる推論は計測対象外です。
 
 ```mermaid
 flowchart LR
