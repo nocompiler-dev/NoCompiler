@@ -79,4 +79,26 @@ theorem vector_dots (s : Arm64.State)
   · rw [TF.pc,BF.pc,AF.pc]; bv_omega
   · exact (TF.live 12 (by decide)).trans ((BF.live 12 (by decide)).trans (AF.live 12 (by decide)))
 
+set_option maxHeartbeats 1000000 in
+theorem vector_dots_live (s : Arm64.State) (ha : s.spAligned=true)
+    (h0 : s.mem.canRead (s.sp+160#64) 16=true) (h1 : s.mem.canRead (s.sp+176#64) 16=true)
+    (r : BitVec 5)
+    (hr0 : r ∉ dotPrefixPairs.map Prod.snd) (hr1 : r ∉ dotSuffixPairs.map Prod.snd)
+    (h26 : r≠26) (h27 : r≠27) :
+    (execWords vectorDotsWords s).readVReg128 r=s.readVReg128 r := by
+  let a := execWords vectorDotPrefixWords s
+  let b := execWords vectorTranslationWords a
+  have AF := dotPrefixFrame s
+  have AH : a.spAligned = true := by unfold State.spAligned at *; rw [AF.sp]; exact ha
+  have h0' : a.mem.canRead (a.sp+160#64) 16 = true := by rw [AF.mem,AF.sp]; exact h0
+  have h1' : a.mem.canRead (a.sp+176#64) 16 = true := by rw [AF.mem,AF.sp]; exact h1
+  have BE : b = ((a.writeVReg128 27 (a.mem.read128 (a.sp+160#64))).writeVReg128 26 (a.mem.read128 (a.sp+176#64))).advancePC :=
+    vector_translation_load a AH h0' h1'
+  have BF := pair_frame a (a.mem.read128 (a.sp+160#64)) (a.mem.read128 (a.sp+176#64))
+  rw [← BE] at BF
+  rw [show vectorDotsWords=vectorDotPrefixWords++vectorTranslationWords++vectorDotSuffixWords by decide,
+    exec_append,exec_append]
+  exact ((dotSuffixFrame b).live r hr1).trans
+    ((BF.live r (by simpa only [List.mem_cons,List.mem_singleton,List.not_mem_nil,not_or,not_false_eq_true,and_true] using And.intro h27 h26)).trans (AF.live r hr0))
+
 end StereoApprox.Canonical
