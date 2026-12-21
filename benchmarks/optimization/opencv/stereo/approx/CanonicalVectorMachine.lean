@@ -119,4 +119,33 @@ theorem standard_vector_block_pixel (s : Arm64.State) (width height : Fin 2593) 
     rw [E.1]
     exact (standard_vector_other t p (by rw [tb]; exact hp)).trans (congrArg (fun mem : Arm64.Memory => mem.read8 p) tm)
 
+/-- The reference vector arithmetic reads the prepared stack and input row;
+only the actual ST3 changes memory, preserving permissions. -/
+theorem standard_vector_block_mono (s : Arm64.State) (width height : Fin 2593) (x y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (h : StandardVectorHead s width height x y src m) :
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem (execWords standardVectorBlock s).mem := by
+  let a := execWords vectorInputWords s
+  let b := execWords vectorDotsWords a
+  let t := execWords vectorFinalWords b
+  have A := vector_input_effect s h.inputReadable
+  have AF := vector_input_frame s h.inputReadable
+  have ha : a.spAligned = true := by unfold State.spAligned at *; rw [AF.1]; exact h.spAligned
+  have h0 : a.mem.canRead (a.sp+160#64) 16 = true := by rw [A.2.2.2.1,AF.1]; exact h.wReadable
+  have h1 : a.mem.canRead (a.sp+176#64) 16 = true := by rw [A.2.2.2.1,AF.1]; exact h.zReadable
+  have hm : a.mem.canRead (a.sp+144#64) 16 = true := by rw [A.2.2.2.1,AF.1]; exact h.minimumReadable
+  have B := vector_dots a ha h0 h1
+  have hb : b.spAligned = true := by unfold State.spAligned at *; rw [B.2.2.2.2.2.2.2.1]; exact ha
+  have hm' : b.mem.canRead (b.sp+144#64) 16 = true := by rw [B.2.2.2.2.2.2.1,B.2.2.2.2.2.2.2.1]; exact hm
+  have T := vector_final b hb hm'
+  have tr : t.regs = s.regs.write 10 (s.regs.read 10+8#64) := T.2.2.2.1.trans (B.2.2.2.2.2.1.trans A.2.2.1)
+  have tb : t.regs.read 11 = s.regs.read 11 := by rw [tr]; rfl
+  have tm : t.mem = s.mem := T.2.2.2.2.1.trans (B.2.2.2.2.2.2.1.trans A.2.2.2.1)
+  have tw : t.mem.canWrite (t.regs.read 11) 24 = true := by rw [tm,tb]; exact h.outputWritable
+  have E := standard_vector_store_frame t tw
+  rw [show standardVectorBlock = vectorInputWords ++ vectorDotsWords ++ vectorFinalWords ++ [0x0c9f497a] by decide,
+      exec_append,exec_append,exec_append]
+  change NoCompiler.ISA.AArch64.Typed.MemMono s.mem (execWords [0x0c9f497a] t).mem
+  rw [E.1,← tm]
+  exact standard_vector_store_mono t
+
 end StereoApprox.Canonical
