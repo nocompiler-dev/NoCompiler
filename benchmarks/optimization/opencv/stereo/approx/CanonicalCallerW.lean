@@ -159,4 +159,38 @@ theorem caller_w_arithmetic (s : Arm64.State) (d m : Fin 65536)
 
 #print axioms caller_w_arithmetic
 
+private theorem caller_w_load (s : Arm64.State)
+    (hp : s.mem.canRead (s.regs.read 11) 2=true) :
+    execWords [0x78c0256a] s =
+      ((s.writeReg64 (.gpr 11) (s.regs.read 11+2#64)).writeReg32
+        (.gpr 10) ((s.mem.readSized .H16 true (s.regs.read 11)).truncate 32)).advancePC := by
+  change (if !(s.mem.canRead (s.regs.read 11) 2) then s.setStatus (.Exception "permission fault") else _) = _
+  simp only [hp,Bool.not_true,Bool.false_eq_true,ite_false]
+  rfl
+
+/-- The signed short load and eight arithmetic instructions establish W
+directly from the source memory at the scalar loop head. -/
+theorem caller_w_loaded (s : Arm64.State) (d m : Fin 65536)
+    (hp : s.mem.canRead (s.regs.read 11) 2=true)
+    (hd : s.mem.readSized .H16 true (s.regs.read 11) = (BitVec.ofNat 16 d.val).signExtend 64)
+    (hm : s.readVReg64 0 = signedDisparity64 (BitVec.ofNat 16 m.val))
+    (hc : s.readVReg32 9 = 0x3f200000)
+    (hr : (s.regs.read 20).truncate 32 = 4081#32)
+    (hh : s.readVReg32 10 = 0x41200000) :
+    (execWords (callerScalarGuardWords.take 9) s).readVReg32 1 =
+      fastPreW (BitVec.ofNat 16 d.val) (BitVec.ofNat 16 m.val) := by
+  rw [show callerScalarGuardWords.take 9 =
+      [0x78c0256a,0x5100414d,0x1e230141,0x1e630142,0x1e290821,0x1e622000,0x12003daa,0x7a541142,0x1e2a3c21] by decide,
+    exec_cons,caller_w_load s hp]
+  let a := ((s.writeReg64 (.gpr 11) (s.regs.read 11+2#64)).writeReg32
+    (.gpr 10) ((s.mem.readSized .H16 true (s.regs.read 11)).truncate 32)).advancePC
+  have A : (a.regs.read 10).truncate 32 = (BitVec.ofNat 16 d.val).signExtend 32 := by
+    change (((s.mem.readSized .H16 true (s.regs.read 11)).truncate 32).zeroExtend 64).truncate 32 = _
+    rw [hd]
+    have H (v : BitVec 16) : (((v.signExtend 64).truncate 32).zeroExtend 64).truncate 32 = v.signExtend 32 := by bv_decide
+    exact H _
+  exact caller_w_arithmetic a d m A hm hc hr hh
+
+#print axioms caller_w_loaded
+
 end StereoApprox.Canonical
