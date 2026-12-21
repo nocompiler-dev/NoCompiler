@@ -50,7 +50,7 @@ theorem standard_vector_suffix_head (width height : Fin 2593) (y : Fin 2592) (m 
     by simpa using h.reads 0 (by omega),by simpa using h.writes 0 (by omega),
     h.spAligned,h.stackReads 160 (by decide),h.stackReads 176 (by decide),h.stackReads 144 (by decide)⟩
 
-private theorem scalar_suffix_read {a b : Memory}
+theorem reference_mem_read_mono {a b : Memory}
     (h : NoCompiler.ISA.AArch64.Typed.MemMono a b) (p : BitVec 64) (n : Nat)
     (hr : a.canRead p n=true) : b.canRead p n=true := by
   induction n generalizing p with
@@ -65,7 +65,7 @@ private theorem scalar_suffix_read {a b : Memory}
       · rfl
       · have H := h.2 p e; rw [H] at hr; simp at hr
 
-private theorem scalar_suffix_write {a b : Memory}
+theorem reference_mem_write_mono {a b : Memory}
     (h : NoCompiler.ISA.AArch64.Typed.MemMono a b) (p : BitVec 64) (n : Nat) :
     b.canWrite p n=a.canWrite p n := by
   unfold Memory.canWrite
@@ -188,16 +188,16 @@ theorem standard_vector_suffix_next (width height : Fin 2593) (y : Fin 2592) (m 
     exact h.source (j+1) (by omega) i hi
   · intro j hj
     rw [srcAddr]
-    exact scalar_suffix_read M _ _ (h.reads (j+1) (by omega))
+    exact reference_mem_read_mono M _ _ (h.reads (j+1) (by omega))
   · intro j hj
     rw [outAddr]
-    exact (scalar_suffix_write M _ _).trans (h.writes (j+1) (by omega))
+    exact (reference_mem_write_mono M _ _).trans (h.writes (j+1) (by omega))
   · unfold State.spAligned
     rw [sp]
     exact h.spAligned
   · intro off ho
     rw [sp]
-    exact scalar_suffix_read M _ _ (h.stackReads off ho)
+    exact reference_mem_read_mono M _ _ (h.stackReads off ho)
   · intro j hj k hk i hi
     rw [srcAddr,outAddr]
     exact h.sourceSeparate (j+1) (by omega) (k+1) (by omega) i hi
@@ -308,7 +308,7 @@ theorem standard_vector_phase_read (width height : Fin 2593) (y : Fin 2592) (m :
   | succ n ih =>
     obtain ⟨hx,H,hw,_,_,hn⟩ := h
     exact ih (start+2) (standardVectorStep s) hn
-      (scalar_suffix_read (vector_iteration_mono s width height ⟨start,hx⟩ y src m H hw) p bytes hr)
+      (reference_mem_read_mono (vector_iteration_mono s width height ⟨start,hx⟩ y src m H hw) p bytes hr)
 
 /-- From a single vector entry, the actual counted phase and measured
 dispatch establish the scalar cut's PC, memory and output-base relation. -/
@@ -418,7 +418,7 @@ theorem standard_vector_phase_write (width height : Fin 2593) (y : Fin 2592) (m 
   | succ n ih =>
     obtain ⟨hx,H,hw,_,_,hn⟩ := h
     exact (ih (start+2) (standardVectorStep s) hn).trans
-      (scalar_suffix_write (vector_iteration_mono s width height ⟨start,hx⟩ y src m H hw) p bytes)
+      (reference_mem_write_mono (vector_iteration_mono s width height ⟨start,hx⟩ y src m H hw) p bytes)
 
 /-- Scalar constants retained at a reference vector entry, including the
 unbroadcast coefficients and the original scalar minimum. -/

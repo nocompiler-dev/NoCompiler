@@ -85,4 +85,86 @@ theorem reference_vector_output (s : Arm64.State) :
   change (s.writeReg64 (.gpr 11) (0#64 ||| shiftVal .W64 (s.regs.read 27) .LSL 0)).advancePC=_
   simp [shiftVal,shift64]
 
+private theorem reference_write128_mono (m : Memory) (a : BitVec 64) (v : BitVec 128) :
+    NoCompiler.ISA.AArch64.Typed.MemMono m (m.write128 a v) :=
+  (NoCompiler.ISA.AArch64.Typed.memMono_writeSized m .X64 a (v.extractLsb' 0 64)).trans
+    (NoCompiler.ISA.AArch64.Typed.memMono_writeSized _ .X64 _ _)
+
+/-- Explicit state after the three measured broadcast stores. -/
+def referenceVectorStack (s : Arm64.State) : Memory :=
+  ((s.mem.write128 (s.sp+160#64) (broadcast64 (s.readVReg64 24))).write128
+    (s.sp+176#64) (broadcast64 (s.readVReg64 20))).write128
+    (s.sp+144#64) (broadcast64 (s.readVReg64 25))
+
+theorem reference_vector_stack_mono (s : Arm64.State) :
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem (referenceVectorStack s) :=
+  (reference_write128_mono _ _ _).trans ((reference_write128_mono _ _ _).trans
+    (reference_write128_mono _ _ _))
+
+/-- The measured 12-instruction initialization, with the stack writes and
+the actual loaded counter/index values explicit in the resulting state. -/
+def referenceVectorEntryModel (s : Arm64.State) : Arm64.State :=
+  let a := (s.writeVReg128 27 (broadcast64 (s.readVReg64 20))).advancePC
+  let b := (a.writeVReg128 26 (broadcast64 (s.readVReg64 24))).advancePC
+  let c := (b.setMem ((s.mem.write128 (s.sp+160#64) (broadcast64 (s.readVReg64 24))).write128
+    (s.sp+176#64) (broadcast64 (s.readVReg64 20)))).advancePC
+  let d := (c.writeReg64 (.gpr 10) (s.regs.read 9)).advancePC
+  let e := (d.writeVReg128 26 (broadcast64 (s.readVReg64 25))).advancePC
+  let f := (e.setMem (referenceVectorStack s)).advancePC
+  let g := (f.writeVReg128 29 (broadcast64 (s.readVReg64 16))).advancePC
+  let h := (g.writeReg64 (.gpr 11) (s.regs.read 27)).advancePC
+  let i := (h.writeVReg128 30 (broadcast64 (s.readVReg64 4))).advancePC
+  let j := (i.writeVReg128 31 (broadcast64 (s.readVReg64 0))).advancePC
+  let k := (j.writeReg64 (.gpr 12) ((referenceVectorStack s).read64 (s.sp+96#64))).advancePC
+  (k.writeVReg64 12 ((referenceVectorStack s).read64 (s.sp+64#64))).advancePC
+
+theorem reference_vector_entry_effect (s : Arm64.State) (ha : s.spAligned=true)
+    (w0 : s.mem.canWrite (s.sp+160#64) 16=true)
+    (w1 : s.mem.canWrite (s.sp+176#64) 16=true)
+    (w2 : s.mem.canWrite (s.sp+144#64) 16=true)
+    (r0 : s.mem.canRead (s.sp+96#64) 8=true)
+    (r1 : s.mem.canRead (s.sp+64#64) 8=true) :
+    execWords standardVectorEntryWords s=referenceVectorEntryModel s := by
+  let a := (s.writeVReg128 27 (broadcast64 (s.readVReg64 20))).advancePC
+  let b := (a.writeVReg128 26 (broadcast64 (s.readVReg64 24))).advancePC
+  let m := (s.mem.write128 (s.sp+160#64) (broadcast64 (s.readVReg64 24))).write128
+    (s.sp+176#64) (broadcast64 (s.readVReg64 20))
+  let c := (b.setMem m).advancePC
+  let d := (c.writeReg64 (.gpr 10) (s.regs.read 9)).advancePC
+  let e := (d.writeVReg128 26 (broadcast64 (s.readVReg64 25))).advancePC
+  let f := (e.setMem (referenceVectorStack s)).advancePC
+  let g := (f.writeVReg128 29 (broadcast64 (s.readVReg64 16))).advancePC
+  let h := (g.writeReg64 (.gpr 11) (s.regs.read 27)).advancePC
+  let i := (h.writeVReg128 30 (broadcast64 (s.readVReg64 4))).advancePC
+  let j := (i.writeVReg128 31 (broadcast64 (s.readVReg64 0))).advancePC
+  let k := (j.writeReg64 (.gpr 12) ((referenceVectorStack s).read64 (s.sp+96#64))).advancePC
+  have A : execWords [0x4e08069b] s=a := reference_dup64 s _ 20 27 (by decide)
+  have B : execWords [0x4e08071a] a=b := by rw [reference_dup64 a _ 24 26 (by decide)]; rfl
+  have C : execWords [0xad056ffa] b=c := by
+    rw [reference_vector_store_pair b ha w0 w1]
+    rfl
+  have D : execWords [0xaa0903ea] c=d := by rw [reference_vector_source]; rfl
+  have E : execWords [0x4e08073a] d=e := by rw [reference_dup64 d _ 25 26 (by decide)]; rfl
+  have M : NoCompiler.ISA.AArch64.Typed.MemMono s.mem m :=
+    (reference_write128_mono _ _ _).trans (reference_write128_mono _ _ _)
+  have W : e.mem.canWrite (e.sp+144#64) 16=true := by
+    change m.canWrite (s.sp+144#64) 16=true
+    rw [reference_mem_write_mono M]; exact w2
+  have F : execWords [0x3d8027fa] e=f := by rw [reference_vector_store_minimum e ha W]; rfl
+  have G : execWords [0x4e08061d] f=g := by rw [reference_dup64 f _ 16 29 (by decide)]; rfl
+  have H : execWords [0xaa1b03eb] g=h := by rw [reference_vector_output]; rfl
+  have I : execWords [0x4e08049e] h=i := by rw [reference_dup64 h _ 4 30 (by decide)]; rfl
+  have J : execWords [0x4e08041f] i=j := by rw [reference_dup64 i _ 0 31 (by decide)]; rfl
+  have R0 : j.mem.canRead (j.sp+96#64) 8=true :=
+    reference_mem_read_mono (reference_vector_stack_mono s) _ _ r0
+  have R1 : k.mem.canRead (k.sp+64#64) 8=true :=
+    reference_mem_read_mono (reference_vector_stack_mono s) _ _ r1
+  have K : execWords [0xf94033ec] j=k := by rw [reference_vector_load_count j ha R0]; rfl
+  have L : execWords [0xfd4023ec] k=referenceVectorEntryModel s := by
+    rw [reference_vector_load_indices k ha R1]; rfl
+  rw [show standardVectorEntryWords=[0x4e08069b,0x4e08071a,0xad056ffa,0xaa0903ea,
+    0x4e08073a,0x3d8027fa,0x4e08061d,0xaa1b03eb,0x4e08049e,0x4e08041f,
+    0xf94033ec,0xfd4023ec] by decide,exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D,
+    exec_cons,E,exec_cons,F,exec_cons,G,exec_cons,H,exec_cons,I,exec_cons,J,exec_cons,K,L]
+
 end StereoApprox.Canonical
