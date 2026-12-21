@@ -384,4 +384,46 @@ theorem caller_w_loaded_frame (s : Arm64.State)
 
 #print axioms caller_w_loaded_frame
 
+theorem caller_w_stored_frame (s : Arm64.State)
+    (hp : s.mem.canRead (s.regs.read 11) 2=true)
+    (ho : s.mem.canWrite (s.regs.read 12) 4=true) :
+    let t := execWords (callerScalarGuardWords.take 10) s
+    t.regs.read 9 = s.regs.read 9 ∧
+    t.regs.read 20 = s.regs.read 20 ∧
+    t.readVReg64 0 = s.readVReg64 0 ∧
+    t.readVReg32 9 = s.readVReg32 9 ∧
+    t.readVReg32 10 = s.readVReg32 10 ∧
+    t.pc = s.pc + 40#64 := by
+  let a := execWords (callerScalarGuardWords.take 9) s
+  have F := caller_w_loaded_frame s hp
+  have H : a.mem=s.mem ∧ a.regs.read 12=s.regs.read 12 := by
+    unfold a
+    rw [show callerScalarGuardWords.take 9 =
+      [0x78c0256a,0x5100414d,0x1e230141,0x1e630142,0x1e290821,0x1e622000,0x12003daa,0x7a541142,0x1e2a3c21] by decide,
+      exec_cons,caller_w_load s hp,exec_cons,prefix_sub]
+    have frame (q : Arm64.State) :
+        let t := execWords [0x1e230141,0x1e630142,0x1e290821,0x1e622000,0x12003daa,0x7a541142,0x1e2a3c21] q
+        t.mem=q.mem ∧ t.regs.read 12=q.regs.read 12 := by
+      let b := execWords [0x1e230141,0x1e630142,0x1e290821,0x1e622000,0x12003daa] q
+      have B : b.mem=q.mem ∧ b.regs.read 12=q.regs.read 12 := ⟨rfl,rfl⟩
+      change (execWords callerWSelectWords b).mem = _ ∧ _
+      have C := caller_w_select_frame b
+      exact ⟨C.2.1.trans B.1,(congrArg (fun r => r.read 12) C.1).trans B.2⟩
+    exact frame _
+  have W : a.mem.canWrite (a.regs.read 12) 4=true := by rw [H.1,H.2]; exact ho
+  have E : execWords (callerScalarGuardWords.take 10) s = execWords [0xbc004581] a := by
+    unfold a
+    rw [show callerScalarGuardWords.take 10 = (callerScalarGuardWords.take 9) ++ [0xbc004581] by decide]
+    unfold execWords
+    rw [List.foldl_append]
+  dsimp only
+  rw [E,caller_w_store a W]
+  refine ⟨F.1,F.2.1,F.2.2.1,F.2.2.2.1,F.2.2.2.2.1,?_⟩
+  change a.pc + 4#64 = _
+  unfold a
+  rw [F.2.2.2.2.2]
+  bv_omega
+
+#print axioms caller_w_stored_frame
+
 end StereoApprox.Canonical
