@@ -44,4 +44,29 @@ theorem w_vector_store (s : Arm64.State)
 
 #print axioms w_vector_load
 #print axioms w_vector_store
+theorem w_vector_load_lane (s : Arm64.State)
+    (h0 : s.mem.canRead (s.regs.read 11-8#64) 8=true)
+    (h1 : s.mem.canRead (s.regs.read 11) 8=true)
+    (j : Nat) (hj : j<4) :
+    (getSimdLane ((execWords [0x6d7f8d62] s).readVReg128 2) 16 j).truncate 16 =
+      s.mem.read16 (s.regs.read 11-8#64+BitVec.ofNat 64 (2*j)) ∧
+    (getSimdLane ((execWords [0x6d7f8d62] s).readVReg128 3) 16 j).truncate 16 =
+      s.mem.read16 (s.regs.read 11+BitVec.ofNat 64 (2*j)) := by
+  rw [w_vector_load s h0 h1]
+  have H (m : Memory) (a : BitVec 64) (k : Nat) (hk : k<4) :
+      (getSimdLane ((m.read64 a).zeroExtend 128) 16 k).truncate 16 =
+        m.read16 (a+BitVec.ofNat 64 (2*k)) := by
+    have K : k=0 ∨ k=1 ∨ k=2 ∨ k=3 := by omega
+    rcases K with rfl|rfl|rfl|rfl <;>
+      unfold Memory.read64 Memory.read16 getSimdLane <;>
+      simp only [Nat.reduceMul,BitVec.ofNat_eq_ofNat,BitVec.add_zero]
+    all_goals
+      try rw [show ∀ a : BitVec 64, a+2#64+1#64=a+3#64 by intro a; bv_omega]
+      try rw [show ∀ a : BitVec 64, a+4#64+1#64=a+5#64 by intro a; bv_omega]
+      try rw [show ∀ a : BitVec 64, a+6#64+1#64=a+7#64 by intro a; bv_omega]
+      bv_decide
+  exact ⟨H _ _ j hj,H _ _ j hj⟩
+
+#print axioms w_vector_load_lane
+
 end StereoApprox.Canonical
