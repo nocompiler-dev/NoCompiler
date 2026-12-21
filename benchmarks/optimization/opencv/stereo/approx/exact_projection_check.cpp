@@ -12,6 +12,14 @@ static uint32_t bits(float value) {
 }
 
 int main() {
+#if defined(__aarch64__)
+    uint64_t fpcr;
+    asm volatile("mrs %0, fpcr" : "=r"(fpcr));
+    if (fpcr != 0) {
+        std::fprintf(stderr, "unexpected FPCR: %016llx\n", static_cast<unsigned long long>(fpcr));
+        return 2;
+    }
+#endif
     size_t mismatches = 0, samples = 0;
     for (int width : {1, 2, 3, 4, 5, 17, 256, 257, 2592}) {
         for (int height : {1, 2, 3, 257}) {
@@ -58,6 +66,13 @@ int main() {
             }
         }
     }
+#if defined(__aarch64__)
+    asm volatile("mrs %0, fpcr" : "=r"(fpcr));
+    if (fpcr != 0) {
+        std::fprintf(stderr, "FPCR changed during projection\n");
+        return 2;
+    }
+#endif
     std::printf("%zu/%zu mismatches\n", mismatches, samples);
     return mismatches != 0;
 }

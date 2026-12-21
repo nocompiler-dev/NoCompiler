@@ -407,4 +407,76 @@ theorem scale_frame (s : Arm64.State) :
     simp only [scaleWords,standardScalarWords,List.drop,List.take,exec_cons,
       read_1e62439c, read_1e6243bd, read_1e6243de, read_1e7b193b, read_1e22c39c, read_1e7c0b7c, read_1e22c3bd, read_1e7d0b7d, read_1e62439c, read_1e22c3de, read_1e7e0b7b, read_1e62437b, h27,h28,h29,h30,ite_false]
 
+theorem scalar_input_pc (s : Arm64.State) (hr : s.mem.canRead (scalarInputAddr s) 4 = true) :
+    (execWords scalarInputWords s).pc = s.pc+12#64 := by
+  rw [show scalarInputWords = [0xbc6a793a,0x1e22c35a,0x1e63015b] by decide,
+    exec_cons,scalar_load s hr,exec_cons,scalar_widen,scalar_index]
+  change s.pc+4#64+4#64+4#64 = _
+  bv_omega
+
+private theorem pc_1f5b203c (s : Arm64.State) : (execWords [0x1f5b203c] s).pc = s.pc+4#64 := by
+  rw [effect_1f5b203c]; rfl
+private theorem pc_1f40705c (s : Arm64.State) : (execWords [0x1f40705c] s).pc = s.pc+4#64 := by
+  rw [effect_1f40705c]; rfl
+private theorem pc_1f5b20bd (s : Arm64.State) : (execWords [0x1f5b20bd] s).pc = s.pc+4#64 := by
+  rw [effect_1f5b20bd]; rfl
+private theorem pc_1f5a707c (s : Arm64.State) : (execWords [0x1f5a707c] s).pc = s.pc+4#64 := by
+  rw [effect_1f5a707c]; rfl
+private theorem pc_1f4074dd (s : Arm64.State) : (execWords [0x1f4074dd] s).pc = s.pc+4#64 := by
+  rw [effect_1f4074dd]; rfl
+private theorem pc_1f5b223e (s : Arm64.State) : (execWords [0x1f5b223e] s).pc = s.pc+4#64 := by
+  rw [effect_1f5b223e]; rfl
+private theorem pc_1f5a74fd (s : Arm64.State) : (execWords [0x1f5a74fd] s).pc = s.pc+4#64 := by
+  rw [effect_1f5a74fd]; rfl
+private theorem pc_1f407a5e (s : Arm64.State) : (execWords [0x1f407a5e] s).pc = s.pc+4#64 := by
+  rw [effect_1f407a5e]; rfl
+private theorem pc_1f5a7a7e (s : Arm64.State) : (execWords [0x1f5a7a7e] s).pc = s.pc+4#64 := by
+  rw [effect_1f5a7a7e]; rfl
+private theorem pc_1e7c289c (s : Arm64.State) : (execWords [0x1e7c289c] s).pc = s.pc+4#64 := by
+  rw [effect_1e7c289c]; rfl
+private theorem pc_1f5b22bb (s : Arm64.State) : (execWords [0x1f5b22bb] s).pc = s.pc+4#64 := by
+  rw [effect_1f5b22bb]; rfl
+private theorem pc_1f406edb (s : Arm64.State) : (execWords [0x1f406edb] s).pc = s.pc+4#64 := by
+  rw [effect_1f406edb]; rfl
+private theorem pc_1e7d2a1d (s : Arm64.State) : (execWords [0x1e7d2a1d] s).pc = s.pc+4#64 := by
+  rw [effect_1e7d2a1d]; rfl
+private theorem pc_1f5a6efb (s : Arm64.State) : (execWords [0x1f5a6efb] s).pc = s.pc+4#64 := by
+  rw [effect_1f5a6efb]; rfl
+private theorem pc_1e7b2b1b (s : Arm64.State) : (execWords [0x1e7b2b1b] s).pc = s.pc+4#64 := by
+  rw [effect_1e7b2b1b]; rfl
+private theorem pc_1e7e2a9e (s : Arm64.State) : (execWords [0x1e7e2a9e] s).pc = s.pc+4#64 := by
+  rw [effect_1e7e2a9e]; rfl
+private theorem pc_1e62439c (s : Arm64.State) : (execWords [0x1e62439c] s).pc = s.pc+4#64 := by
+  rw [effect_1e62439c]; rfl
+private theorem pc_1e6243bd (s : Arm64.State) : (execWords [0x1e6243bd] s).pc = s.pc+4#64 := by
+  rw [effect_1e6243bd]; rfl
+private theorem pc_1e6243de (s : Arm64.State) : (execWords [0x1e6243de] s).pc = s.pc+4#64 := by
+  rw [effect_1e6243de]; rfl
+private theorem pc_1e7b193b (s : Arm64.State) : (execWords [0x1e7b193b] s).pc = s.pc+4#64 := by
+  rw [effect_1e7b193b]; rfl
+private theorem pc_1e22c39c (s : Arm64.State) : (execWords [0x1e22c39c] s).pc = s.pc+4#64 := by
+  rw [effect_1e22c39c]; rfl
+private theorem pc_1e7c0b7c (s : Arm64.State) : (execWords [0x1e7c0b7c] s).pc = s.pc+4#64 := by
+  rw [effect_1e7c0b7c]; rfl
+private theorem pc_1e22c3bd (s : Arm64.State) : (execWords [0x1e22c3bd] s).pc = s.pc+4#64 := by
+  rw [effect_1e22c3bd]; rfl
+private theorem pc_1e7d0b7d (s : Arm64.State) : (execWords [0x1e7d0b7d] s).pc = s.pc+4#64 := by
+  rw [effect_1e7d0b7d]; rfl
+private theorem pc_1e22c3de (s : Arm64.State) : (execWords [0x1e22c3de] s).pc = s.pc+4#64 := by
+  rw [effect_1e22c3de]; rfl
+private theorem pc_1e7e0b7b (s : Arm64.State) : (execWords [0x1e7e0b7b] s).pc = s.pc+4#64 := by
+  rw [effect_1e7e0b7b]; rfl
+private theorem pc_1e62437b (s : Arm64.State) : (execWords [0x1e62437b] s).pc = s.pc+4#64 := by
+  rw [effect_1e62437b]; rfl
+
+theorem dot_pc (s : Arm64.State) : (execWords dotWords s).pc = s.pc+64#64 := by
+  simp only [dotWords,standardScalarWords,List.drop,List.take,exec_cons,
+    pc_1f5b203c, pc_1f40705c, pc_1f5b20bd, pc_1f5a707c, pc_1f4074dd, pc_1f5b223e, pc_1f5a74fd, pc_1f407a5e, pc_1f5a7a7e, pc_1e7c289c, pc_1f5b22bb, pc_1f406edb, pc_1e7d2a1d, pc_1f5a6efb, pc_1e7b2b1b, pc_1e7e2a9e,BitVec.add_assoc]
+  rfl
+
+theorem scale_pc (s : Arm64.State) : (execWords scaleWords s).pc = s.pc+48#64 := by
+  simp only [scaleWords,standardScalarWords,List.drop,List.take,exec_cons,
+    pc_1e62439c, pc_1e6243bd, pc_1e6243de, pc_1e7b193b, pc_1e22c39c, pc_1e7c0b7c, pc_1e22c3bd, pc_1e7d0b7d, pc_1e22c3de, pc_1e7e0b7b, pc_1e62437b,BitVec.add_assoc]
+  rfl
+
 end StereoApprox.Canonical

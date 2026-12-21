@@ -92,11 +92,11 @@ theorem scalar32_phase_frame (s : Arm64.State) (hpc : s.pc = 0x1070c#64)
     simp (config := {decide := true}) only [read_reg_write, ite_false, ite_true]
     rfl
 
-private theorem add_offsets (a : BitVec 64) (i j : Nat) :
+theorem add_offsets (a : BitVec 64) (i j : Nat) :
     a + BitVec.ofNat 64 i + BitVec.ofNat 64 j = a + BitVec.ofNat 64 (i+j) := by
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
 
-private theorem shifted_outside (base p : BitVec 64) (stride n : Nat)
+theorem shifted_outside (base p : BitVec 64) (stride n : Nat)
     (hsize : stride*(n+1) < 2^64) (h : stride*(n+1) ≤ (p-base).toNat) :
     stride*n ≤ (p - (base + BitVec.ofNat 64 stride)).toNat := by
   have he : p - (base+BitVec.ofNat 64 stride) = (p-base)-BitVec.ofNat 64 stride := by bv_omega
@@ -107,7 +107,7 @@ private theorem shifted_outside (base p : BitVec 64) (stride n : Nat)
   rw [Nat.mod_eq_of_lt hs]
   omega
 
-private theorem previous_outside (base : BitVec 64) (stride n i : Nat)
+theorem previous_outside (base : BitVec 64) (stride n i : Nat)
     (hsize : stride*(n+1) < 2^64) (hi : i < stride) :
     stride*n ≤ (base + BitVec.ofNat 64 i - (base + BitVec.ofNat 64 stride)).toNat := by
   have he : base + BitVec.ofNat 64 i - (base+BitVec.ofNat 64 stride) = BitVec.ofNat 64 i-BitVec.ofNat 64 stride := by bv_omega

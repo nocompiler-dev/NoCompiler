@@ -37,46 +37,4 @@ theorem canonical_dot_inputs (width height : Fin 2593) (x y : Fin 2592) (d : Fin
     dot_z _ _ _ fx fy fd, dot_w _ _ _ fx fy]
   exact ⟨axis_exact width x hx, axis_exact height y hy, by decide +kernel, (denominator_exact d).1⟩
 
-/-- Integer disparity equality is the exact condition for the reference's
-missing-value selection across the entire signed 16-bit domain. -/
-theorem grid_minimum_guard (d m : Fin 65536) :
-    keepDepth (evalFpCvt32To64 (disparity32 (BitVec.ofNat 16 d.val)))
-      (evalFpCvt32To64 (disparity32 (BitVec.ofNat 16 m.val))) = decide (d ≠ m) := by
-  let a := (BitVec.ofNat 16 d.val).toInt
-  let b := (BitVec.ofNat 16 m.val).toInt
-  have ha0 : -32768 ≤ a := BitVec.le_toInt _
-  have ha1 : a ≤ 32767 := BitVec.toInt_le
-  have hb0 : -32768 ≤ b := BitVec.le_toInt _
-  have hb1 : b ≤ 32767 := BitVec.toInt_le
-  have ha0r : (-32768 : Rat) ≤ (a : Rat) := by exact Rat.intCast_le_intCast.mpr ha0
-  have ha1r : (a : Rat) ≤ 32767 := by exact Rat.intCast_le_intCast.mpr ha1
-  have hb0r : (-32768 : Rat) ≤ (b : Rat) := by exact Rat.intCast_le_intCast.mpr hb0
-  have hb1r : (b : Rat) ≤ 32767 := by exact Rat.intCast_le_intCast.mpr hb1
-  have hbnd : ((a : Rat)/16-(b : Rat)/16).abs ≤ 4096 := by
-    rw [abs_le_iff]; constructor <;> grind
-  have hgap : (a : Rat)/16 ≠ (b : Rat)/16 → 1/16 ≤ ((a : Rat)/16-(b : Rat)/16).abs := by
-    intro h
-    have hab : a ≠ b := by intro he; exact h (by rw [he])
-    rcases Int.lt_or_gt_of_ne hab with hlt | hgt
-    · have hi : a+1 ≤ b := by omega
-      have hir : (a : Rat)+1 ≤ (b : Rat) := by exact_mod_cast hi
-      rw [abs_of_nonpos (by grind)]
-      grind
-    · have hi : b+1 ≤ a := by omega
-      have hir : (b : Rat)+1 ≤ (a : Rat) := by exact_mod_cast hi
-      rw [abs_of_nonneg (by grind)]
-      grind
-  rw [minimum_guard _ _ _ _ (disparity_grid d) (disparity_grid m) hbnd hgap]
-  apply decide_eq_decide.mpr
-  constructor
-  · intro h he; subst m; exact h rfl
-  · intro h he
-    have hab : a = b := by
-      have : (a : Rat) = (b : Rat) := by grind
-      exact Rat.intCast_inj.mp this
-    have bv : BitVec.ofNat 16 d.val = BitVec.ofNat 16 m.val := BitVec.eq_of_toInt_eq hab
-    have val := congrArg BitVec.toNat bv
-    simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt d.isLt, Nat.mod_eq_of_lt m.isLt] at val
-    exact h (Fin.ext val)
-
 end StereoApprox.Canonical

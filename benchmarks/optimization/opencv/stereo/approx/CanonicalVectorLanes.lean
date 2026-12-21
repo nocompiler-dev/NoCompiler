@@ -68,4 +68,42 @@ theorem fma_comm_finite (a x y : BitVec 64) (ha : Finite64 a) (hx : Finite64 x) 
       simp [Nat.mul_comm,Int.add_comm]
       rfl
 
+private theorem finite_zero : Finite64 0 := ⟨0,by decide +kernel⟩
+private theorem finite_one : Finite64 0x3ff0000000000000 := ⟨1,by decide +kernel⟩
+private theorem finite_ten : Finite64 0x4024000000000000 := ⟨10,by decide +kernel⟩
+
+private theorem fma_zero_right (a d : BitVec 64) (ha : Finite64 a) (hd : Finite64 d)
+    (hz : fpIsZero fpFormat64 a = true → a = 0) : fpFma64 a d 0 = a := by
+  rw [fma_comm_finite a d 0 ha hd finite_zero, fma_zero a d ha hd hz]
+
+/-- Canonical vector dot products simplify to the same scalar Q expressions.
+The accumulator at a zero term is positive zero or the finite pixel index. -/
+theorem vector_dot_x (x y d e : BitVec 64) (hx : Finite64 x) (hy : Finite64 y) (hd : Finite64 d)
+    (hu : fpFma64 0 0x3ff0000000000000 x = x)
+    (hz : fpIsZero fpFormat64 x = true → x = 0) :
+    vectorDotLane x y d 0x3ff0000000000000 0 0 e = fpAdd64 e x := by
+  change fpAdd64 e (fpFma64 (fpFma64 (fpFma64 0 x 0x3ff0000000000000) y 0) d 0) = _
+  rw [fma_comm_finite 0 x _ finite_zero hx finite_one,hu,fma_zero_right _ _ hx hy hz,fma_zero_right _ _ hx hd hz]
+
+theorem vector_dot_y (x y d e : BitVec 64) (hx : Finite64 x) (hy : Finite64 y) (hd : Finite64 d)
+    (hu : fpFma64 0 0x3ff0000000000000 y = y)
+    (hz : fpIsZero fpFormat64 y = true → y = 0) :
+    vectorDotLane x y d 0 0x3ff0000000000000 0 e = fpAdd64 e y := by
+  change fpAdd64 e (fpFma64 (fpFma64 (fpFma64 0 x 0) y 0x3ff0000000000000) d 0) = _
+  rw [fma_zero_right _ _ finite_zero hx (fun _ => rfl), fma_comm_finite 0 y _ finite_zero hy finite_one,hu,
+    fma_zero_right _ _ hy hd hz]
+
+theorem vector_dot_z (x y d : BitVec 64) (hx : Finite64 x) (hy : Finite64 y) (hd : Finite64 d) :
+    vectorDotLane x y d 0 0 0 0x408f400000000000 = 0x408f400000000000 := by
+  change fpAdd64 0x408f400000000000 (fpFma64 (fpFma64 (fpFma64 0 x 0) y 0) d 0) = _
+  rw [fma_zero_right _ _ finite_zero hx (fun _ => rfl),fma_zero_right _ _ finite_zero hy (fun _ => rfl),
+    fma_zero_right _ _ finite_zero hd (fun _ => rfl)]
+  decide +kernel
+
+theorem vector_dot_w (x y d : BitVec 64) (hx : Finite64 x) (hy : Finite64 y) (hd : Finite64 d) :
+    vectorDotLane x y d 0 0 0x4024000000000000 0 = fpAdd64 0 (fpFma64 0 0x4024000000000000 d) := by
+  change fpAdd64 0 (fpFma64 (fpFma64 (fpFma64 0 x 0) y 0) d 0x4024000000000000) = _
+  rw [fma_zero_right _ _ finite_zero hx (fun _ => rfl),fma_zero_right _ _ finite_zero hy (fun _ => rfl),
+    fma_comm_finite 0 d _ finite_zero hd finite_ten]
+
 end StereoApprox.Canonical
