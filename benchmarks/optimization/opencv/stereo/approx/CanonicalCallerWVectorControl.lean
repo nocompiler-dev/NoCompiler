@@ -74,4 +74,29 @@ theorem w_vector_advance (s : Arm64.State) (hp : s.pc=0x1028c60) :
       rw [hp]; decide
 
 #print axioms w_vector_advance
+theorem w_vector_tail_dispatch (s : Arm64.State) (hp : s.pc=0x1028c70) :
+    let t := execWords [0xeb09015f,0x540002e0] s
+    t.regs=s.regs ∧ t.mem=s.mem ∧ t.status=s.status ∧
+    (∀ r : BitVec 5, t.readVReg128 r=s.readVReg128 r) ∧
+    t.pc=(if s.regs.read 10=s.regs.read 9 then 0x1028cd0 else 0x1028c78) := by
+  let a := (s.setPState (AddWithCarry64 (s.regs.read 10) (~~~s.regs.read 9) true).2).advancePC
+  have E : execWords [0xeb09015f] s=a := by
+    change (s.setPState (AddWithCarry64 (s.regs.read 10) (~~~(s.regs.read 9 <<< 0)) true).2).advancePC = _
+    rw [BitVec.shiftLeft_zero]
+  have B : execWords [0x540002e0] a=if a.pstate.z then a.setPC (a.pc+92#64) else a.advancePC := rfl
+  have Z : a.pstate.z=(s.regs.read 10 == s.regs.read 9) := cmp64_zero _ _
+  dsimp only
+  rw [exec_cons,E,B,Z]
+  by_cases h : s.regs.read 10=s.regs.read 9
+  · rw [show (s.regs.read 10 == s.regs.read 9)=true from beq_iff_eq.mpr h,ite_eq_left h]
+    refine ⟨rfl,rfl,rfl,fun _ => rfl,?_⟩
+    change s.pc+4#64+92#64=_
+    rw [hp]; decide
+  · rw [show (s.regs.read 10 == s.regs.read 9)=false from Bool.eq_false_iff.mpr (fun e => h (beq_iff_eq.mp e)),ite_eq_right h]
+    refine ⟨rfl,rfl,rfl,fun _ => rfl,?_⟩
+    change s.pc+4#64+4#64=_
+    rw [hp]; decide
+
+#print axioms w_vector_tail_dispatch
+
 end StereoApprox.Canonical
