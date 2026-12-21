@@ -2,6 +2,8 @@ import CanonicalFastReturn
 
 namespace StereoApprox.Canonical
 open Arm64 NoCompiler NoCompiler.ISA.AArch64 StereoApprox.Row
+set_option maxRecDepth 10000
+set_option maxHeartbeats 2000000
 
 /-- Loaded executable words for the measured vector body before ST3. -/
 def FastVectorBodyCode (s : Arm64.State) : Prop :=
@@ -196,4 +198,151 @@ theorem fast_vector_suffix_reach (width height : Fin 2593) (y : Fin 2592)
       exact ih (start+4) t (by omega) N (F.status.trans hr) C T
 
 #print axioms fast_vector_suffix_reach
+/-- Loaded bytes of the complete 14-instruction scalar iteration. -/
+def FastScalarCode (s : Arm64.State) : Prop :=
+  ∀ j : Fin 14, s.mem.read32 (0x1064c#64+BitVec.ofNat 64 (4*j.val)) =
+    scalar64Iteration[j.val]'(by simp [scalar64Iteration,scalar64Block,scalar64Body,scalar64Store,scalar64Control]) ∧
+    s.mem.canExec (0x1064c#64+BitVec.ofNat 64 (4*j.val)) 4=true
+
+theorem fast_scalar_iteration_fetch (s : Arm64.State)
+    (pc : s.pc=0x1064c) (hr : s.status=.Running) (code : FastScalarCode s)
+    (hw : s.mem.canRead (s.regs.read 12) 4=true)
+    (hx : s.mem.canRead (s.regs.read 10) 4=true)
+    (ho0 : s.mem.canWrite (sBase s) 8=true)
+    (ho1 : s.mem.canWrite (s.regs.read 11) 4=true)
+    (sep : ∀ j : Fin 14, ∀ i<4, 12≤
+      (0x1064c#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-sBase s).toNat) :
+    FetchTrace scalar64Iteration s := by
+  let a := execWords scalar64Body s
+  let u := execWords [0xfc1f8164] a
+  let b := execWords scalar64Block s
+  have B := scalar64_block_frame s hw hx ho0 ho1
+  have M := scalar64_block_mono s hw hx ho0 ho1
+  have A := scalar64_body_frame s hw hx
+  have AR : a.regs.read 11=s.regs.read 11 := by
+    change (execWords scalar64Body s).regs.read 11=_
+    rw [A.2.1]; rfl
+  have AP : a.mem.canWrite (a.regs.read 11+(-8#64)) 8=true := by
+    rw [A.1,AR]; exact ho0
+  have U := store64_first_frame a AP
+  have AM : a.mem=s.mem := A.1
+  have UE : u.mem=a.mem.write64 (a.regs.read 11+(-8#64)) (a.readVReg64 4) := U.1
+  have UC : FastScalarCode u := by
+    have K (q r : State) (qm : q.mem=s.mem) (qr : q.regs.read 11=s.regs.read 11)
+        (rm : r.mem=q.mem.write64 (q.regs.read 11+(-8#64)) (q.readVReg64 4)) : FastScalarCode r := by
+      intro j
+      refine ⟨?_,?_⟩
+      · rw [← (code j).1]
+        apply read32_preserved
+        intro i hi
+        rw [rm]
+        have D : 8≤(0x1064c#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-(q.regs.read 11+(-8#64))).toNat := by
+          rw [qr]
+          exact Nat.le_trans (by decide : 8≤12) (sep j i hi)
+        exact (store64_first_other q _ D).trans (congrArg (fun mm : Memory => mm.read8 _) qm)
+      · have M : Typed.MemMono q.mem r.mem := by
+          rw [rm]
+          exact Typed.memMono_writeSized q.mem .X64 (q.regs.read 11+(-8#64)) (q.readVReg64 4)
+        rw [Adequacy.canExec_congr M.1,qm]
+        exact (code j).2
+    exact K a u AM AR UE
+  have C : FastScalarCode b := by
+    intro j
+    refine ⟨?_,?_⟩
+    · rw [← (code j).1]
+      exact read32_preserved _ _ _ (fun i hi => B.other _ (sep j i hi))
+    · rw [Adequacy.canExec_congr M.1]
+      exact (code j).2
+  apply fetch_trace_of_prefixes
+  intro j
+  let k : Fin 14 := ⟨j.val,by simpa [scalar64Iteration,scalar64Block,scalar64Body,scalar64Store,scalar64Control] using j.isLt⟩
+  let t := execWords (scalar64Iteration.take j.val) s
+  have D : ∀ j : Fin 14, (Arm64.decode (scalar64Iteration[j.val]'(by simp [scalar64Iteration,scalar64Block,scalar64Body,scalar64Store,scalar64Control]))).isSome=true := by decide
+  have H := D k
+  have P : t.pc=0x1064c#64+BitVec.ofNat 64 (4*k.val) := by
+    by_cases h : k.val≤10
+    · have E : t=execWords (scalar64Body.take k.val) s := by
+        unfold t
+        change execWords ((scalar64Body++scalar64Store++scalar64Control).take k.val) s=_
+        rw [List.take_append_of_le_length, List.take_append_of_le_length] <;> simp [scalar64Body,scalar64Store] <;> omega
+      rw [E,(scalar64_body_prefix_frame s hw hx ⟨k.val,by omega⟩).2.1,pc]
+      rfl
+    · have J : k.val=11 ∨ k.val=12 ∨ k.val=13 := by have := k.isLt; omega
+      rcases J with J|J|J
+      · have E : t=u := by
+          unfold t u a
+          change execWords (scalar64Iteration.take k.val) s=_
+          rw [J,← exec_append]; rfl
+        rw [E]
+        have UP : u.pc=a.pc+4#64 := U.2.1
+        rw [UP]
+        rw [A.2.2.1,pc,J]; decide
+      · have E : t=b := by unfold t b; change execWords (scalar64Iteration.take k.val) s=_; rw [J]; rfl
+        rw [E,B.pc,pc,J]; decide
+      · have E : t=execWords [0xf1000508] b := by
+          unfold t b
+          change execWords (scalar64Iteration.take k.val) s=_
+          rw [J,← exec_append]; rfl
+        rw [E]
+        change b.pc+4#64=_
+        rw [B.pc,pc,J]; decide
+  have Q : (t.mem=s.mem ∨ t.mem=u.mem ∨ t.mem=b.mem) ∧ t.status=s.status := by
+    by_cases h : k.val≤10
+    · have E : t=execWords (scalar64Body.take k.val) s := by
+        unfold t
+        change execWords ((scalar64Body++scalar64Store++scalar64Control).take k.val) s=_
+        rw [List.take_append_of_le_length,List.take_append_of_le_length] <;> simp [scalar64Body,scalar64Store] <;> omega
+      rw [E]
+      have F := scalar64_body_prefix_frame s hw hx ⟨k.val,by omega⟩
+      exact ⟨Or.inl F.1,F.2.2⟩
+    · have J : k.val=11 ∨ k.val=12 ∨ k.val=13 := by have := k.isLt; omega
+      rcases J with J|J|J
+      · have E : t=u := by
+          unfold t u a
+          change execWords (scalar64Iteration.take k.val) s=_
+          rw [J,← exec_append]; rfl
+        rw [E]
+        have US : u.status=a.status := U.2.2
+        exact ⟨Or.inr (Or.inl rfl),US.trans A.2.2.2⟩
+      · have E : t=b := by unfold t b; change execWords (scalar64Iteration.take k.val) s=_; rw [J]; rfl
+        exact ⟨Or.inr (Or.inr (congrArg State.mem E)), (congrArg State.status E).trans B.status⟩
+      · have E : t=execWords [0xf1000508] b := by
+          unfold t b
+          change execWords (scalar64Iteration.take k.val) s=_
+          rw [J,← exec_append]; rfl
+        rw [E]
+        exact ⟨Or.inr (Or.inr rfl),B.status⟩
+  refine ⟨?_,Q.2.trans hr,?_,?_,?_⟩
+  · cases hd : Arm64.decode (scalar64Iteration[k.val]'(by simp [scalar64Iteration,scalar64Block,scalar64Body,scalar64Store,scalar64Control])) with
+    | none => simp [hd] at H
+    | some i => exact ⟨i,rfl⟩
+  · change t.pc.toNat%4=0
+    rw [P]
+    have E : ∀ j : Fin 14, (0x1064c#64+BitVec.ofNat 64 (4*j.val)).toNat%4=0 := by decide
+    exact E k
+  · change t.mem.canExec t.pc 4=true
+    rw [P]
+    rcases Q.1 with E|E|E
+    · rw [E]; exact (code k).2
+    · rw [E]; exact (UC k).2
+    · rw [E]; exact (C k).2
+  · change t.mem.read32 t.pc=_
+    rw [P]
+    rcases Q.1 with E|E|E
+    · rw [E]; exact (code k).1
+    · rw [E]; exact (UC k).1
+    · rw [E]; exact (C k).1
+
+theorem fast_scalar_iteration_reach (s : Arm64.State)
+    (pc : s.pc=0x1064c) (hr : s.status=.Running) (code : FastScalarCode s)
+    (hw : s.mem.canRead (s.regs.read 12) 4=true)
+    (hx : s.mem.canRead (s.regs.read 10) 4=true)
+    (ho0 : s.mem.canWrite (sBase s) 8=true)
+    (ho1 : s.mem.canWrite (s.regs.read 11) 4=true)
+    (sep : ∀ j : Fin 14, ∀ i<4, 12≤
+      (0x1064c#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-sBase s).toNat) :
+    Core.Reach (HwStep Arm64.noSyscalls) (fun _ => True)
+      (fun t => t=scalarLeft s) s :=
+  fetched_trace _ _ (fast_scalar_iteration_fetch s pc hr code hw hx ho0 ho1 sep)
+
 end StereoApprox.Canonical

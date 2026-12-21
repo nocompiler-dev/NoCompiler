@@ -16,6 +16,14 @@ theorem store64_first (s : Arm64.State) (h : s.mem.canWrite (s.regs.read 11 + (-
     (s.setMem (s.mem.write64 (s.regs.read 11 + (-8#64)) (s.readVReg64 4))).advancePC) = _
   simp only [h, Bool.not_true, Bool.false_eq_true, ite_false]
 
+theorem store64_first_frame (s : Arm64.State)
+    (h : s.mem.canWrite (s.regs.read 11+(-8#64)) 8=true) :
+    let t := execWords [0xfc1f8164] s
+    t.mem=s.mem.write64 (s.regs.read 11+(-8#64)) (s.readVReg64 4) ∧
+    t.pc=s.pc+4#64 ∧ t.status=s.status := by
+  rw [store64_first s h]
+  exact ⟨rfl,rfl,rfl⟩
+
 theorem store64_first_other (s : Arm64.State) (p : Word)
     (h : 8 ≤ (p-(s.regs.read 11+(-8#64))).toNat) :
     (s.mem.write64 (s.regs.read 11+(-8#64)) (s.readVReg64 4)).read8 p=s.mem.read8 p := by
