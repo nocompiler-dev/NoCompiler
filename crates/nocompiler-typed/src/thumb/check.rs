@@ -1809,9 +1809,12 @@ pub(super) fn function(
                                     right: right.clone(),
                                 });
                     }
-                    Instr::CmnImm { .. } | Instr::CmnReg { .. } | Instr::CmpShifted => {
+                    Instr::CmnImm { .. }
+                    | Instr::CmnReg { .. }
+                    | Instr::CmpShifted
+                    | Instr::TestFlags => {
                         // CMN sets flags from addition, not subtraction; a shifted operand
-                        // is not tracked.
+                        // and TST (flags of an AND) are not tracked.
                         state.extra = None;
                     }
                     Instr::Load {

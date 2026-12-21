@@ -1327,6 +1327,11 @@ fn thumb_compile_cortex_m33_barriers() {
            __builtin_arm_dmb(15);\n\
          }\n\
          unsigned clamp_tick(unsigned a, unsigned b) { return a > (b >> 6) ? 0u : a; }\n\
+         int get_attr(unsigned item, unsigned *attr, volatile unsigned *reg) {\n\
+           if (attr == 0) return 1;\n\
+           *attr = ((~reg[0] & item) != 0u) ? 17u : 16u;\n\
+           return 0;\n\
+         }\n\
          ",
     )
     .unwrap();
@@ -1375,6 +1380,12 @@ fn thumb_compile_cortex_m33_barriers() {
     assert!(stdout.contains("clamp_tick: checked (lean)"), "{stdout}");
     let assembly = std::fs::read_to_string(dir.path("out/current/annotated.s")).unwrap();
     assert!(assembly.contains("cmp.w\tr0, r1, lsr #6"), "{assembly}");
+    // `tst r2, r0` (HAL_PWR_GetConfigAttributes): flags not tracked.
+    let accepted = run("get_attr", 0);
+    let stdout = String::from_utf8_lossy(&accepted.stdout);
+    assert!(stdout.contains("get_attr: checked (lean)"), "{stdout}");
+    let assembly = std::fs::read_to_string(dir.path("out/current/annotated.s")).unwrap();
+    assert!(assembly.contains("\ttst\t"), "{assembly}");
 }
 
 /// Functions that never return (OEMiROT's `Error_Handler` and `NVIC_SystemReset`) and a polling
