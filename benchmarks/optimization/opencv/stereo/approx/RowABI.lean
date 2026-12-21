@@ -158,4 +158,43 @@ theorem row_transition64_fallback_live (g n : Nat) (s : Arm64.State) (r : BitVec
       rcases hr with rfl|rfl <;> rfl
     exact H.trans Q
 
+private theorem branch_status_frame (s : Arm64.State) (cond : CondCode) (off : BitVec 64) :
+    (exec (.bCond cond off) s).status=s.status := by
+  change (if ConditionHolds cond s.pstate then s.setPC (s.pc+off) else s.advancePC).status=_
+  split <;> rfl
+
+/-- The decoded positive-width kernel entry and its transition contain no
+faulting memory accesses and preserve execution status. -/
+theorem row_entry64_status (g : Nat) (s : Arm64.State) : (rowEntry64 g s).status=s.status := by
+  let a := execWords (row64Words.take 2) s
+  let b := execWords widenPrefix64 a
+  let c := execWords [0x7100107f,0x54000062] b
+  have A : a.status=s.status := by
+    change (exec (.bCond .LT 240) (execWords [0x7100047f] s)).status=_
+    exact (branch_status_frame _ .LT 240).trans (by rfl)
+  have B : b.status=a.status := rfl
+  have C : c.status=b.status := by
+    change (exec (.bCond .CS 12) (execWords [0x7100107f] b)).status=_
+    exact (branch_status_frame _ .CS 12).trans (by rfl)
+  have S (q : Arm64.State) : (execWords ((row64Words.drop 7).take 2) q).status=q.status := rfl
+  have V (q : Arm64.State) : (execWords vectorSetup64 q).status=q.status := rfl
+  unfold rowEntry64
+  split
+  · exact (S c).trans (C.trans (B.trans A))
+  · exact (V c).trans (C.trans (B.trans A))
+
+theorem row_transition64_status (g n : Nat) (s : Arm64.State) : (rowTransition64 g n s).status=s.status := by
+  let q := if g=0 then s else execWords ((row64Words.drop 38).take 2) s
+  have Q : q.status=s.status := by
+    unfold q
+    split
+    · rfl
+    · change (exec (.bCond .EQ 88) (execWords [0xeb08013f] s)).status=_
+      exact (branch_status_frame _ .EQ 88).trans (by rfl)
+  have T (a : Arm64.State) : (execWords tailSetup64 a).status=a.status := rfl
+  change (if n=0 then q else execWords tailSetup64 q).status=_
+  split
+  · exact Q
+  · exact (T q).trans Q
+
 end StereoApprox.Row
