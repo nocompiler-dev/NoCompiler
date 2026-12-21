@@ -485,6 +485,31 @@ theorem row_entry64_vector_regs (g : Nat) (s : Arm64.State) (hg : g≠0) :
   · change c.regs.read 8 &&& 0x7ffffffc=_
     rw [c8]
 
+/-- Both entry paths preserve original ABI pointers for the scalar setup. -/
+theorem row_entry64_original_ptrs (g : Nat) (s : Arm64.State) (r : BitVec 5)
+    (hr : r=0 ∨ r=1 ∨ r=2) : (rowEntry64 g s).regs.read r=s.regs.read r := by
+  let a := execWords (row64Words.take 2) s
+  let b := execWords widenPrefix64 a
+  let c := execWords [0x7100107f,0x54000062] b
+  have A := guard64_regs s
+  have BR : b.regs.read r=s.regs.read r := by
+    have h8 : r≠8 := by rcases hr with e|e|e <;> subst r <;> decide
+    change (if r=8 then _ else a.regs.read r)=_
+    rw [ite_eq_right h8,A]
+  have CR : c.regs=b.regs := by
+    change (execWords [0x7100107f,0x54000062] b).regs=b.regs
+    rw [exec_cons,cmp_four_effect]
+    let q := (b.setPState (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2).advancePC
+    change (if ConditionHolds .CS (AddWithCarry32 ((b.regs.read 3).truncate 32) (~~~4#32) true).2
+      then q.setPC (q.pc+12#64) else q.advancePC).regs=b.regs
+    split <;> rfl
+  unfold rowEntry64
+  split
+  · change (execWords ((row64Words.drop 7).take 2) c).regs.read r=_
+    rcases hr with e|e|e <;> subst r <;> (change c.regs.read _=_; rw [CR]; exact BR)
+  · change (execWords vectorSetup64 c).regs.read r=_
+    rcases hr with e|e|e <;> subst r <;> (change c.regs.read _=_; rw [CR]; exact BR)
+
 /-- Positive scalar remainder after the vector exit (or short-row entry). -/
 theorem row_transition64_tail (g n : Nat) (s : Arm64.State) (hn : n≠0)
     (hp : s.pc=(if g=0 then 0x10630 else 0x10628))
