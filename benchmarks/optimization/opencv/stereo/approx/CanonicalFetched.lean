@@ -56,4 +56,19 @@ theorem fetched_trace (ws : List (BitVec 32)) (s : Arm64.State)
     exact ih _ H
 
 #print axioms fetched_trace
+theorem fetch_trace_of_prefixes (ws : List (BitVec 32)) (s : Arm64.State)
+    (h : ∀ j : Fin ws.length,
+      let t := execWords (ws.take j.val) s
+      (∃ i, Arm64.decode ws[j.val]=some i) ∧ t.status=.Running ∧
+      t.pc.toNat%4=0 ∧ t.mem.canExec t.pc 4=true ∧ t.mem.read32 t.pc=ws[j.val]) :
+    FetchTrace ws s := by
+  induction ws generalizing s with
+  | nil => trivial
+  | cons w ws ih =>
+    have H := h ⟨0,by simp⟩
+    change (∃ i, Arm64.decode w=some i) ∧ s.status=.Running ∧
+      s.pc.toNat%4=0 ∧ s.mem.canExec s.pc 4=true ∧ s.mem.read32 s.pc=w at H
+    exact ⟨H.1,H.2.1,H.2.2.1,H.2.2.2.1,H.2.2.2.2,ih _ (fun j => h ⟨j.val+1,by simpa using j.isLt⟩)⟩
+
+#print axioms fetch_trace_of_prefixes
 end StereoApprox.Canonical

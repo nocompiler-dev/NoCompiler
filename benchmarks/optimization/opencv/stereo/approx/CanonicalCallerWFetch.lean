@@ -94,4 +94,85 @@ private theorem w_prefix_frame (s : Arm64.State) (j : Fin 9) :
 
 #print axioms w_prefix_frame
 
+theorem w_iteration_fetch (s : Arm64.State) (d m : Fin 65536)
+    (pc : s.pc=0x1028ca0) (hr : s.status=.Running) (code : WCode s)
+    (hp : s.mem.canRead (s.regs.read 11) 2=true)
+    (hd : s.mem.readSized .H16 true (s.regs.read 11) = (BitVec.ofNat 16 d.val).signExtend 64)
+    (hm : s.readVReg64 0 = signedDisparity64 (BitVec.ofNat 16 m.val))
+    (hc : s.readVReg32 9 = 0x3f200000)
+    (hl : (s.regs.read 20).truncate 32 = 4081#32)
+    (hh : s.readVReg32 10 = 0x41200000)
+    (ho : s.mem.canWrite (s.regs.read 12) 4=true)
+    (sep : ∀ j : Fin 12, ∀ i < 4, 4 ≤
+      (0x1028ca0#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-s.regs.read 12).toNat) :
+    FetchTrace callerScalarGuardWords s := by
+  apply fetch_trace_of_prefixes
+  intro j
+  have hj : j.val < 12 := j.isLt
+  let k : Fin 12 := ⟨j.val,hj⟩
+  let t := execWords (callerScalarGuardWords.take j.val) s
+  have H : ∃ i, Arm64.decode callerScalarGuardWords[j.val]=some i ∧
+      t.status=.Running ∧ t.pc.toNat%4=0 ∧ t.mem.canExec t.pc 4=true ∧
+      t.mem.read32 t.pc=callerScalarGuardWords[j.val] := by
+    by_cases h0 : j.val=0
+    · have E : t=s := by unfold t; rw [h0]; rfl
+      rw [E]
+      apply w_fetch_at s s k code hr rfl rfl
+      change s.pc=0x1028ca0#64+BitVec.ofNat 64 (4*j.val)
+      rw [h0,pc]; decide
+    · by_cases h9 : j.val≤9
+      · let a := execWords [0x78c0256a] s
+        let q : Fin 9 := ⟨j.val-1,by omega⟩
+        have A := w_fetch_prefix s hp
+        have B := w_prefix_frame a q
+        have E : t=execWords ((callerScalarGuardWords.drop 1).take q.val) a := by
+          unfold t a q
+          have L : callerScalarGuardWords.take j.val =
+            [0x78c0256a] ++ (callerScalarGuardWords.drop 1).take (j.val-1) := by
+            have J : j.val = (j.val-1)+1 := by omega
+            conv => lhs; rw [J]
+            rfl
+          rw [L]
+          unfold execWords
+          rw [List.foldl_append]
+        have M : t.mem=s.mem := by rw [E]; exact B.1.trans A.1
+        have S : t.status=s.status := by rw [E]; exact B.2.1.trans A.2.1
+        have P : t.pc=0x1028ca0#64+BitVec.ofNat 64 (4*j.val) := by
+          rw [E,B.2.2.1]
+          change (execWords (callerScalarGuardWords.take 1) s).pc+BitVec.ofNat 64 (4*(j.val-1))=_
+          rw [A.2.2.1,pc]
+          have N : 4*j.val=4+4*(j.val-1) := by omega
+          rw [N,BitVec.ofNat_add]
+          bv_omega
+        exact w_fetch_at s t k code hr M S P
+      · let a := execWords (callerScalarGuardWords.take 10) s
+        have A := caller_w_stored s d m hp hd hm hc hl hh ho
+        have B := caller_w_stored_frame s hp ho
+        have C : WCode a := by
+          intro z
+          have H := w_code_after_store s (fastPreW (BitVec.ofNat 16 d.val) (BitVec.ofNat 16 m.val)) code sep z
+          change (s.mem.write32 (s.regs.read 12) (fastPreW (BitVec.ofNat 16 d.val) (BitVec.ofNat 16 m.val))).read32 _ = _ ∧
+            (s.mem.write32 (s.regs.read 12) (fastPreW (BitVec.ofNat 16 d.val) (BitVec.ofNat 16 m.val))).canExec _ 4=true at H
+          change a.mem.read32 _ = _ ∧ a.mem.canExec _ 4=true
+          rw [A.1]; exact H
+        have R : a.status=.Running := A.2.2.2.trans hr
+        have J : j.val=10 ∨ j.val=11 := by omega
+        rcases J with J|J
+        · have E : t=a := by unfold t a; rw [J]
+          rw [E]
+          apply w_fetch_at a a k C R rfl rfl
+          change (execWords (callerScalarGuardWords.take 10) s).pc=0x1028ca0#64+BitVec.ofNat 64 (4*j.val)
+          rw [B.2.2.2.2.2,pc,J]; decide
+        · let b := execWords [0xf1000529] a
+          have E : t=b := by unfold t b a; rw [J]; rfl
+          rw [E]
+          apply w_fetch_at a b k C R rfl rfl
+          change a.pc+4#64=0x1028ca0#64+BitVec.ofNat 64 (4*j.val)
+          unfold a
+          rw [B.2.2.2.2.2,pc,J]; decide
+  obtain ⟨i,hi,hstatus,halign,hex,hword⟩ := H
+  exact ⟨⟨i,hi⟩,hstatus,halign,hex,hword⟩
+
+#print axioms w_iteration_fetch
+
 end StereoApprox.Canonical
