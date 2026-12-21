@@ -231,4 +231,58 @@ theorem reference_vector_stack_values (s : Arm64.State) :
   · rw [reference_write128_read_other _ _ _ _ (stack_slots_separate s.sp 176 144 (by decide) (by decide) (by decide)),
       reference_write128_read]
 
+private theorem reference_stack_read64_preserved (s : Arm64.State) (off : Nat)
+    (h : off=64 ∨ off=96) :
+    (referenceVectorStack s).read64 (s.sp+BitVec.ofNat 64 off)=
+      s.mem.read64 (s.sp+BitVec.ofNat 64 off) := by
+  have H (i : Nat) (hi : i<8) : (referenceVectorStack s).read8
+      (s.sp+BitVec.ofNat 64 off+BitVec.ofNat 64 i)=s.mem.read8
+        (s.sp+BitVec.ofNat 64 off+BitVec.ofNat 64 i) := by
+    apply reference_vector_stack_other
+    have E : s.sp+BitVec.ofNat 64 off+BitVec.ofNat 64 i-(s.sp+144#64)=
+        BitVec.ofNat 64 (off+i)-144#64 := by rw [BitVec.ofNat_add]; bv_omega
+    rw [E,BitVec.toNat_sub]
+    simp only [BitVec.toNat_ofNat,Nat.mod_eq_of_lt (show off+i<2^64 by omega)]
+    omega
+  unfold Memory.read64
+  rw [H 0 (by decide),H 1 (by decide),H 2 (by decide),H 3 (by decide),H 4 (by decide),
+    H 5 (by decide),H 6 (by decide),H 7 (by decide)]
+
+/-- Exact projection of the modeled entry state onto its loop registers
+and live scalar constants. -/
+theorem reference_vector_entry_frame (s : Arm64.State) :
+    let t := referenceVectorEntryModel s
+    t.regs.read 10=s.regs.read 9 ∧ t.regs.read 11=s.regs.read 27 ∧
+    t.regs.read 12=s.mem.read64 (s.sp+96#64) ∧
+    t.readVReg64 12=s.mem.read64 (s.sp+64#64) ∧
+    t.readVReg128 29=broadcast64 (s.readVReg64 16) ∧
+    t.readVReg128 30=broadcast64 (s.readVReg64 4) ∧
+    t.readVReg128 31=broadcast64 (s.readVReg64 0) ∧
+    t.mem=referenceVectorStack s ∧ t.sp=s.sp ∧ t.pc=s.pc+48#64 ∧ t.status=s.status ∧
+    (∀ r : BitVec 5, r≠10 → r≠11 → r≠12 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, r.toNat<9 ∨ (16≤r.toNat ∧ r.toNat≤25) →
+      t.readVReg64 r=s.readVReg64 r) := by
+  have X := reference_stack_read64_preserved s 64 (by decide)
+  have C := reference_stack_read64_preserved s 96 (by decide)
+  dsimp only
+  unfold referenceVectorEntryModel
+  simp (config := {decide := true}) only [State.writeVReg128,State.writeVReg64,State.readVReg64,
+    State.readVReg128,State.advancePC,State.writeReg64,State.setMem,VRegFile.write,VRegFile.read,
+    RegFile.write,RegFile.read,BitVec.add_assoc,ite_true,ite_false]
+  simp (config := {decide := true}) only [BitVec.reduceAdd,BitVec.truncate_eq_setWidth]
+  all_goals try simp only [X,C]
+  all_goals try simp
+  constructor
+  · intro r h10 h11 h12
+    rw [ite_eq_right h12,ite_eq_right h11,ite_eq_right h10]
+  · intro r hr
+    have h12 : r≠12#5 := by intro e; subst r; contradiction
+    have h31 : r≠31#5 := by intro e; subst r; contradiction
+    have h30 : r≠30#5 := by intro e; subst r; contradiction
+    have h29 : r≠29#5 := by intro e; subst r; contradiction
+    have h26 : r≠26#5 := by intro e; subst r; contradiction
+    have h27 : r≠27#5 := by intro e; subst r; contradiction
+    simp only [h12,h31,h30,h29,
+      h26,h27,ite_false]
+
 end StereoApprox.Canonical
