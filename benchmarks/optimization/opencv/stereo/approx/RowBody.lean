@@ -451,6 +451,46 @@ theorem vector64_body_frame (s : Arm64.State)
     read_reg_write, hw, hx, ite_false, BitVec.add_assoc, true_and, and_true]
   rfl
 
+/-- Every straight-line prefix before the interleaved vector store retains
+memory, running status and the sequential instruction address. -/
+set_option linter.unusedSimpArgs false in
+theorem vector64_body_prefix_frame (s : Arm64.State)
+    (hw : s.mem.canRead (s.regs.read 10) 16 = true)
+    (hx : s.mem.canRead (s.regs.read 11) 16 = true) (j : Fin 21) :
+    let t := execWords (vector64Body.take j.val) s
+    t.mem=s.mem ∧ t.pc=s.pc+BitVec.ofNat 64 (4*j.val) ∧ t.status=s.status := by
+  dsimp only
+  have hw' (t : Arm64.State) (h : t.mem.canRead (t.regs.read 10) 16 = true) := load_frame_3cc10543 t h
+  have hx' (t : Arm64.State) (h : t.mem.canRead (t.regs.read 11) 16 = true) := load_frame_3cc10570 t h
+  have J : j.val=0 ∨ j.val=1 ∨ j.val=2 ∨ j.val=3 ∨ j.val=4 ∨ j.val=5 ∨ j.val=6 ∨ j.val=7 ∨ j.val=8 ∨ j.val=9 ∨ j.val=10 ∨ j.val=11 ∨ j.val=12 ∨ j.val=13 ∨ j.val=14 ∨ j.val=15 ∨ j.val=16 ∨ j.val=17 ∨ j.val=18 ∨ j.val=19 ∨ j.val=20 := by omega
+  rcases J with J|J|J|J|J|J|J|J|J|J|J|J|J|J|J|J|J|J|J|J|J
+  all_goals rw [J]
+  all_goals simp (config := {decide := true}) only [vector64Body, List.take_succ_cons, List.take_zero, exec_cons,
+    (fun t h => (hw' t h).1), (fun t h => (hw' t h).2.1), (fun t h => (hw' t h).2.2.1), (fun t h => (hw' t h).2.2.2),
+    (fun t h => (hx' t h).1), (fun t h => (hx' t h).2.1), (fun t h => (hx' t h).2.2.1), (fun t h => (hx' t h).2.2.2),
+    (fun t => (frame_e617864 t).1), (fun t => (frame_e617864 t).2.1), (fun t => (frame_e617864 t).2.2.1), (fun t => (frame_e617864 t).2.2.2),
+    (fun t => (frame_4e617863 t).1), (fun t => (frame_4e617863 t).2.1), (fun t => (frame_4e617863 t).2.2.1), (fun t => (frame_4e617863 t).2.2.2),
+    (fun t => (frame_6e64fc44 t).1), (fun t => (frame_6e64fc44 t).2.1), (fun t => (frame_6e64fc44 t).2.2.1), (fun t => (frame_6e64fc44 t).2.2.2),
+    (fun t => (frame_6e63fc43 t).1), (fun t => (frame_6e63fc43 t).2.1), (fun t => (frame_6e63fc43 t).2.2.1), (fun t => (frame_6e63fc43 t).2.2.2),
+    (fun t => (frame_4fc19085 t).1), (fun t => (frame_4fc19085 t).2.1), (fun t => (frame_4fc19085 t).2.2.1), (fun t => (frame_4fc19085 t).2.2.2),
+    (fun t => (frame_e6168a7 t).1), (fun t => (frame_e6168a7 t).2.1), (fun t => (frame_e6168a7 t).2.2.1), (fun t => (frame_e6168a7 t).2.2.2),
+    (fun t => (frame_e617a11 t).1), (fun t => (frame_e617a11 t).2.1), (fun t => (frame_e617a11 t).2.2.1), (fun t => (frame_e617a11 t).2.2.2),
+    (fun t => (frame_4fc19072 t).1), (fun t => (frame_4fc19072 t).2.1), (fun t => (frame_4fc19072 t).2.2.1), (fun t => (frame_4fc19072 t).2.2.2),
+    (fun t => (frame_4fc09093 t).1), (fun t => (frame_4fc09093 t).2.1), (fun t => (frame_4fc09093 t).2.2.1), (fun t => (frame_4fc09093 t).2.2.2),
+    (fun t => (frame_4e616a47 t).1), (fun t => (frame_4e616a47 t).2.1), (fun t => (frame_4e616a47 t).2.2.1), (fun t => (frame_4e616a47 t).2.2.2),
+    (fun t => (frame_e616a66 t).1), (fun t => (frame_e616a66 t).2.1), (fun t => (frame_e616a66 t).2.2.1), (fun t => (frame_e616a66 t).2.2.2),
+    (fun t => (frame_4e617a10 t).1), (fun t => (frame_4e617a10 t).2.1), (fun t => (frame_4e617a10 t).2.2.1), (fun t => (frame_4e617a10 t).2.2.2),
+    (fun t => (frame_6e71dc84 t).1), (fun t => (frame_6e71dc84 t).2.1), (fun t => (frame_6e71dc84 t).2.2.1), (fun t => (frame_6e71dc84 t).2.2.2),
+    (fun t => (frame_4fc09071 t).1), (fun t => (frame_4fc09071 t).2.1), (fun t => (frame_4fc09071 t).2.2.1), (fun t => (frame_4fc09071 t).2.2.2),
+    (fun t => (frame_4e616a26 t).1), (fun t => (frame_4e616a26 t).2.1), (fun t => (frame_4e616a26 t).2.2.1), (fun t => (frame_4e616a26 t).2.2.2),
+    (fun t => (frame_e616885 t).1), (fun t => (frame_e616885 t).2.1), (fun t => (frame_e616885 t).2.2.1), (fun t => (frame_e616885 t).2.2.2),
+    (fun t => (frame_6e70dc63 t).1), (fun t => (frame_6e70dc63 t).2.1), (fun t => (frame_6e70dc63 t).2.2.1), (fun t => (frame_6e70dc63 t).2.2.2),
+    (fun t => (frame_4e616865 t).1), (fun t => (frame_4e616865 t).2.1), (fun t => (frame_4e616865 t).2.2.1), (fun t => (frame_4e616865 t).2.2.2),
+    read_reg_write, hw, hx, ite_false, BitVec.add_assoc, true_and, and_true]
+  all_goals try rfl
+  all_goals try (simp [execWords, BitVec.add_zero]; done)
+  all_goals bv_omega
+
 /-- The decoded body performs only two input loads before the XYZ store. -/
 theorem vector32_body_frame (s : Arm64.State)
     (hw : s.mem.canRead (s.regs.read 10) 16 = true)
