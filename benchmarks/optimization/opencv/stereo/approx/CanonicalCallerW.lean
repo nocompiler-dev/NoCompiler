@@ -8,7 +8,7 @@ set_option maxRecDepth 10000
 
 def callerWSelectWords := (callerScalarGuardWords.drop 7).take 2
 
-private theorem compare_effect (s : Arm64.State) : execWords [0x7a541142] s =
+theorem compare_effect (s : Arm64.State) : execWords [0x7a541142] s =
       if !s.pstate.z then
         (s.setPState (AddWithCarry32 ((s.regs.read 10).truncate 32)
           (~~~((s.regs.read 20).truncate 32)) true).2).advancePC
@@ -90,7 +90,7 @@ private theorem sub16 (a : BitVec 32) :
   change ((1#33 + ((~~~16#32).zeroExtend 33 + a.zeroExtend 33)).truncate 32) = _
   bv_decide
 
-private theorem prefix_sub (s : Arm64.State) : execWords [0x5100414d] s =
+theorem prefix_sub (s : Arm64.State) : execWords [0x5100414d] s =
     (s.writeReg32 (.gpr 13) ((s.regs.read 10).truncate 32-16#32)).advancePC := by
   change execAddSubImm .W32 .SUB (.gpr 13) (.gpr 10) 16 false s = _
   unfold execAddSubImm evalAddSub
@@ -160,7 +160,7 @@ theorem caller_w_arithmetic (s : Arm64.State) (d m : Fin 65536)
 
 #print axioms caller_w_arithmetic
 
-private theorem caller_w_load (s : Arm64.State)
+theorem caller_w_load (s : Arm64.State)
     (hp : s.mem.canRead (s.regs.read 11) 2=true) :
     execWords [0x78c0256a] s =
       ((s.writeReg64 (.gpr 11) (s.regs.read 11+2#64)).writeReg32
