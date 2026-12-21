@@ -268,6 +268,49 @@ theorem fast_scalar_suffix_admitted (width height : Fin 2593) (y : Fin 2592)
       exact ih (start+1) (scalarLeft s) (by omega)
         (fast_scalar_suffix_next width height y src m start (n+1) s (by omega) (by omega) h)
 
+/-- The vector suffix covers whole four-pixel blocks in both prepared arrays. -/
+structure FastVectorSuffix (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start n : Nat) (s : Arm64.State) : Prop where
+  pc : s.pc=0x105cc
+  count : s.regs.read 13=BitVec.ofNat 64 (4*n)
+  one : s.readVReg128 2=0x3ff00000000000003ff0000000000000
+  y : lane64 (s.readVReg128 0) 0=evalFpCvt32To64 (axis32 height.val y.val)
+  z : lane64 (s.readVReg128 1) 0=evalFpCvt32To64 0x447a0000
+  x : ∀ j<n, ∀ i<4, lane32 (s.mem.read128 (s.regs.read 11+BitVec.ofNat 64 (16*j))) i=
+    axis32 width.val (start+4*j+i)
+  w : ∀ j<n, ∀ i<4, lane32 (s.mem.read128 (s.regs.read 10+BitVec.ofNat 64 (16*j))) i=
+    fastPreW (BitVec.ofNat 16 (src (start+4*j+i)).val) (BitVec.ofNat 16 m.val)
+  rx : ∀ j<n, s.mem.canRead (s.regs.read 11+BitVec.ofNat 64 (16*j)) 16=true
+  rw : ∀ j<n, s.mem.canRead (s.regs.read 10+BitVec.ofNat 64 (16*j)) 16=true
+  out : ∀ j<n, s.mem.canWrite (vBase s+BitVec.ofNat 64 (48*j)) 48=true
+  separate : ∀ r : BitVec 5, r=10 ∨ r=11 → ∀ j<n, ∀ k<n, ∀ i<16,
+    48 ≤ (s.regs.read r+BitVec.ofNat 64 (16*j)+BitVec.ofNat 64 i-(vBase s+BitVec.ofNat 64 (48*k))).toNat
+
+theorem fast_vector_suffix_head (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start n : Nat) (s : Arm64.State)
+    (h : FastVectorSuffix width height y src m start (n+1) s) :
+    FastVectorHead s width height y src m start := by
+  exact ⟨by simpa using h.rw 0 (by omega),
+    by simpa using h.rx 0 (by omega),
+    by simpa [vBase] using h.out 0 (by omega),
+    h.one,h.y,h.z,fun i hi => by simpa using h.x 0 (by omega) i hi,
+    fun i hi => by simpa using h.w 0 (by omega) i hi⟩
+
+private theorem read128_preserved (a b : Memory) (p : BitVec 64)
+    (h : ∀ i<16, a.read8 (p+BitVec.ofNat 64 i)=b.read8 (p+BitVec.ofNat 64 i)) :
+    a.read128 p=b.read128 p := by
+  unfold Memory.read128 Memory.read64
+  simp only [BitVec.add_assoc]
+  change a.read8 (p+15#64) ++ a.read8 (p+14#64) ++ a.read8 (p+13#64) ++
+    a.read8 (p+12#64) ++ a.read8 (p+11#64) ++ a.read8 (p+10#64) ++ a.read8 (p+9#64) ++
+    a.read8 (p+8#64) ++ _ = b.read8 (p+15#64) ++ b.read8 (p+14#64) ++ b.read8 (p+13#64) ++
+    b.read8 (p+12#64) ++ b.read8 (p+11#64) ++ b.read8 (p+10#64) ++ b.read8 (p+9#64) ++
+    b.read8 (p+8#64) ++ _
+  rw [h 0 (by decide),h 1 (by decide),h 2 (by decide),h 3 (by decide),
+    h 4 (by decide),h 5 (by decide),h 6 (by decide),h 7 (by decide),
+    h 8 (by decide),h 9 (by decide),h 10 (by decide),h 11 (by decide),
+    h 12 (by decide),h 13 (by decide),h 14 (by decide),h 15 (by decide)]
+
 theorem fast_vector_trace (width height : Fin 2593) (y : Fin 2592) (src : Nat → Fin 65536) (m : Fin 65536)
     (start n : Nat) (s : Arm64.State) (h : FastVectorAdmitted width height y src m start n s) :
     ExactTrace vectorLeft vBase 12 n (fastPreWord width height y m src start) s := by
