@@ -616,7 +616,6 @@ fn supported_signature(sig: &Sig) -> bool {
 
 pub(super) fn supports_lean(sig: &Sig) -> bool {
     supported_signature(sig)
-        && !sig.partial
         && sig.take.is_empty()
         && sig.give.is_empty()
         && sig.borrow.iter().all(|clause| {
@@ -1126,6 +1125,8 @@ pub(super) fn function(
         func.labels
             .get(label)
             .copied()
+            // `b f` inside `f` (as `while (1)` written in assembly): back to the entry point.
+            .or_else(|| (label == func.name).then_some(0))
             .filter(|&target| target < count)
             .ok_or_else(|| {
                 error(
@@ -1214,6 +1215,14 @@ pub(super) fn function(
                 p.line,
                 "missing decreases measure",
             ));
+        }
+        // The signature's entry facts are over its parameters, which no instruction changes:
+        // every annotated point keeps them (each incoming edge still has to establish them,
+        // in Lean by `Fn.sub`).
+        for fact in &sig.pre {
+            if !facts.contains(fact) {
+                facts.push(fact.clone());
+            }
         }
         let binding = |binding: &crate::language::syntax::SRegTy, facts: &mut Vec<Formula>| {
             let expr = binding.expr.as_ref().ok_or_else(|| {
@@ -1753,6 +1762,20 @@ pub(super) fn function(
                                 )
                             })?;
                         call(&mut state, names, callee, sig, &base, &entry_sp, p.line)?;
+                        // A callee that never returns (`post false`): the code after the call
+                        // is unreachable. Its return address must still lie in this function
+                        // (the Lean `Fn.callNext`), so a trailing call needs an instruction after
+                        // it (a trap).
+                        if callee.no_return() {
+                            if index + 1 >= func.instrs.len() {
+                                return Err(error(
+                                    Rule::Cfg,
+                                    p.line,
+                                    "a call that never returns must not be the last instruction",
+                                ));
+                            }
+                            return Ok(Step::Edges(Vec::new()));
+                        }
                     }
                     Instr::Movt { rd, imm } if *rd < SP || *rd == LR => {
                         let old = state.regs.get(rd).and_then(Lin::as_const).ok_or_else(|| {

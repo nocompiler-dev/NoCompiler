@@ -1120,6 +1120,14 @@ pub fn parse(src: &str) -> Result<Program, ParseError> {
                 break;
             }
         }
+        // LLVM prints its trap (`llc -trap-unreachable`, after a call that never returns) as
+        // `.inst.n 0xdefe`: that is `udf #254`.
+        if rest
+            .strip_prefix(".inst.n")
+            .is_some_and(|word| word.trim().eq_ignore_ascii_case("0xdefe"))
+        {
+            rest = "udf #254";
+        }
         if rest.is_empty() || rest.starts_with('.') {
             continue;
         }
