@@ -118,14 +118,14 @@ theorem measured_row_pipeline_exact (width height : Fin 2593) (y : Fin 2592)
     have h : 4*3*width.val ≤ (p-fallbackOutBase b).toNat := by rw [bb]; exact hp
     exact (E.other p h).trans (by rw [bm]; exact F.2 p hp)
 
-/-- Row equivalence with single-entry fast vector, scalar and fallback contracts. -/
+/-- Row equivalence with single-entry contracts for each projection and fallback phase. -/
 theorem measured_row_pipeline_suffix_exact (width height : Fin 2593) (y : Fin 2592)
     (m : Fin 65536) (src : Nat → Fin 65536)
     (g n u v : Nat) (a c f k b : Arm64.State)
     (hy : y.val < height.val)
     (hsize : 2*g+n=width.val)
-    (hv : StandardVectorAdmitted width height y m src 0 g a)
-    (hs : StandardScalarAdmitted width height y m src (2*g) n c)
+    (hv : StandardVectorSuffix width height y m src 0 g a)
+    (hs : StandardScalarSuffix width height y m src (2*g) n c)
     (hm : c.mem = (runN standardVectorStep g a).mem)
     (hb : scalarOutBase c = standardVectorBase a+BitVec.ofNat 64 (24*g))
     (fsize : 4*u+v=width.val)
@@ -143,6 +143,8 @@ theorem measured_row_pipeline_suffix_exact (width height : Fin 2593) (y : Fin 25
       (runN standardScalarStep n c).mem.read8 p=a.mem.read8 p) ∧
     (∀ p, 12*width.val ≤ (p-vBase f).toNat →
       (runN fallbackStep width.val b).mem.read8 p=f.mem.read8 p) := by
+  have HA := standard_vector_suffix_admitted width height y m src 0 g a (by omega) hv
+  have HC := standard_scalar_suffix_admitted width height y m src (2*g) n c (by omega) hs
   have F := fast_row_phases width height y src m u v f k fsize
     (fast_vector_suffix_admitted width height y src m 0 u f (by omega) fv)
     (fast_scalar_suffix_admitted width height y src m (4*u) v k (by omega) fs) fm fb
@@ -153,10 +155,10 @@ theorem measured_row_pipeline_suffix_exact (width height : Fin 2593) (y : Fin 25
     unfold fastPreWord
     rw [show (3*j+l)/3=j by omega,show (3*j+l)%3=l by omega]
   have A := fallback_suffix_admitted width height y m src 0 width.val b (by omega) H
-  refine ⟨?_,(standard_row_phase width height y m src g n a c hsize hv hs hm hb).2,?_⟩
+  refine ⟨?_,(standard_row_phase width height y m src g n a c hsize HA HC hm hb).2,?_⟩
   · intro j hj
     rw [←bb]
-    exact measured_row_exact width height y m src g n a c b hy hsize hv hs hm hb A j hj
+    exact measured_row_exact width height y m src g n a c b hy hsize HA HC hm hb A j hj
   · intro p hp
     have E := fallback_phase width height y m src 0 width.val b (by omega) A
     have h : 4*3*width.val ≤ (p-fallbackOutBase b).toNat := by rw [bb]; exact hp
