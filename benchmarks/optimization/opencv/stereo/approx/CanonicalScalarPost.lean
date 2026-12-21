@@ -155,6 +155,15 @@ theorem standard_scalar_store_effect (s : Arm64.State)
     rw [h32,h32]; exact h2
 
 /-- All three reference output stores preserve mapped read/write permissions. -/
+theorem scalar_compare_live (s : Arm64.State) (r : BitVec 5)
+    (h26 : r≠26) (h29 : r≠29) (h30 : r≠30) :
+    (execWords minimumCompareWords s).readVReg64 r=s.readVReg64 r := by
+  rw [show minimumCompareWords = [0x7ef9d75a,0x9e67021e,0x1e6243bd,0x1e7e2340] by decide,
+    exec_cons,fabd_effect,exec_cons,move_epsilon,exec_cons,narrow_y,compare_effect]
+  change ((if r=29 then _ else if r=30 then _ else if r=26 then _ else s.readVReg128 r).truncate 64)=_
+  rw [ite_eq_right h29,ite_eq_right h30,ite_eq_right h26]
+  rfl
+
 theorem standard_stored_mono (s : Arm64.State) :
     NoCompiler.ISA.AArch64.Typed.MemMono s.mem (standardStored s) := by
   let a := s.mem.writeSized .W32 (scalarOutBase s) ((s.readVReg32 28).zeroExtend 64)
