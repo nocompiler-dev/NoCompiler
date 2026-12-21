@@ -354,4 +354,44 @@ theorem standard_vector_scalar_dispatch (width height : Fin 2593) (y : Fin 2592)
   refine ⟨D.1,D.2.1,D.2.2.1,?_⟩
   rw [D.2.2.2,F.1 27 (by decide) (by decide) (by decide),hbase,show 12*(2*g)=24*g by omega]
 
+/-- Even-width reference row reaches the actual row exit without a scalar
+suffix, preserving the vector output and outside-output memory. -/
+theorem standard_vector_only_row (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (g : Nat) (s : Arm64.State)
+    (hg : 0<g) (hs : 2*g=width.val)
+    (h : StandardVectorSuffix width height y m src 0 g s)
+    (hwidth : s.regs.read 28=BitVec.ofNat 64 width.val)
+    (hr : s.mem.canRead (s.sp+96#64) 8=true)
+    (hc : s.mem.read64 (s.sp+96#64)=BitVec.ofNat 64 (2*g))
+    (sep : ∀ i<8, 24*g≤(s.sp+96#64+BitVec.ofNat 64 i-standardVectorBase s).toNat) :
+    let b := runN standardVectorStep g s
+    let c := execWords (standardVectorExitWords.take 4) b
+    (∀ j<3*width.val, c.mem.read32 (standardVectorBase s+BitVec.ofNat 64 (4*j)) =
+      rowWord width height y m src 0 j) ∧
+    (∀ p, 12*width.val≤(p-standardVectorBase s).toNat → c.mem.read8 p=s.mem.read8 p) ∧
+    c.pc=0x15826c#64 := by
+  have H := standard_vector_suffix_admitted width height y m src 0 g s (by omega) h
+  have F := standard_vector_phase_frame width height y m src 0 g s H
+  have P := standard_vector_phase width height y m src 0 g s (by omega) H
+  let b := runN standardVectorStep g s
+  have sp : b.sp=s.sp := F.2
+  have R : b.mem.canRead (b.sp+96#64) 8=true := by
+    rw [sp]
+    exact standard_vector_phase_read width height y m src 0 g s H _ _ hr
+  have count : b.mem.read64 (b.sp+96#64)=BitVec.ofNat 64 (2*g) := by
+    rw [sp,←hc]
+    apply vector_read64_frame
+    intro i hi
+    exact P.other _ (by simpa only [show 4*(6*g)=24*g by omega] using sep i hi)
+  have aligned : b.spAligned=true := by unfold State.spAligned; rw [sp]; exact h.spAligned
+  have D := vector_exit_prefix b aligned R
+  have eq : b.mem.read64 (b.sp+96#64)=b.regs.read 28 := by
+    rw [count,F.1 28 (by decide) (by decide) (by decide),hwidth,hs]
+  dsimp only
+  refine ⟨?_,?_,?_⟩
+  · intro j hj; rw [D.2.2.1]; exact P.outputs j (by omega)
+  · intro p hp; rw [D.2.2.1]; exact P.other p (by omega)
+  · rw [D.2.2.2,ite_eq_left eq,standard_vector_phase_exit width height y m src 0 g s hg H]
+    decide
+
 end StereoApprox.Canonical
