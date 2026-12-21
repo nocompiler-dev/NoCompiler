@@ -1,5 +1,6 @@
 import CanonicalFastEntry
 import RowABI
+import CanonicalFetched
 
 namespace StereoApprox.Canonical
 open Arm64 StereoApprox.Row
@@ -135,6 +136,67 @@ theorem fast_kernel_return_mono (width height : Fin 2593) (y : Fin 2592)
   unfold fastKernelReturn
   rw [E]
   exact A.trans (B.trans (C.trans D))
+
+theorem fast_kernel_row_status (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (s : Arm64.State)
+    (h : FastKernelEntry width height y src m s) :
+    (fastKernelRow width.val s).status=s.status := by
+  let g := width.val/4
+  let n := width.val%4
+  let a := rowEntry64 g s
+  let b := runN vectorLeft g a
+  let c := rowTransition64 g n b
+  have A := row_entry64_status g s
+  have B : b.status=a.status := by
+    by_cases hg : g=0
+    · simp only [b,hg,runN]
+    · have V := fast_vector_entry width height y src m s h (by omega : 0<width.val/4)
+      exact (fast_vector_suffix_exit width height y src m 0 g a (by omega) V).2.2.2.1
+  have C := row_transition64_status g n b
+  have D : (runN scalarLeft n c).status=c.status := by
+    by_cases hn : n=0
+    · simp only [hn,runN]
+    · have S : FastScalarSuffix width height y src m (4*g) n c := by
+        by_cases hg : g=0
+        · exact fast_scalar_short_row width height y src m s h hg (by omega)
+        · exact fast_scalar_after_vector width height y src m s h (by omega) (by omega)
+      exact (fast_scalar_suffix_exit width height y src m (4*g) n c (by omega) S).2.2.1
+  exact D.trans (C.trans (B.trans A))
+
+/-- Fetch the measured RET from the kernel's decoded row exit. Only the
+output row is writable by the kernel, and the RET bytes must be outside it. -/
+theorem fast_kernel_fetched_ret (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (s : Arm64.State)
+    (h : FastKernelEntry width height y src m s) (hw : 0<width.val)
+    (hr : s.status=.Running)
+    (hc : s.mem.read32 0x10684=0xd65f03c0)
+    (hx : s.mem.canExec 0x10684 4=true)
+    (hs : ∀ j<4, 12*width.val≤
+      (0x10684#64+BitVec.ofNat 64 j-s.regs.read 2).toNat) :
+    NoCompiler.ISA.AArch64.HwStep Arm64.noSyscalls
+      (fastKernelRow width.val s) (fastKernelReturn width.val s) := by
+  let a := fastKernelRow width.val s
+  have H := fast_kernel_row_exact width height y src m s h hw
+  have P : a.pc=0x10684 := H.2.2
+  have R : a.status=.Running := (fast_kernel_row_status width height y src m s h).trans hr
+  have M := fast_kernel_return_mono width height y src m s h hw
+  have E : fastKernelReturn width.val s=a.setPC (a.regs.read 30) := by
+    unfold fastKernelReturn
+    rw [show row64Words.drop 61=[0xd65f03c0] by decide]
+    rfl
+  rw [E] at M
+  change NoCompiler.ISA.AArch64.Typed.MemMono s.mem a.mem at M
+  have X : a.mem.canExec a.pc 4=true := by
+    rw [P, NoCompiler.ISA.AArch64.Adequacy.canExec_congr M.1]
+    exact hx
+  have C : a.mem.read32 a.pc=0xd65f03c0 := by
+    rw [P, ← hc]
+    exact read32_preserved _ _ _ (fun j hj => H.2.1 _ (hs j hj))
+  have F := fetched_word a 0xd65f03c0 (.ret (.gpr 30)) (by native_decide) R
+    (by rw [P]; decide) X C
+  unfold fastKernelReturn
+  rw [show row64Words.drop 61=[0xd65f03c0] by decide]
+  exact F.1
 
 private theorem runN_sp (step : Arm64.State → Arm64.State)
     (h : ∀ s, (step s).sp=s.sp) (n : Nat) (s : Arm64.State) :
