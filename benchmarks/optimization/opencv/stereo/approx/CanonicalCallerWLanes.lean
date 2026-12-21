@@ -1,4 +1,5 @@
 import CanonicalCallerGuard
+import CanonicalFastRun
 import RowBody
 import NoCompiler.ISA.AArch64.Rel.SoundVecShift
 
@@ -193,5 +194,45 @@ theorem bsl_mask_lane (s : Arm64.State) (i : Nat) (hi : i<4) :
 #print axioms uzp1_mask_lane
 #print axioms bic_mask_lane
 #print axioms bsl_mask_lane
+
+/-- Exact result of the range mask, minimum mask and bitwise select for
+one lane. The FP product is only required on the admitted range. -/
+theorem vector_w_select (d m : Fin 65536) (range eqMask product : BitVec 32)
+    (hr : range = if BitVec.ofNat 16 d.val - 16#16 < 4081#16 then ~~~0#32 else 0#32)
+    (he : 16 ≤ (BitVec.ofNat 16 d.val).toInt → (BitVec.ofNat 16 d.val).toInt ≤ 4096 →
+      eqMask = if d=m then ~~~0#32 else 0#32)
+    (hp : 16 ≤ (BitVec.ofNat 16 d.val).toInt → (BitVec.ofNat 16 d.val).toInt ≤ 4096 →
+      product = specializedDenominator32 (BitVec.ofNat 16 d.val)) :
+    (((product ^^^ 0x41200000#32) &&& (range &&& ~~~eqMask)) ^^^ 0x41200000#32) =
+      fastPreW (BitVec.ofNat 16 d.val) (BitVec.ofNat 16 m.val) := by
+  have T (a : BitVec 16) : ((a.signExtend 32-16#32).truncate 16)=a-16#16 := by bv_decide
+  have R := caller_w_range d
+  rw [T] at R
+  have E : (BitVec.ofNat 16 d.val - 16#16 < 4081#16) ↔
+      (16 ≤ (BitVec.ofNat 16 d.val).toInt ∧ (BitVec.ofNat 16 d.val).toInt ≤ 4096) := by
+    exact decide_eq_decide.mp R
+  rw [hr]
+  unfold fastPreW admittedDisparity
+  by_cases h : 16 ≤ (BitVec.ofNat 16 d.val).toInt ∧ (BitVec.ofNat 16 d.val).toInt ≤ 4096
+  · rw [ite_eq_left (E.mpr h),he h.1 h.2,hp h.1 h.2]
+    have D : BitVec.ofNat 16 d.val = BitVec.ofNat 16 m.val ↔ d=m := by
+      constructor
+      · intro e
+        apply Fin.ext
+        simpa [Nat.mod_eq_of_lt d.isLt,Nat.mod_eq_of_lt m.isLt] using congrArg BitVec.toNat e
+      · intro e; rw [e]
+    by_cases hd : d=m
+    · rw [ite_eq_left hd]
+      simp [D,hd]
+    · rw [ite_eq_right hd]
+      rw [ite_eq_left (show 16 ≤ (BitVec.ofNat 16 d.val).toInt ∧ (BitVec.ofNat 16 d.val).toInt ≤ 4096 ∧ BitVec.ofNat 16 d.val ≠ BitVec.ofNat 16 m.val from ⟨h.1,h.2,fun e => hd (D.mp e)⟩)]
+      have H (v : BitVec 32) : ((v ^^^ 0x41200000#32) &&& (~~~0#32 &&& ~~~0#32)) ^^^ 0x41200000#32 = v := by bv_decide
+      exact H _
+  · rw [ite_eq_right (fun e => h (E.mp e))]
+    have H : ¬ admittedDisparity (BitVec.ofNat 16 d.val) (BitVec.ofNat 16 m.val) := fun e => h ⟨e.1,e.2.1⟩
+    rw [ite_eq_right H]
+    simp
+
+#print axioms vector_w_select
 
 end StereoApprox.Canonical
