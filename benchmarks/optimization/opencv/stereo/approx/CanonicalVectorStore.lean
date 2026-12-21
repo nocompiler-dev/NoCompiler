@@ -1,4 +1,5 @@
 import RowStore
+import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Store
 import CanonicalVectorInput
 
 namespace StereoApprox.Canonical
@@ -23,6 +24,19 @@ theorem standard_vector_store_frame (s : Arm64.State) (h : s.mem.canWrite (s.reg
     t.mem = standardVectorStored s ∧ t.regs = s.regs.write 11 (s.regs.read 11+24#64) ∧
     t.status = s.status ∧ t.pc = s.pc+4#64 ∧ t.vregs = s.vregs := by
   rw [standard_vector_store s h]; exact ⟨rfl,rfl,rfl,rfl,rfl⟩
+
+private theorem standard_simd_store_mono (rd : BitVec 5 → BitVec 128) (n : Nat)
+    (r : BitVec 5) (a : BitVec 64) (m : Arm64.Memory) :
+    NoCompiler.ISA.AArch64.Typed.MemMono m (simdStoreRegs .D64 rd n r a m) := by
+  induction n generalizing r a m with
+  | zero => exact NoCompiler.ISA.AArch64.Typed.MemMono.refl _
+  | succ n ih =>
+    exact (NoCompiler.ISA.AArch64.Typed.memMono_writeSized m .X64 a ((rd r).truncate 64)).trans
+      (ih (r+1#5) (a+8#64) (m.write64 a ((rd r).truncate 64)))
+
+theorem standard_vector_store_mono (s : Arm64.State) :
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem (standardVectorStored s) :=
+  standard_simd_store_mono _ 3 26 _ _
 
 /-- The two-lane ST3 chunk has two scalar words in the same register/pixel
 order as the four-lane ST3 of the specialized function. -/
