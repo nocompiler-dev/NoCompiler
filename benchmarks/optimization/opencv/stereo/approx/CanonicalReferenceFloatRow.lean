@@ -136,4 +136,40 @@ theorem reference_float_output (s : Arm64.State) (pc : s.pc=0x15813c#64)
     change (if r=27 then _ else if r=10 then _ else if r=10 then _ else if r=8 then _ else s.regs.read r)=_
     rw [ite_eq_right h27,ite_eq_right h10,ite_eq_right h10,ite_eq_right h8]
 
+/-- Actual CV32F source-to-CV32FC3 output preparation, preserving all
+row-constant stack data and selecting both row pointers. -/
+theorem reference_float_row_prepare (s : Arm64.State) (pc : s.pc=0x157ebc#64)
+    (srcType : (s.regs.read 25).truncate 32=5#32)
+    (outType : (s.regs.read 14).truncate 32=21#32)
+    (width : (s.regs.read 26).truncate 32≠0#32)
+    (ha : s.spAligned=true) (h0 : s.mem.canRead (s.sp+376#64) 8=true)
+    (h1 : s.mem.canRead (s.sp+432#64) 8=true)
+    (h2 : s.mem.canRead (s.mem.read64 (s.sp+432#64)) 8=true) :
+    let t := execWords (standardFloatSourceWords ++ standardFloatOutputWords) s
+    t.pc=0x158158#64 ∧ t.regs.read 9=s.regs.read 8+s.regs.read 10 ∧
+    t.regs.read 27=s.mem.read64 (s.sp+376#64)+
+      s.mem.read64 (s.mem.read64 (s.sp+432#64))*s.regs.read 24 ∧
+    t.mem=s.mem ∧ t.sp=s.sp ∧
+    (∀ r : BitVec 5, r≠8 → r≠9 → r≠10 → r≠12 → r≠27 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, t.readVReg64 r=s.readVReg64 r) := by
+  let a := execWords standardFloatSourceWords s
+  have A := reference_float_source s pc srcType
+  obtain ⟨apc,source,mem,sp,regs,simd⟩ := A
+  have align : a.spAligned=true := by unfold State.spAligned; rw [sp]; exact ha
+  have B := reference_float_output a apc
+    (by rw [regs 14 (by decide) (by decide)]; exact outType)
+    (by rw [regs 26 (by decide) (by decide)]; exact width) align
+    (by rw [mem,sp]; exact h0) (by rw [mem,sp]; exact h1)
+    (by rw [mem,sp]; exact h2)
+  obtain ⟨bpc,output,bmem,bsp,bregs,bsimd⟩ := B
+  dsimp only
+  rw [exec_append]
+  refine ⟨bpc,?_,?_,bmem.trans mem,bsp.trans sp,?_,?_⟩
+  · rw [bregs 9 (by decide) (by decide) (by decide)]
+    exact source
+  · rw [output,mem,sp,regs 24 (by decide) (by decide)]
+  · intro r h8 h9 h10 h12 h27
+    exact (bregs r h8 h10 h27).trans (regs r h9 h12)
+  · intro r; exact (bsimd r).trans (simd r)
+
 end StereoApprox.Canonical
