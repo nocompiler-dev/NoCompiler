@@ -1380,6 +1380,7 @@ fn thumb_compile_cortex_m33_barriers() {
 /// Functions that never return (OEMiROT's `Error_Handler` and `NVIC_SystemReset`) and a polling
 /// loop: `partial` contracts (Lean `MeetsFP`), `ensures false` for the `noreturn` ones, and a
 /// caller whose code after the call is unreachable (a trap). Each is checked in Lean.
+/// `Error_Handler` is in a section of its own, as in OEMiROT (`.BL2_Error_Code`, after `.text`).
 #[test]
 fn thumb_compile_noreturn() {
     if !lean_ready("thumb_compile_noreturn") {
@@ -1390,7 +1391,8 @@ fn thumb_compile_noreturn() {
     let source = dir.path("noreturn.c");
     std::fs::write(
         &source,
-        "__attribute__((noreturn, noinline)) void Error_Handler(void) { while (1) { } }\n\
+        "__attribute__((noreturn, noinline, section(\".BL2_Error_Code\")))\n\
+         void Error_Handler(void) { while (1) { } }\n\
          int checked_add(int a, int b) {\n\
            if (a < 0 || b < 0) Error_Handler();\n\
            return a + b;\n\
