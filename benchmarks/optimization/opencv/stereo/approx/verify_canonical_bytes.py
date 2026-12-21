@@ -19,7 +19,7 @@ def verify(elf: pathlib.Path, caller: bool = False, core: bool = False) -> int:
     regions = [
         ("callerFallbackWords", 0x1028EE4), ("callerFallbackControlWords", 0x1028F30),
         ("callerScalarGuardWords", 0x1028CA0), ("callerVectorGuardWords", 0x1028BE0),
-        ("callerVectorTailWords", 0x1028C70), ("callerScalarSetupWords", 0x1028C78), ("callerXAxisCenterWords", 0x1028A10), ("callerXVectorWords", 0x1028A60), ("callerXVectorTailWords", 0x1028A88), ("callerXScalarPadWords", 0x1028A90), ("callerXScalarWords", 0x1028AA0), ("callerYSetupWords", 0x1028CD0), ("callerCallWords", 0x1028D28)
+        ("callerVectorTailWords", 0x1028C70), ("callerScalarSetupWords", 0x1028C78), ("callerXAxisCenterWords", 0x1028A10), ("callerXVectorSetupWords", 0x1028A34), ("callerXIndexConstant", 0x1002530), ("callerXVectorWords", 0x1028A60), ("callerXVectorTailWords", 0x1028A88), ("callerXScalarPadWords", 0x1028A90), ("callerXScalarWords", 0x1028AA0), ("callerYSetupWords", 0x1028CD0), ("callerCallWords", 0x1028D28)
     ] if caller else [
         ("standardScalarWords", 0x1581C0), ("standardVectorWords", 0x15838C),
         ("standardVectorExitWords", 0x158460), ("standardScalarEntryWords", 0x1581A8)
@@ -45,7 +45,7 @@ def verify(elf: pathlib.Path, caller: bool = False, core: bool = False) -> int:
         expected = b"".join(struct.pack("<I", int(word, 16)) for word in re.findall(r"0x[0-9a-f]+", body[1]))
         for i in range(count):
             kind, flags, offset, vaddr, _, filesz = struct.unpack_from("<IIQQQQ", data, phoff + i * entsize)
-            if kind == 1 and flags & 1 and vaddr <= address and address + len(expected) <= vaddr + filesz:
+            if kind == 1 and flags & (4 if name == "callerXIndexConstant" else 1) and vaddr <= address and address + len(expected) <= vaddr + filesz:
                 start = offset + address - vaddr
                 if name == regions[0][0]:
                     scalar_offset = start
@@ -55,7 +55,7 @@ def verify(elf: pathlib.Path, caller: bool = False, core: bool = False) -> int:
                     raise ValueError(f"{name}: byte mismatch at 0x{address + mismatch:x}")
                 break
         else:
-            raise ValueError(f"{name}: no executable file mapping")
+            raise ValueError(f"{name}: no required file mapping")
         print(f"{name}: {len(expected)} bytes verified at 0x{address:x}")
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("measured OpenCV ELF SHA-256 mismatch")
