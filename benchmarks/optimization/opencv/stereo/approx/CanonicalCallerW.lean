@@ -361,4 +361,27 @@ theorem caller_w_arithmetic_frame (s : Arm64.State) :
 
 #print axioms caller_w_arithmetic_frame
 
+theorem caller_w_loaded_frame (s : Arm64.State)
+    (hp : s.mem.canRead (s.regs.read 11) 2=true) :
+    let t := execWords (callerScalarGuardWords.take 9) s
+    t.regs.read 9 = s.regs.read 9 ∧
+    t.regs.read 20 = s.regs.read 20 ∧
+    t.readVReg64 0 = s.readVReg64 0 ∧
+    t.readVReg32 9 = s.readVReg32 9 ∧
+    t.readVReg32 10 = s.readVReg32 10 ∧
+    t.pc = s.pc + 36#64 := by
+  dsimp only
+  rw [show callerScalarGuardWords.take 9 = [0x78c0256a] ++ ((callerScalarGuardWords.drop 1).take 8) by decide]
+  rw [show ∀ (xs ys : List (BitVec 32)) (q : Arm64.State), execWords (xs ++ ys) q = execWords ys (execWords xs q) by intros; unfold execWords; rw [List.foldl_append], caller_w_load s hp]
+  let a := ((s.writeReg64 (.gpr 11) (s.regs.read 11+2#64)).writeReg32
+    (.gpr 10) ((s.mem.readSized .H16 true (s.regs.read 11)).truncate 32)).advancePC
+  have F := caller_w_arithmetic_frame a
+  refine ⟨F.1,F.2.1,F.2.2.1,F.2.2.2.1,F.2.2.2.2.1,?_⟩
+  change (execWords ((callerScalarGuardWords.drop 1).take 8) a).pc = _
+  rw [F.2.2.2.2.2]
+  change s.pc+4#64+32#64 = _
+  bv_omega
+
+#print axioms caller_w_loaded_frame
+
 end StereoApprox.Canonical
