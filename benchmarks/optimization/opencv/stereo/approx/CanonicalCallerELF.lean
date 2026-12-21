@@ -52,6 +52,8 @@ def callerXScalarWords : List (BitVec 32) := [0x1e230101, 0x1e203821, 0xbc287a61
 
 def callerYSetupWords : List (BitVec 32) := [0x1e230380, 0xa94627ea, 0x9b1c2542, 0x1e220101, 0x1e280821, 0x1e212800]
 
+def callerModeWords : List (BitVec 32) := [0x71000b5f,0xf9002fe2,0x3d8023e0,0x540001a1]
+
 def callerCallWords : List (BitVec 32) := [
   0x52a88f48, 0x1e270101, 0xaa1303e0, 0xaa1703e1, 0xf9402be8, 0xd63f0100
 ]
