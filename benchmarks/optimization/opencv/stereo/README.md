@@ -1,5 +1,7 @@
 # CPU stereo vision optimization (AArch64)
 
+[日本語](README.ja.md)
+
 ## Application and pipeline
 
 The motivating open-source reference is [ros2_inference_stereo](https://github.com/slgrobotics/ros2_inference_stereo), a Raspberry Pi 5 ROS 2 perception node using OpenCV StereoSGBM, sparse depth extraction, point-cloud publishing and a separate object detection loop. This pilot isolates OpenCV's disparity estimation and 3D reprojection at a higher, 5 MP resolution. Camera capture, rectification, ROS publishing and YOLO inference are outside the measured stages.
