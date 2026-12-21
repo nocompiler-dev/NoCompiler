@@ -69,4 +69,33 @@ theorem standard_row_phase (width height : Fin 2593) (y : Fin 2592) (m : Fin 655
   have H := exact_phase_join standardVectorBase scalarOutBase 6 3 g n _ _ _ _ _ V S hm hb (by have := width.isLt; omega)
   exact ⟨fun j hj => H.1 j (by omega),fun p hp => H.2 p (by omega)⟩
 
+/-- Reference mixed row composition with the measured transition itself,
+deriving both memory and output adjacency from the vector entry. -/
+theorem standard_mixed_row_phase (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (g n : Nat) (s : Arm64.State)
+    (hg : 0<g) (hn : 0<n) (hs : 2*g+n=width.val)
+    (h : StandardVectorSuffix width height y m src 0 g s)
+    (hbase : s.regs.read 27=standardVectorBase s)
+    (hwidth : s.regs.read 28=BitVec.ofNat 64 width.val)
+    (hr : s.mem.canRead (s.sp+96#64) 8=true)
+    (hc : s.mem.read64 (s.sp+96#64)=BitVec.ofNat 64 (2*g))
+    (sep : ∀ i<8, 24*g≤(s.sp+96#64+BitVec.ofNat 64 i-standardVectorBase s).toNat)
+    (tail : StandardScalarSuffix width height y m src (2*g) n
+      (execWords (standardVectorExitWords ++ standardScalarEntryWords.drop 1)
+        (runN standardVectorStep g s))) :
+    let c := execWords (standardVectorExitWords ++ standardScalarEntryWords.drop 1)
+      (runN standardVectorStep g s)
+    let f := runN standardScalarStep n c
+    (∀ j<3*width.val, f.mem.read32 (standardVectorBase s+BitVec.ofNat 64 (4*j)) =
+      rowWord width height y m src 0 j) ∧
+    (∀ p, 12*width.val≤(p-standardVectorBase s).toNat → f.mem.read8 p=s.mem.read8 p) ∧
+    f.pc=0x15826c#64 := by
+  let c := execWords (standardVectorExitWords ++ standardScalarEntryWords.drop 1)
+      (runN standardVectorStep g s)
+  have D := standard_vector_scalar_dispatch width height y m src g n s hg hn hs h hbase hwidth hr hc sep
+  have V := standard_vector_suffix_admitted width height y m src 0 g s (by omega) h
+  have S := standard_scalar_suffix_admitted width height y m src (2*g) n c hs tail
+  have F := standard_row_phase width height y m src g n s c hs V S D.2.1 D.2.2.2
+  exact ⟨F.1,F.2,standard_scalar_phase_exit width height y m src (2*g) n c hn hs S⟩
+
 end StereoApprox.Canonical
