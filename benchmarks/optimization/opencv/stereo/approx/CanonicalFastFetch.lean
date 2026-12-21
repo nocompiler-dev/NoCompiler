@@ -143,4 +143,57 @@ theorem fast_vector_iteration_reach (s : Arm64.State)
       (fun t => t=vectorLeft s) s :=
   fetched_trace _ _ (fast_vector_iteration_fetch s pc hr code hw hx ho sep)
 
+def FastVectorCodeSeparated (n : Nat) (s : Arm64.State) : Prop :=
+  ∀ k<n, ∀ j : Fin 23, ∀ i<4, 48≤
+    (0x105cc#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-
+      (vBase s+BitVec.ofNat 64 (48*k))).toNat
+
+/-- Fetched execution of the complete counted vector phase from a single
+data and loaded-code invariant. -/
+theorem fast_vector_suffix_reach (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (start n : Nat) (s : Arm64.State)
+    (hs : start+4*n≤width.val) (h : FastVectorSuffix width height y src m start n s)
+    (hr : s.status=.Running) (code : FastVectorCode s) (sep : FastVectorCodeSeparated n s) :
+    Core.Reach (HwStep Arm64.noSyscalls) (fun _ => True)
+      (fun t => t=runN vectorLeft n s) s := by
+  induction n generalizing start s with
+  | zero => exact .done rfl
+  | succ n ih =>
+    have H := fast_vector_suffix_head width height y src m start n s h
+    have S : ∀ j : Fin 23, ∀ i<4, 48≤
+        (0x105cc#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-s.regs.read 12).toNat := by
+      intro j i hi
+      simpa [vBase] using sep 0 (by omega) j i hi
+    have R := fast_vector_iteration_reach s h.pc hr code H.hw H.hx H.ho S
+    cases n with
+    | zero => exact R
+    | succ n =>
+      let t := vectorLeft s
+      have F := vector64_iteration_frame s h.pc (vector64_block_frame s H.hw H.hx H.ho)
+      have M := vector64_iteration_mono s H.hw H.hx H.ho
+      change Typed.MemMono s.mem t.mem at M
+      have C : FastVectorCode t := by
+        intro j
+        refine ⟨?_,?_⟩
+        · rw [← (code j).1]
+          exact read32_preserved _ _ _ (fun i hi => F.other _ (S j i hi))
+        · rw [Adequacy.canExec_congr M.1]
+          exact (code j).2
+      have O : vBase t=vBase s+48#64 := by
+        change (execWords vector64Iteration s).regs.read 12=_
+        rw [F.regs]; rfl
+      have T : FastVectorCodeSeparated (n+1) t := by
+        intro k hk j i hi
+        have E : vBase t+BitVec.ofNat 64 (48*k)=vBase s+BitVec.ofNat 64 (48*(k+1)) := by
+          rw [O,BitVec.add_assoc,Nat.mul_succ,BitVec.ofNat_add]
+          bv_omega
+        rw [E]
+        exact sep (k+1) (by omega) j i hi
+      have N := fast_vector_suffix_next width height y src m start (n+1) s (by omega) (by omega) h
+      apply Core.Reach.trans R
+      intro u hu
+      subst u
+      exact ih (start+4) t (by omega) N (F.status.trans hr) C T
+
+#print axioms fast_vector_suffix_reach
 end StereoApprox.Canonical
