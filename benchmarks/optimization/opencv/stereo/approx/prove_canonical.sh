@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../../../../.." && pwd)
+standard=${1:?usage: prove_canonical.sh /path/to/libopencv_calib3d.so /path/to/project.so}
+specialized=${2:?usage: prove_canonical.sh /path/to/libopencv_calib3d.so /path/to/project.so}
+cache=$(mktemp -d "${TMPDIR:-/tmp}/stereo-canonical-proof.XXXXXXXX")
+trap 'rm -rf "$cache"' EXIT
+python3 "$here/verify_canonical_bytes.py" "$standard" --test-mutation
+python3 "$here/verify_row_bytes.py" "$specialized" --test-mutation
+export LEAN_PATH="$cache:${ROW_LEAN_PATH:-$root/lean/.lake/build/lib/lean}"
+toolchain=$(cat "$root/lean/lean-toolchain")
+for module in ProjectionBounds RowLanes RowBody RowStore RowVector RowScalar RowScalarStore RowScalarBlock RowProgress RowLoops RowELF CanonicalELF CanonicalMath CanonicalScalar CanonicalMinimum CanonicalDot CanonicalFast CanonicalAxis; do
+    lean "+$toolchain" -o "$cache/$module.olean" "$here/$module.lean"
+done
