@@ -22,6 +22,42 @@ theorem converted_minimum (frame : List (Fin 65536)) (m : Fin 65536) (hm : IsMin
     unfold disparityValue
     grind
 
+/-- The actual binary32 conversion preserves the signed-short order. -/
+theorem disparity32_value (d : Fin 65536) :
+    fpVal fpFormat32 (disparity32 (BitVec.ofNat 16 d.val)) = some (disparityValue d) := by
+  revert d
+  native_decide
+
+theorem disparity32_order (a b : Fin 65536) :
+    fpLt fpFormat32 (disparity32 (BitVec.ofNat 16 a.val))
+      (disparity32 (BitVec.ofNat 16 b.val)) =
+      decide ((BitVec.ofNat 16 a.val).toInt < (BitVec.ofNat 16 b.val).toInt) := by
+  rw [fpLt_val _ _ _ (disparity32_value a) (disparity32_value b)]
+  apply decide_eq_decide.mpr
+  unfold disparityValue
+  constructor
+  · intro h
+    apply Rat.intCast_lt_intCast.mp
+    grind
+  · intro h
+    have H := Rat.intCast_lt_intCast.mpr h
+    grind
+
+/-- A strict-comparison reduction chooses the same source index before and
+    after exact conversion, including ties. -/
+theorem converted_minimum_fold (frame : List (Fin 65536)) (seed : Fin 65536) :
+    frame.foldl (fun m d => if fpLt fpFormat32
+      (disparity32 (BitVec.ofNat 16 d.val))
+      (disparity32 (BitVec.ofNat 16 m.val)) then d else m) seed =
+    frame.foldl (fun m d => if (BitVec.ofNat 16 d.val).toInt <
+      (BitVec.ofNat 16 m.val).toInt then d else m) seed := by
+  induction frame generalizing seed with
+  | nil => rfl
+  | cons d rest ih =>
+    simp only [List.foldl_cons]
+    simp only [disparity32_order d seed, decide_eq_true_eq]
+    exact ih _
+
 /-- Finite row and frame composition of the source-level exact pixel theorem.
 The same minimum and dimensions are supplied to both paths. This is an
 output-array theorem independent of the machine memory traversal. -/
