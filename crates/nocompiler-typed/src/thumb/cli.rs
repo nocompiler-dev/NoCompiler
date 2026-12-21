@@ -140,10 +140,16 @@ pub(crate) fn check_sources<'a>(
             })
             .collect()
     };
+    // Assumed contracts (`extern fn`, `unsafe fn`): callable, never checked here.
+    let assumed: std::collections::BTreeSet<&str> = signatures
+        .values()
+        .filter(|s| s.kind != FnKind::Safe && check::callable(s))
+        .map(|s| s.name.as_str())
+        .collect();
     let (order, blocked) = crate::checker::cfg::callee_order(
         &safe,
         dependencies,
-        |_| false,
+        |callee| assumed.contains(callee),
         crate::checker::cfg::CalleeOrder::FirstReady,
     );
     if !blocked.is_empty() {
@@ -153,7 +159,33 @@ pub(crate) fn check_sources<'a>(
         ));
     }
     let has_calls = safe.iter().any(|name| !dependencies(name).is_empty());
+    // Per checked function: its callees, when one of them is an assumed contract. Such a
+    // function is established only under its callees' contracts (`Fn.CalleesOk`).
+    let assuming: BTreeMap<String, Vec<String>> = safe
+        .iter()
+        .filter_map(|name| {
+            let callees: std::collections::BTreeSet<String> =
+                dependencies(name).into_iter().collect();
+            callees
+                .iter()
+                .any(|c| assumed.contains(c.as_str()))
+                .then(|| (name.to_string(), callees.into_iter().collect()))
+        })
+        .collect();
+    let called_assumed: std::collections::BTreeSet<&str> = safe
+        .iter()
+        .flat_map(|name| dependencies(name))
+        .filter_map(|c| assumed.get(c.as_str()).copied())
+        .collect();
     if image.is_some() {
+        for sig in called_assumed.iter().map(|name| &signatures[*name]) {
+            let _ = writeln!(
+                out,
+                "def sig_{} : NoCompiler.Typed.Sig := {}",
+                sig.name,
+                lean_sig(sig)
+            );
+        }
         for sig in safe.iter().map(|name| &signatures[*name]) {
             let _ = writeln!(
                 out,
@@ -305,7 +337,9 @@ pub(crate) fn check_sources<'a>(
         return fail("no safe Thumb functions have a signature".into());
     }
     if image.is_some() {
-        let linked_program = has_calls || args.certs;
+        // A closed program needs every callee checked in it: with an assumed callee each
+        // function is checked on its own, under its callees' contracts.
+        let linked_program = (has_calls || args.certs) && assuming.is_empty();
         if linked_program {
             let functions = order
                 .iter()
@@ -313,10 +347,16 @@ pub(crate) fn check_sources<'a>(
                 .collect::<Vec<_>>();
             let _ = writeln!(out, "def program : List Fn := [{}]", functions.join(", "));
         }
-        return crate::cli::check_thumb_lean(file, &out, args, linked_program);
+        return crate::cli::check_thumb_lean(file, &out, args, linked_program, &assuming);
     }
     for name in checked {
-        println!("{name}: checked (Thumb assembly)");
+        match assuming.get(name.as_str()) {
+            Some(callees) => println!(
+                "{name}: checked (Thumb assembly, assuming the contracts of {})",
+                callees.join(", ")
+            ),
+            None => println!("{name}: checked (Thumb assembly)"),
+        }
     }
     ExitCode::SUCCESS
 }

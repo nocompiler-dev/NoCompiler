@@ -79,7 +79,7 @@ RV64 is the most complete target; AArch64 and Thumb-2 accept fewer functions.
 | --- | --- | --- | --- |
 | `riscv64` | freestanding RV64IMA, LP64 | up to 8 integer/pointer (`a0`–`a7`) | Rust built without compressed instructions |
 | `aarch64` | freestanding AAPCS64, general registers only | up to 8 integer/pointer (`x0`–`x7`) | Rust built without NEON/FP |
-| `thumb` | freestanding ARMv7E-M, AAPCS32, Cortex-M4 soft-float | up to 4 integer/pointer (`r0`–`r3`) | a `bl` callee must be a safe Thumb function; borrows without fields or heap transfers |
+| `thumb` | freestanding ARMv7E-M, AAPCS32, Cortex-M4 soft-float | up to 4 integer/pointer (`r0`–`r3`) | a `bl` callee must be a safe Thumb function or have an `--extern-contracts` contract (`proved_assuming`); borrows without fields or heap transfers |
 
 ## 5. C and C++
 

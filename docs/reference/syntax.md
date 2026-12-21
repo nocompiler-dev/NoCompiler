@@ -203,7 +203,7 @@ factor   ::= NUM ['^' NUM] | NAME | '@' SYMBOL | '(' expr ')' | '-' factor
 ### 7.3 Thumb-2 (ARMv7E-M, experimental)
 
 - Registers in annotations: `r0`–`r12` (`ip`), `sp`, `lr`.
-- Supported: affine scalar arithmetic, scalar loads and stores, aligned immediate `sp` adjustments, direct `bl` calls to safe functions of the checked file group, and loops with an `inv` and a `decreases` measure.
+- Supported: affine scalar arithmetic, scalar loads and stores, aligned immediate `sp` adjustments, direct `bl` calls to safe functions of the checked file group or to assumed `extern fn`/`unsafe fn` contracts (the caller is then checked under them: `checked (…, assuming the contracts of …)`, and with `--prove` its theorem takes them as the hypothesis `Fn.CalleesOk`, ledger status `proved_assuming`), and loops with an `inv` and a `decreases` measure.
 - Around a call, save and restore `lr` explicitly: a 4-byte slot in an 8-byte aligned frame, or `push {r4, lr}` … `pop {r4, pc}`.
 - A loop may declare the capabilities it owns with `owns [ … ]` in its `inv`: clauses may use the invariant's variables and guards, e.g. `owns [phase = 0 ⇒ Buffer]`; `owns []` requires none; without `owns` the owned set is inferred at the loop entry. Borrowed regions follow the function's borrow contract.
 - Guarded byte borrows, `int` fields with checked exit values, read-only `u8` fields, transfers of whole fieldless writable heap ranges and tokens, explicit loop ownership and `partial` contracts are accepted by the Rust checker but not yet by the Lean checker (`safe check` only).

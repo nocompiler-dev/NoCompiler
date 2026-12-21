@@ -559,6 +559,18 @@ fn effect(instr: &Instr, state: &Ty, base: &[Formula]) -> Option<(u8, AddSub<u8>
         .then_some((rd, AddSub { lhs, rhs, subtract }))
 }
 
+/// A `bl` target: a checked (`fn`) function, or an assumed contract (`extern fn`, `unsafe fn`)
+/// whose body is not checked. A call of an assumed contract is sound only under that contract;
+/// the CLI reports it as an assumption.
+pub(crate) fn callable(sig: &Sig) -> bool {
+    matches!(
+        sig.kind,
+        crate::language::syntax::FnKind::Safe
+            | crate::language::syntax::FnKind::Extern
+            | crate::language::syntax::FnKind::Unsafe
+    ) && supported_signature(sig)
+}
+
 fn supported_signature(sig: &Sig) -> bool {
     !(sig.syscall
         || sig.frame.is_some()
@@ -1658,15 +1670,12 @@ pub(super) fn function(
                     Instr::Bl { target } => {
                         let callee = signatures
                             .get(target)
-                            .filter(|sig| {
-                                sig.kind == crate::language::syntax::FnKind::Safe
-                                    && supported_signature(sig)
-                            })
+                            .filter(|sig| callable(sig))
                             .ok_or_else(|| {
                                 error(
                                     Rule::CallSig,
                                     p.line,
-                                    "expected a safe Thumb callee signature",
+                                    "expected a safe, extern or unsafe Thumb callee signature",
                                 )
                             })?;
                         call(&mut state, names, callee, sig, &base, &entry_sp, p.line)?;
