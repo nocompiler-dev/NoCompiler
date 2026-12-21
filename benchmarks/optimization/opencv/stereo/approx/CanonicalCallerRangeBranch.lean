@@ -115,4 +115,19 @@ theorem caller_range_frame (s : Arm64.State) (hr : s.mem.canRead (s.regs.read 10
     change (if r=13 then _ else if r=12 then _ else if r=10 then _ else s.regs.read r) = _
     rw [ite_eq_right h13,ite_eq_right h12,ite_eq_right h10]
 
+theorem caller_range_prefix_frame (s : State) (hr : s.mem.canRead (s.regs.read 10) 2=true)
+    (j : Fin 4) :
+    let t := execWords (fallbackRangeWords.take j.val) s
+    t.mem=s.mem ∧ t.status=s.status ∧ t.pc=s.pc+BitVec.ofNat 64 (4*j.val) := by
+  have J : j.val=0 ∨ j.val=1 ∨ j.val=2 ∨ j.val=3 := by omega
+  rcases J with J|J|J|J
+  all_goals dsimp only; rw [J]
+  · exact ⟨rfl,rfl,by change s.pc=s.pc+0#64; bv_omega⟩
+  · rw [show fallbackRangeWords.take 1=[0x78c0254c] by decide,load_short s hr]
+    exact ⟨rfl,rfl,rfl⟩
+  · rw [show fallbackRangeWords.take 2=[0x78c0254c,0x5100418d] by decide,exec_cons,load_short s hr]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64=_; bv_omega⟩
+  · rw [show fallbackRangeWords.take 3=[0x78c0254c,0x5100418d,0x713fc1bf] by decide,exec_cons,load_short s hr]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64+4#64=_; bv_omega⟩
+
 end StereoApprox.Canonical
