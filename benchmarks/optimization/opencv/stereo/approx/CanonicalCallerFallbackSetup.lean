@@ -59,6 +59,17 @@ theorem caller_fallback_positive (s : Arm64.State) (pc : s.pc=0x1028eb4#64)
   change s.pc+4#64+4#64=_
   rw [pc]; decide
 
+theorem fallback_guard_status (s : State)
+    (hw : ((s.regs.read 3).truncate 32).slt 1#32=false) :
+    (execWords (callerFallbackSetupWords.take 2) s).status=s.status := by
+  let a := (s.setPState (AddWithCarry32 ((s.regs.read 3).truncate 32) (~~~1#32) true).2).advancePC
+  have E : execWords [0x54ffe56b] a=a.advancePC := by
+    change (if ConditionHolds .LT (AddWithCarry32 ((s.regs.read 3).truncate 32) (~~~1#32) true).2
+      then _ else _)=_
+    rw [cmp_one_lt,hw]; rfl
+  rw [show callerFallbackSetupWords.take 2=[0x7100047f,0x54ffe56b] by decide,exec_cons,fallback_setup_cmp,E]
+  rfl
+
 private theorem fallback_setup_min_load (s : Arm64.State)
     (hr : s.mem.canRead (s.regs.read 29+(-56#64)) 8=true) :
     execWords [0xfc5c83a0] s=(s.writeVReg64 0 (s.mem.read64 (s.regs.read 29+(-56#64)))).advancePC := by

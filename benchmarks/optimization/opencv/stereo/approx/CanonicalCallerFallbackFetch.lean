@@ -10,7 +10,7 @@ def FallbackSliceCode (s : State) (base : BitVec 64) (words : List (BitVec 32)) 
   ∀ j : Fin words.length, s.mem.read32 (base+BitVec.ofNat 64 (4*j.val))=words[j.val] ∧
     s.mem.canExec (base+BitVec.ofNat 64 (4*j.val)) 4=true
 
-private theorem fallback_slice_fetch (s : State) (base : BitVec 64) (words : List (BitVec 32))
+theorem fallback_slice_fetch (s : State) (base : BitVec 64) (words : List (BitVec 32))
     (hr : s.status=.Running) (code : FallbackSliceCode s base words)
     (decodeWords : ∀ j : Fin words.length, (Arm64.decode words[j.val]).isSome=true)
     (aligned : ∀ j : Fin words.length, (base+BitVec.ofNat 64 (4*j.val)).toNat%4=0)
@@ -79,7 +79,7 @@ theorem fallback_advance_fetch (s : State) (pc : s.pc=0x1028f30)
   · change s.pc+4#64+4#64+4#64=_
     rw [pc] <;> decide
 
-private theorem slice_code_mem (s t : State) (base : BitVec 64) (ws : List (BitVec 32))
+theorem slice_code_mem (s t : State) (base : BitVec 64) (ws : List (BitVec 32))
     (hm : t.mem=s.mem) (code : FallbackSliceCode s base ws) : FallbackSliceCode t base ws := by
   intro j
   rw [hm]
