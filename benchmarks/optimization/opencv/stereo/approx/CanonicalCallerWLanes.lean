@@ -106,4 +106,41 @@ theorem vector_minimum_mask (d m : Fin 65536)
 
 #print axioms vector_minimum_mask
 
+theorem add16_lane (s : Arm64.State) (i : Nat) (hi : i<4) :
+    lane16 ((execWords [0x0e6b8442] s).readVReg128 2) i =
+      lane16 (s.readVReg128 2) i + lane16 (s.readVReg128 11) i := by
+  change lane16 (zipSimdLanes false 16 (s.readVReg128 2) (s.readVReg128 11) (fun a b => a+b)) i = _
+  have H (a b : BitVec 128) (j : Nat) (hj : j<4) :
+      lane16 (zipSimdLanes false 16 a b (fun x y => x+y)) j = lane16 a j+lane16 b j := by
+    have J : j=0 ∨ j=1 ∨ j=2 ∨ j=3 := by omega
+    rcases J with rfl|rfl|rfl|rfl <;>
+      unfold lane16 getSimdLane <;>
+      rw [zip_eq_pack] <;>
+      unfold pack packStep <;>
+      rw [show List.range' 0 ((if false then 128 else 64)/16) = [0,1,2,3] by decide] <;>
+      simp only [List.foldl_cons,List.foldl_nil,getSimdLane,lmask] <;>
+      bv_decide
+  exact H _ _ i hi
+
+theorem cmhi16_lane (s : Arm64.State) (i : Nat) (hi : i<4) :
+    lane16 ((execWords [0x2e623582] s).readVReg128 2) i =
+      if lane16 (s.readVReg128 2) i < lane16 (s.readVReg128 12) i then ~~~0#16 else 0#16 := by
+  change lane16 (zipSimdLanes false 16 (s.readVReg128 12) (s.readVReg128 2)
+    (fun a b => if BitVec.ult b a then 0xffff#128 else 0#128)) i = _
+  have H (a b : BitVec 128) (j : Nat) (hj : j<4) :
+      lane16 (zipSimdLanes false 16 a b (fun x y => if BitVec.ult y x then 0xffff#128 else 0#128)) j =
+        if lane16 b j < lane16 a j then ~~~0#16 else 0#16 := by
+    have J : j=0 ∨ j=1 ∨ j=2 ∨ j=3 := by omega
+    rcases J with rfl|rfl|rfl|rfl <;>
+      unfold lane16 getSimdLane <;>
+      rw [zip_eq_pack] <;>
+      unfold pack packStep <;>
+      rw [show List.range' 0 ((if false then 128 else 64)/16) = [0,1,2,3] by decide] <;>
+      simp only [List.foldl_cons,List.foldl_nil,getSimdLane,lmask] <;>
+      bv_decide
+  exact H _ _ i hi
+
+#print axioms add16_lane
+#print axioms cmhi16_lane
+
 end StereoApprox.Canonical
