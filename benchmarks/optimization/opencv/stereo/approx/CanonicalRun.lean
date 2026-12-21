@@ -80,6 +80,21 @@ def StandardScalarAdmitted (width height : Fin 2593) (y : Fin 2592) (m : Fin 655
       s.pc = 0x1581c0#64 ∧ s.regs.read 28 = BitVec.ofNat 64 width.val ∧
       StandardScalarAdmitted width height y m src (start+1) n (standardScalarStep s)
 
+/-- A reference scalar suffix retains canonical Q and the converted disparity
+row, with byte separation between all remaining source and output pixels. -/
+structure StandardScalarSuffix (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State) : Prop where
+  head : ∀ hx : start<2592, StandardScalarHead s width height ⟨start,hx⟩ y (src start) m
+  pc : s.pc=0x1581c0
+  count : s.regs.read 28=BitVec.ofNat 64 width.val
+  source : ∀ j<n, s.mem.read32 (scalarInputAddr s+BitVec.ofNat 64 (4*j))=
+    disparity32 (BitVec.ofNat 16 (src (start+j)).val)
+  reads : ∀ j<n, s.mem.canRead (scalarInputAddr s+BitVec.ofNat 64 (4*j)) 4=true
+  writes : ∀ j<n, ∀ k<3, s.mem.canWrite (scalarOutBase s+BitVec.ofNat 64 (12*j+4*k)) 4=true
+  separate : ∀ j<n, ∀ k<n, ∀ i<4,
+    12 ≤ (scalarInputAddr s+BitVec.ofNat 64 (4*j)+BitVec.ofNat 64 i-
+      (scalarOutBase s+BitVec.ofNat 64 (12*k))).toNat
+
 theorem scalar_exact_trace (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
     (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State)
     (h : StandardScalarAdmitted width height y m src start n s) :
