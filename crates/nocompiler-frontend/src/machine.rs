@@ -549,6 +549,8 @@ impl MachineFunc {
         let reachable: BTreeSet<usize> = self.reverse_postorder.iter().copied().collect();
         let mut successors = vec![vec![]; preds.len()];
         for &node in &reachable {
+            // Unreachable code (e.g. repeated inline-asm `b .` after the first) is no input.
+            preds[node].retain(|p| reachable.contains(p));
             if let Some((latches, _)) = loops.get(&node) {
                 preds[node].retain(|p| !latches.contains(p));
             }

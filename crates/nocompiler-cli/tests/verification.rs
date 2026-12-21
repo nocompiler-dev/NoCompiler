@@ -1406,6 +1406,10 @@ fn thumb_compile_noreturn() {
          }\n\
          #define STATUS (*(volatile unsigned *)0xE000E010UL)\n\
          void wait_ready(void) { while ((STATUS & 0x10000u) == 0u) { } }\n\
+         __attribute__((noinline)) void fih_panic_loop(void) {\n\
+           __asm volatile (\"b fih_panic_loop\");\n\
+           __asm volatile (\"b fih_panic_loop\");\n\
+         }\n\
          ",
     )
     .unwrap();
@@ -1432,6 +1436,8 @@ fn thumb_compile_noreturn() {
             "system_reset",
             "--function",
             "wait_ready",
+            "--function",
+            "fih_panic_loop",
             "-o",
             &out,
             "--lean-dir",
@@ -1441,7 +1447,14 @@ fn thumb_compile_noreturn() {
         0,
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
-    for name in ["Error_Handler", "checked_add", "system_reset", "wait_ready"] {
+    // MCUboot's `fih_panic_loop`: inline `b` to its own entry, repeated (unreachable copies).
+    for name in [
+        "Error_Handler",
+        "checked_add",
+        "system_reset",
+        "wait_ready",
+        "fih_panic_loop",
+    ] {
         assert!(
             stdout.contains(&format!("{name}: checked (lean)")),
             "{name}: {stdout}"
