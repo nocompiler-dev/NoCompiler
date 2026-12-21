@@ -1,5 +1,6 @@
 import CanonicalCallerELF
 import RowBody
+import CanonicalAxis
 
 namespace StereoApprox.Canonical
 open Arm64 NoCompiler.ISA.AArch64 StereoApprox.Row
@@ -47,4 +48,84 @@ theorem caller_kernel_call (s : Arm64.State)
   rw [hpc]; decide
 
 #print axioms caller_kernel_call
+private theorem y_center_neg : ∀ height : Fin 2593, 0<height.val →
+    fpMul32 (evalIntToFp32_32 false (-BitVec.ofNat 32 height.val)) 0x3f000000 =
+      fpNeg32 (center32 height.val) := by native_decide
+
+private theorem y_center_class : ∀ height : Fin 2593,
+    ∀ q : Bool, fpFormat32.unpackFp (center32 height.val) ≠ .nan q := by native_decide
+
+private theorem y_index_class : ∀ row : Fin 2592,
+    ∀ q : Bool, fpFormat32.unpackFp (evalIntToFp32_32 true (BitVec.ofNat 32 row.val)) ≠ .nan q := by native_decide
+
+private theorem y_zero_height : ∀ row : Fin 2592,
+    fpAdd32 (evalIntToFp32_32 true (BitVec.ofNat 32 row.val))
+      (fpMul32 (evalIntToFp32_32 false 0#32) 0x3f000000) = axis32 0 row.val := by native_decide
+
+theorem caller_y_exact (height : Fin 2593) (row : Fin 2592) :
+    fpAdd32 (evalIntToFp32_32 true (BitVec.ofNat 32 row.val))
+      (fpMul32 (evalIntToFp32_32 false (-BitVec.ofNat 32 height.val)) 0x3f000000) =
+      axis32 height.val row.val := by
+  by_cases h : 0<height.val
+  · rw [y_center_neg height h]
+    unfold axis32 fpAdd32 fpSub32 fpSub fpNeg32
+    have H : processNaNs2 fpFormat32 (evalIntToFp32_32 true (BitVec.ofNat 32 row.val)) (center32 height.val) = none := by
+      unfold processNaNs2
+      split <;> try rfl
+      all_goals
+        exfalso
+        first
+        | apply y_index_class row; assumption
+        | apply y_center_class height; assumption
+    rw [H]
+  · have E : height.val=0 := by omega
+    rw [E]
+    exact y_zero_height row
+
+theorem caller_y_setup (s : Arm64.State)
+    (height : Fin 2593) (row : Fin 2592)
+    (hpc : s.pc=0x1028cd0)
+    (ha : checkAddrSPAligned s (.Offset .sp 96#64)=true)
+    (h0 : s.mem.canRead (s.readReg64 .sp+96#64) 8=true)
+    (h1 : s.mem.canRead (s.readReg64 .sp+104#64) 8=true)
+    (hy : (s.regs.read 28).truncate 32=BitVec.ofNat 32 row.val)
+    (hh : (s.regs.read 8).truncate 32= -BitVec.ofNat 32 height.val)
+    (hc : s.readVReg32 8=0x3f000000#32) :
+    let t := execWords callerYSetupWords s
+    t.readVReg32 0=axis32 height.val row.val ∧
+    t.regs.read 2=s.mem.read64 (s.readReg64 .sp+104#64)+
+      s.mem.read64 (s.readReg64 .sp+96#64)*s.regs.read 28 ∧
+    t.mem=s.mem ∧ t.status=s.status ∧ t.pc=0x1028ce8 := by
+  let a := execWords [0x1e230380] s
+  have L (q : Arm64.State)
+    (ha' : checkAddrSPAligned q (.Offset .sp 96#64)=true)
+    (h0' : q.mem.canRead (q.readReg64 .sp+96#64) 8=true)
+    (h1' : q.mem.canRead (q.readReg64 .sp+104#64) 8=true) :
+      execWords [0xa94627ea] q =
+        ((q.writeReg64 (.gpr 10) (q.mem.read64 (q.readReg64 .sp+96#64))).writeReg64
+          (.gpr 9) (q.mem.read64 (q.readReg64 .sp+104#64))).advancePC := by
+    change execLdp .W64 false (.gpr 10) (.gpr 9) (.Offset .sp 96#64) q=_
+    unfold execLdp
+    rw [ha']
+    simp only [Bool.not_true,Bool.false_eq_true,ite_false]
+    change (if !(q.mem.canRead (q.readReg64 .sp+96#64) 8 &&
+      q.mem.canRead (q.readReg64 .sp+96#64+8#64) 8) then _ else _) = _
+    rw [show ∀ a : BitVec 64, a+96#64+8#64=a+104#64 by intro a; bv_omega,h0',h1']
+    simp only [Bool.and_self,Bool.not_true,Bool.false_eq_true,ite_false]
+    change ((q.writeReg64 (.gpr 10) (q.mem.read64 (q.readReg64 .sp+96#64))).writeReg64
+      (.gpr 9) (q.mem.read64 (q.readReg64 .sp+96#64+8#64))).advancePC = _
+    rw [show ∀ a : BitVec 64, a+96#64+8#64=a+104#64 by intro a; bv_omega]
+  dsimp only
+  rw [show callerYSetupWords=[0x1e230380,0xa94627ea,0x9b1c2542,0x1e220101,0x1e280821,0x1e212800] by decide,
+    exec_cons,exec_cons,L a ha h0 h1]
+  refine ⟨?_,rfl,rfl,rfl,?_⟩
+  · change ((fpAdd32 ((evalIntToFp32_32 true ((s.regs.read 28).truncate 32)).zeroExtend 128 |>.truncate 32)
+      ((fpMul32 ((evalIntToFp32_32 false ((s.regs.read 8).truncate 32)).zeroExtend 128 |>.truncate 32) (s.readVReg32 8)).zeroExtend 128 |>.truncate 32)).zeroExtend 128 |>.truncate 32) = _
+    simp only [show ∀ v : BitVec 32, (v.zeroExtend 128).truncate 32=v by intro v; simp]
+    rw [hy,hh,hc]
+    exact caller_y_exact height row
+  · change s.pc+4#64+4#64+4#64+4#64+4#64+4#64=_
+    rw [hpc]; decide
+
+#print axioms caller_y_setup
 end StereoApprox.Canonical

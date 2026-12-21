@@ -26,6 +26,8 @@ def callerScalarSetupWords : List (BitVec 32) := [
   0xd503201f, 0xd503201f, 0xd503201f, 0xd503201f
 ]
 
+def callerYSetupWords : List (BitVec 32) := [0x1e230380, 0xa94627ea, 0x9b1c2542, 0x1e220101, 0x1e280821, 0x1e212800]
+
 def callerCallWords : List (BitVec 32) := [
   0x52a88f48, 0x1e270101, 0xaa1303e0, 0xaa1703e1, 0xf9402be8, 0xd63f0100
 ]
