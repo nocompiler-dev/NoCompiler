@@ -1,5 +1,6 @@
 import CanonicalVectorLanes
 import RowBody
+import CanonicalVectorFrame
 
 namespace StereoApprox.Canonical
 open Arm64 NoCompiler.ISA.AArch64 StereoApprox.Row
@@ -208,5 +209,56 @@ theorem vector_translation_load (s : Arm64.State)
   change (if !(s.mem.canRead (s.sp+160#64) 16 && s.mem.canRead (s.sp+176#64) 16) then _ else _) = _
   simp only [ha,hb,Bool.and_self,Bool.not_true,Bool.false_eq_true,ite_false]
   rfl
+
+def dotPrefixPairs : List (BitVec 32 × BitVec 5) := [
+  (0x6f00e40f,15), (0x6f00e40a,10), (0x6f00e40b,11), (0x0e6179ce,14), (0x6f00e409,9), (0x4fd511a9,9), (0x4fc111af,15), (0x4fd613e9,9), (0x4fd711c9,9), (0x4fc511aa,10)]
+
+theorem dotPrefixFrame (s : Arm64.State) : RegisterFrame s (execWords vectorDotPrefixWords s) (dotPrefixPairs.map Prod.snd) 40 := by
+  have H := register_frame_seq dotPrefixPairs s (by
+    intro w hw a
+    simp only [dotPrefixPairs,List.mem_cons,List.not_mem_nil,or_false] at hw
+    rcases hw with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · rw [effect_6f00e40f]; exact register_write_frame_no_flags _ _ _
+    · rw [effect_6f00e40a]; exact register_write_frame_no_flags _ _ _
+    · rw [effect_6f00e40b]; exact register_write_frame_no_flags _ _ _
+    · rw [effect_0e6179ce]; exact register_write_frame _ _ _ _
+    · rw [effect_6f00e409]; exact register_write_frame_no_flags _ _ _
+    · rw [effect_4fd511a9]; exact register_write_frame _ _ _ _
+    · rw [effect_4fc111af]; exact register_write_frame _ _ _ _
+    · rw [effect_4fd613e9]; exact register_write_frame _ _ _ _
+    · rw [effect_4fd711c9]; exact register_write_frame _ _ _ _
+    · rw [effect_4fc511aa]; exact register_write_frame _ _ _ _
+    )
+  rw [show dotPrefixPairs.map Prod.fst = vectorDotPrefixWords by decide] at H
+  exact H
+
+def dotSuffixPairs : List (BitVec 32 × BitVec 5) := [
+  (0x4e69d769,9), (0x4fc213ef,15), (0x4fd111ab,11), (0x6f03f60d,13), (0x4fd213eb,11), (0x6e69fda9,9), (0x4fc613ea,10), (0x4fd311cb,11), (0x4e6bd74b,11), (0x4fc711ca,10), (0x4e6ad7aa,10), (0x0e61696b,11), (0x4fc311cf,15), (0x4e6fd7cd,13), (0x0e6169ad,13), (0x0e61694a,10), (0x0e61796b,11)]
+
+theorem dotSuffixFrame (s : Arm64.State) : RegisterFrame s (execWords vectorDotSuffixWords s) (dotSuffixPairs.map Prod.snd) 68 := by
+  have H := register_frame_seq dotSuffixPairs s (by
+    intro w hw a
+    simp only [dotSuffixPairs,List.mem_cons,List.not_mem_nil,or_false] at hw
+    rcases hw with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · rw [effect_4e69d769]; exact register_write_frame _ _ _ _
+    · rw [effect_4fc213ef]; exact register_write_frame _ _ _ _
+    · rw [effect_4fd111ab]; exact register_write_frame _ _ _ _
+    · rw [effect_6f03f60d]; exact register_write_frame_no_flags _ _ _
+    · rw [effect_4fd213eb]; exact register_write_frame _ _ _ _
+    · rw [effect_6e69fda9]; exact register_write_frame _ _ _ _
+    · rw [effect_4fc613ea]; exact register_write_frame _ _ _ _
+    · rw [effect_4fd311cb]; exact register_write_frame _ _ _ _
+    · rw [effect_4e6bd74b]; exact register_write_frame _ _ _ _
+    · rw [effect_4fc711ca]; exact register_write_frame _ _ _ _
+    · rw [effect_4e6ad7aa]; exact register_write_frame _ _ _ _
+    · rw [effect_0e61696b]; exact register_write_frame _ _ _ _
+    · rw [effect_4fc311cf]; exact register_write_frame _ _ _ _
+    · rw [effect_4e6fd7cd]; exact register_write_frame _ _ _ _
+    · rw [effect_0e6169ad]; exact register_write_frame _ _ _ _
+    · rw [effect_0e61694a]; exact register_write_frame _ _ _ _
+    · rw [effect_0e61796b]; exact register_write_frame _ _ _ _
+    )
+  rw [show dotSuffixPairs.map Prod.fst = vectorDotSuffixWords by decide] at H
+  exact H
 
 end StereoApprox.Canonical

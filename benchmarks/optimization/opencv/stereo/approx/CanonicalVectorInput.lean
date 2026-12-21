@@ -54,6 +54,20 @@ theorem vector_input_effect (s : Arm64.State) (h : s.mem.canRead (s.regs.read 10
   · exact ⟨rfl,rfl,rfl,rfl,rfl⟩
   · exact h
 
+theorem vector_input_frame (s : Arm64.State) (h : s.mem.canRead (s.regs.read 10) 8 = true) :
+    let t := execWords vectorInputWords s
+    t.sp = s.sp ∧ t.pc = s.pc+12#64 ∧
+    (∀ j : BitVec 5, j ≠ 13 → j ≠ 14 → t.readVReg128 j = s.readVReg128 j) := by
+  dsimp only
+  rw [show vectorInputWords = [0x2f20a58d,0x6e61d9ad,0xfc40854e] by decide,
+    exec_cons,widen_indices,exec_cons,convert_indices,load_disparities]
+  · refine ⟨rfl,?_,?_⟩
+    · change s.pc+4#64+4#64+4#64 = _; bv_omega
+    · intro j h13 h14
+      simp only [State.advancePC,State.orFpsr,State.writeReg64,State.writeVReg64,State.writeVReg128,
+        State.readVReg128,VRegFile.write,VRegFile.read,h13,h14,ite_false]
+  · exact h
+
 /-- The actual conversion preserves the correspondence between the two
 32-bit index lanes and the binary64 index values. -/
 theorem vector_index_lane (v : BitVec 128) (i : Nat) (hi : i < 2) :
