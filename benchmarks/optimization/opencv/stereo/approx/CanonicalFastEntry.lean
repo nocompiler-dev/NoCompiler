@@ -324,4 +324,39 @@ theorem fast_vector_only_row_exact (width height : Fin 2593) (y : Fin 2592)
     exact (F.other p (by rw [B]; exact (by omega : 4*12*g ≤ (p-s.regs.read 2).toNat))).trans
       (congrArg (fun mem : Memory => mem.read8 p) (row_entry64_mem g s))
 
+theorem fast_scalar_short_row (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (s : Arm64.State)
+    (h : FastKernelEntry width height y src m s) (hg : width.val/4=0) (hn : 0<width.val%4) :
+    FastScalarSuffix width height y src m (4*(width.val/4)) (width.val%4)
+      (rowTransition64 (width.val/4) (width.val%4)
+        (runN vectorLeft (width.val/4) (rowEntry64 (width.val/4) s))) := by
+  let a := rowEntry64 0 s
+  have R := row_entry64_short_regs s
+  have D := row64_width_dispatch width (by omega)
+  have P := row_entry64_pc 0 s h.pc (by rw [h.count]; exact D.1)
+    (by rw [h.count,D.2,hg])
+  have M := row_entry64_mem 0 s
+  have N : ((BitVec.ofNat 32 width.val).zeroExtend 64)=BitVec.ofNat 64 width.val := by
+    apply BitVec.eq_of_toNat_eq
+    have hw := width.isLt
+    simp [Nat.mod_eq_of_lt (show width.val<2^32 by omega)]
+  apply fast_scalar_from_exit width height y src m s h hn
+  · rw [hg]
+    simp only [runN]
+    change a.pc=_ ∧ _
+    refine ⟨P,row_entry64_original_ptrs 0 s 0 (by decide),
+      row_entry64_original_ptrs 0 s 1 (by decide),row_entry64_original_ptrs 0 s 2 (by decide),
+      ?_,R.2.1,?_,?_,?_⟩
+    · rw [R.1,h.count,N]
+    · rw [R.2.2.1,h.y]
+    · rw [R.2.2.2,h.z]
+    · rw [M]; exact NoCompiler.ISA.AArch64.Typed.MemMono.refl _
+  · rw [hg]
+    change (∀ j<width.val, a.mem.read32 _=_) ∧ _
+    refine ⟨?_,?_⟩
+    · intro j hj; rw [M]; exact h.x j hj
+    · intro j hj
+      change a.mem.read32 _=_
+      rw [M]; exact h.w j hj
+
 end StereoApprox.Canonical
