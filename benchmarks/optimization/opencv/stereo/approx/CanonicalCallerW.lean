@@ -426,4 +426,55 @@ theorem caller_w_stored_frame (s : Arm64.State)
 
 #print axioms caller_w_stored_frame
 
+/-- One complete iteration of the actual scalar denominator loop. -/
+theorem caller_w_iteration (s : Arm64.State) (d m : Fin 65536)
+    (pc : s.pc = 0x1028ca0)
+    (hp : s.mem.canRead (s.regs.read 11) 2=true)
+    (hd : s.mem.readSized .H16 true (s.regs.read 11) = (BitVec.ofNat 16 d.val).signExtend 64)
+    (hm : s.readVReg64 0 = signedDisparity64 (BitVec.ofNat 16 m.val))
+    (hc : s.readVReg32 9 = 0x3f200000)
+    (hr : (s.regs.read 20).truncate 32 = 4081#32)
+    (hh : s.readVReg32 10 = 0x41200000)
+    (ho : s.mem.canWrite (s.regs.read 12) 4=true) :
+    let t := execWords callerScalarGuardWords s
+    t.mem = s.mem.write32 (s.regs.read 12) (fastPreW (BitVec.ofNat 16 d.val) (BitVec.ofNat 16 m.val)) ∧
+    t.regs.read 11 = s.regs.read 11+2#64 ∧
+    t.regs.read 12 = s.regs.read 12+4#64 ∧
+    t.status = s.status ∧ t.regs.read 9 = s.regs.read 9-1#64 ∧
+    t.regs.read 20 = s.regs.read 20 ∧
+    t.readVReg64 0 = s.readVReg64 0 ∧
+    t.readVReg32 9 = s.readVReg32 9 ∧
+    t.readVReg32 10 = s.readVReg32 10 ∧
+    t.pc = (if s.regs.read 9=1 then 0x1028cd0 else 0x1028ca0) := by
+  let a := execWords (callerScalarGuardWords.take 10) s
+  have S := caller_w_stored s d m hp hd hm hc hr hh ho
+  have F := caller_w_stored_frame s hp ho
+  have P : a.pc = 0x1028cc8 := by
+    change (execWords (callerScalarGuardWords.take 10) s).pc = _
+    rw [F.2.2.2.2.2,pc]
+    decide
+  have A := caller_w_advance a P
+  have E : execWords callerScalarGuardWords s = execWords callerWAdvanceWords a := by
+    unfold a
+    unfold execWords callerWAdvanceWords
+    rw [← List.foldl_append,List.take_append_drop]
+  dsimp only
+  rw [E]
+  refine ⟨A.2.1.trans S.1,
+    (A.2.2.2.1 11 (by decide)).trans S.2.1,
+    (A.2.2.2.1 12 (by decide)).trans S.2.2.1,
+    A.2.2.1.trans S.2.2.2, ?_,
+    (A.2.2.2.1 20 (by decide)).trans F.2.1,
+    (congrArg (fun v : BitVec 128 => v.truncate 64) (A.2.2.2.2.1 0)).trans F.2.2.1,
+    (congrArg (fun v : BitVec 128 => v.truncate 32) (A.2.2.2.2.1 9)).trans F.2.2.2.1,
+    (congrArg (fun v : BitVec 128 => v.truncate 32) (A.2.2.2.2.1 10)).trans F.2.2.2.2.1,?_⟩
+  · rw [A.1]
+    change (execWords (callerScalarGuardWords.take 10) s).regs.read 9 - 1#64 = _
+    rw [F.1]
+  · rw [A.2.2.2.2.2]
+    change (if (execWords (callerScalarGuardWords.take 10) s).regs.read 9=1 then _ else _) = _
+    rw [F.1]
+
+#print axioms caller_w_iteration
+
 end StereoApprox.Canonical
