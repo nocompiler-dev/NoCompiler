@@ -1,5 +1,21 @@
 # CPU stereo vision optimization (AArch64)
 
+## Application and pipeline
+
+The motivating open-source reference is [ros2_inference_stereo](https://github.com/slgrobotics/ros2_inference_stereo), a Raspberry Pi 5 ROS 2 perception node using OpenCV StereoSGBM, sparse depth extraction, point-cloud publishing and a separate object detection loop. This pilot isolates OpenCV's disparity estimation and 3D reprojection at a higher, 5 MP resolution. Camera capture, rectification, ROS publishing and YOLO inference are outside the measured stages.
+
+```mermaid
+flowchart LR
+    A[Stereo images] --> B[Rectification]
+    B --> C[Matching cost]
+    C --> D[Path aggregation]
+    D --> E[Disparity selection and filtering]
+    E --> F[3D reprojection]
+    F --> G[Point cloud]
+```
+
+Path aggregation accounts for approximately 58% of native SGBM 3WAY disparity computation. BT matching cost accounts for 18%, and raw matching cost for 13%. StereoBM uses a different, local block-matching algorithm and is evaluated against its own baseline.
+
 ## Results
 
 **Up to 1.38× full-frame speedup with exact FP64 specialization, 1.66× with approximate SGBM, and 2.10× with approximate StereoBM.**
@@ -44,22 +60,6 @@ The exact FP64 conditional result was tested against OpenCV on 14,850,558 XYZ co
 | 3D projection | Specialize the calibrated Q matrix and share a reciprocal, retaining FP64 | Use FP32 intermediates with a proved conditional error bound |
 
 FP64 projection specialization is the strongest measured exact pipeline improvement. The SGBM quantization experiment has an integrated three-path cost bound of 2445, but the real-image stress test changes 8.22–8.93% of validity classifications. Small instruction savings also do not imply equivalent elapsed-time gains.
-
-## Application and pipeline
-
-The motivating open-source reference is [ros2_inference_stereo](https://github.com/slgrobotics/ros2_inference_stereo), a Raspberry Pi 5 ROS 2 perception node using OpenCV StereoSGBM, sparse depth extraction, point-cloud publishing and a separate object detection loop. This pilot isolates OpenCV's disparity estimation and 3D reprojection at a higher, 5 MP resolution. Camera capture, rectification, ROS publishing and YOLO inference are outside the measured stages.
-
-```mermaid
-flowchart LR
-    A[Stereo images] --> B[Rectification]
-    B --> C[Matching cost]
-    C --> D[Path aggregation]
-    D --> E[Disparity selection and filtering]
-    E --> F[3D reprojection]
-    F --> G[Point cloud]
-```
-
-Path aggregation accounts for approximately 58% of native SGBM 3WAY disparity computation. BT matching cost accounts for 18%, and raw matching cost for 13%. StereoBM uses a different, local block-matching algorithm and is evaluated against its own baseline.
 
 ## Details and reproduction
 
