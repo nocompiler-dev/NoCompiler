@@ -119,4 +119,11 @@ theorem fast_vector_tail_memory (width height : Fin 2593) (y : Fin 2592)
   exact ⟨fun j hj => (preserve 0 (by decide) j hj).trans (h.x j hj),
     fun j hj => (preserve 1 (by decide) j hj).trans (h.w j hj)⟩
 
+theorem row64_tail_offsets : ∀ w : Fin 2593,
+    ((BitVec.ofNat 64 (4*(w.val/4))).truncate 32).zeroExtend 64 * 12 =
+      BitVec.ofNat 64 (48*(w.val/4)) ∧
+    (BitVec.ofNat 64 (4*(w.val/4)) <<< 2) = BitVec.ofNat 64 (16*(w.val/4)) ∧
+    BitVec.ofNat 64 w.val-BitVec.ofNat 64 (4*(w.val/4))=BitVec.ofNat 64 (w.val%4) ∧
+    (0<w.val%4 → BitVec.ofNat 64 (4*(w.val/4))≠BitVec.ofNat 64 w.val) := by native_decide
+
 end StereoApprox.Canonical
