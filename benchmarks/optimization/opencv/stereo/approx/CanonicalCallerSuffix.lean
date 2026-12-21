@@ -71,4 +71,60 @@ theorem fallback_suffix_from_return (width height : Fin 2593) (y : Fin 2592) (m 
   · rw [r10,base]; exact H.separateSource
   · rw [r11,base]; exact H.separateX
 
+/-- The last measured fallback iteration takes the actual row-exit branch. -/
+theorem fallback_phase_exit (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (start n : Nat) (s : Arm64.State)
+    (hn : 0<n) (h : FallbackAdmitted width height y m src start n s) :
+    (runN fallbackStep n s).pc=0x1028b64#64 := by
+  induction n generalizing start s with
+  | zero => omega
+  | succ n ih =>
+    obtain ⟨hx,H,count,tail⟩ := h
+    by_cases hz : n=0
+    · subst n
+      have F := fallback_step s width height ⟨start,hx⟩ y (src start) m H
+      change (fallbackStep s).pc=_
+      rw [F.2.2,count]
+      rfl
+    · exact ih (start+1) (fallbackStep s) (by omega) tail
+
+/-- The actual BLR/RET, fallback setup and counted fallback produce the final
+XYZ words, given the return-state memory/constant contract. -/
+theorem fast_caller_fallback_exact (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (s : Arm64.State)
+    (h : FastCallerInputs width height y src m s) (hw : 0<width.val)
+    (R : FallbackReturnInputs width height y m src
+      (fastKernelReturn width.val (execWords callerCallWords s)))
+    (out : (fastKernelReturn width.val (execWords callerCallWords s)).mem.read64
+      ((fastKernelReturn width.val (execWords callerCallWords s)).sp+88#64)=s.regs.read 2) :
+    let f := runN fallbackStep width.val (callerFallbackEntry
+      (fastKernelReturn width.val (execWords callerCallWords s)))
+    (∀ j<3*width.val, f.mem.read32 (s.regs.read 2+BitVec.ofNat 64 (4*j))=
+      fastFinalWord width height y m src 0 j) ∧
+    (∀ p, 12*width.val≤(p-s.regs.read 2).toNat → f.mem.read8 p=s.mem.read8 p) ∧
+    f.pc=0x1028b64#64 := by
+  let r := fastKernelReturn width.val (execWords callerCallWords s)
+  let b := callerFallbackEntry r
+  have F := fast_caller_return_exact width height y src m s h hw
+  have I := fallback_suffix_from_return width height y m src r R
+  have E := caller_fallback_entry_effect r R.pc R.positive R.setup
+  have base : fallbackOutBase b=s.regs.read 2 := by
+    unfold fallbackOutBase
+    rw [E.2.2.1,out]
+    bv_omega
+  have mem : b.mem=r.mem := E.2.2.2.2.2.2.2.1
+  have H : FallbackSuffix width height y m src 0 width.val b := by
+    refine ⟨I,?_⟩
+    intro j hj k hk
+    rw [base,mem,show 12*j+4*k=4*(3*j+k) by omega,F.1 (3*j+k) (by omega)]
+    unfold fastPreWord
+    rw [show (3*j+k)/3=j by omega,show (3*j+k)%3=k by omega]
+  have A := fallback_suffix_admitted width height y m src 0 width.val b (by omega) H
+  have P := fallback_phase width height y m src 0 width.val b (by omega) A
+  refine ⟨?_,?_,fallback_phase_exit width height y m src 0 width.val b hw A⟩
+  · intro j hj; rw [←base]; exact P.outputs j (by omega)
+  · intro p hp
+    exact (P.other p (by rw [base]; omega)).trans
+      ((congrArg (fun m => m.read8 p) mem).trans (F.2.1 p hp))
+
 end StereoApprox.Canonical
