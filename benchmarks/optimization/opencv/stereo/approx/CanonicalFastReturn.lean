@@ -1,4 +1,5 @@
 import CanonicalFastEntry
+import RowABI
 
 namespace StereoApprox.Canonical
 open Arm64 StereoApprox.Row
@@ -134,5 +135,63 @@ theorem fast_kernel_return_mono (width height : Fin 2593) (y : Fin 2592)
   unfold fastKernelReturn
   rw [E]
   exact A.trans (B.trans (C.trans D))
+
+private theorem runN_sp (step : Arm64.State → Arm64.State)
+    (h : ∀ s, (step s).sp=s.sp) (n : Nat) (s : Arm64.State) :
+    (runN step n s).sp=s.sp := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => exact (ih (step s)).trans (h s)
+
+/-- The actual FP64 row symbol, including RET, leaves the caller SP intact. -/
+theorem fast_kernel_return_sp (width : Nat) (s : Arm64.State) :
+    (fastKernelReturn width s).sp=s.sp := by
+  let g := width/4
+  let n := width%4
+  let a := rowEntry64 g s
+  let b := runN vectorLeft g a
+  let c := rowTransition64 g n b
+  have A := row_entry64_sp g s
+  have B := runN_sp vectorLeft vector64_iteration_sp g a
+  have C := row_transition64_sp g n b
+  have D := runN_sp scalarLeft scalar64_iteration_sp n c
+  have E := row64_slice_sp (row64Words.drop 61) (runN scalarLeft n c)
+    (fun _ h => List.mem_of_mem_drop h)
+  exact E.trans (D.trans (C.trans (B.trans A)))
+
+/-- The measured FP64 kernel preserves the two live fallback constants all
+the way through its actual RET. -/
+theorem fast_kernel_return_fallback_live (width height : Fin 2593) (y : Fin 2592)
+    (src : Nat → Fin 65536) (m : Fin 65536) (s : Arm64.State)
+    (h : FastKernelEntry width height y src m s) (hw : 0<width.val)
+    (r : BitVec 5) (hr : r=13 ∨ r=14) :
+    (fastKernelReturn width.val s).readVReg64 r=s.readVReg64 r := by
+  let g := width.val/4
+  let n := width.val%4
+  let a := rowEntry64 g s
+  let b := runN vectorLeft g a
+  let c := rowTransition64 g n b
+  have A := row_entry64_fallback_live g s r hr
+  have B : b.readVReg128 r=a.readVReg128 r := by
+    by_cases hg : g=0
+    · simp only [b,hg,runN]
+    · have V := fast_vector_entry width height y src m s h (by omega : 0<width.val/4)
+      exact fast_vector_fallback_live width height y src m 0 g a (by omega) V r hr
+  have C := row_transition64_fallback_live g n b r hr
+  have D : (runN scalarLeft n c).readVReg128 r=c.readVReg128 r := by
+    by_cases hn : n=0
+    · simp only [hn,runN]
+    · have S : FastScalarSuffix width height y src m (4*g) n c := by
+        by_cases hg : g=0
+        · exact fast_scalar_short_row width height y src m s h hg (by omega)
+        · exact fast_scalar_after_vector width height y src m s h (by omega) (by omega)
+      exact fast_scalar_fallback_live width height y src m (4*g) n c (by omega) S r hr
+  have E (q : Arm64.State) : (execWords (row64Words.drop 61) q).readVReg128 r=q.readVReg128 r := by
+    rw [show row64Words.drop 61=[0xd65f03c0] by decide]
+    have J : execWords [0xd65f03c0] q=q.setPC (q.regs.read 30) := rfl
+    rw [J]; rfl
+  unfold fastKernelReturn State.readVReg64
+  rw [E]
+  exact congrArg (fun v : BitVec 128 => v.truncate 64) (D.trans (C.trans (B.trans A)))
 
 end StereoApprox.Canonical
