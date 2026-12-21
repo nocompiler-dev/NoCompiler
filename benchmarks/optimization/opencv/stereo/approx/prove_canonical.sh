@@ -10,6 +10,6 @@ python3 "$here/verify_canonical_bytes.py" "$standard" --test-mutation
 python3 "$here/verify_row_bytes.py" "$specialized" --test-mutation
 export LEAN_PATH="$cache:${ROW_LEAN_PATH:-$root/lean/.lake/build/lib/lean}"
 toolchain=$(cat "$root/lean/lean-toolchain")
-for module in ProjectionBounds RowLanes RowBody RowStore RowVector RowScalar RowScalarStore RowScalarBlock RowProgress RowLoops RowELF CanonicalELF CanonicalMath CanonicalScalar CanonicalMinimum CanonicalDot CanonicalFast CanonicalAxis; do
+for module in ProjectionBounds RowLanes RowBody RowStore RowVector RowScalar RowScalarStore RowScalarBlock RowProgress RowLoops RowELF CanonicalELF CanonicalMath CanonicalScalar CanonicalMinimum CanonicalDot CanonicalFast CanonicalAxis CanonicalInput CanonicalPixel CanonicalFrame; do
     lean "+$toolchain" -o "$cache/$module.olean" "$here/$module.lean"
 done
