@@ -1,7 +1,7 @@
 import CanonicalVectorRun
 
 namespace StereoApprox.Canonical
-open Arm64 StereoApprox.Row
+open Arm64 StereoApprox.Row NoCompiler NoCompiler.ISA.AArch64.Rel
 set_option maxHeartbeats 1000000
 set_option maxRecDepth 10000
 
@@ -166,5 +166,69 @@ theorem reference_vector_entry_effect (s : Arm64.State) (ha : s.spAligned=true)
     0x4e08073a,0x3d8027fa,0x4e08061d,0xaa1b03eb,0x4e08049e,0x4e08041f,
     0xf94033ec,0xfd4023ec] by decide,exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D,
     exec_cons,E,exec_cons,F,exec_cons,G,exec_cons,H,exec_cons,I,exec_cons,J,exec_cons,K,L]
+
+private theorem readLE_view16 (m : Memory) (a : BitVec 64) :
+    NoCompiler.readLE (view m) a 16=(m.read128 a).toNat := by
+  simp only [Memory.read128,Memory.read64,toNat_app,NoCompiler.readLE,view,one64',
+    BitVec.add_assoc,BitVec.reduceAdd,BitVec.add_zero]
+  omega
+
+private theorem reference_write128_read (m : Memory) (a : BitVec 64) (v : BitVec 128) :
+    (m.write128 a v).read128 a=v := by
+  apply BitVec.eq_of_toNat_eq
+  rw [← readLE_view16,view_write128,NoCompiler.readLE_writeLE_same _ _ _ (by decide)]
+  exact Nat.mod_eq_of_lt v.isLt
+
+private theorem reference_write128_read_other (m : Memory) (a p : BitVec 64) (v : BitVec 128)
+    (sep : ∀ i<16, 16≤(p+BitVec.ofNat 64 i-a).toNat) :
+    (m.write128 a v).read128 p=m.read128 p := by
+  apply BitVec.eq_of_toNat_eq
+  rw [← readLE_view16,← readLE_view16,view_write128,NoCompiler.Rel.readLE_writeLE_out]
+  exact sep
+
+/-- The measured scratch stores preserve every byte outside SP+[144,192). -/
+theorem reference_vector_stack_other (s : Arm64.State) (p : BitVec 64)
+    (hp : 48≤(p-(s.sp+144#64)).toNat) :
+    (referenceVectorStack s).read8 p=s.mem.read8 p := by
+  change view (referenceVectorStack s) p=view s.mem p
+  unfold referenceVectorStack
+  rw [view_write128,view_write128,view_write128,NoCompiler.writeLE_other,NoCompiler.writeLE_other,
+    NoCompiler.writeLE_other]
+  · have E : p-(s.sp+160#64)=(p-(s.sp+144#64))-16#64 := by bv_omega
+    rw [E,BitVec.toNat_sub,BitVec.toNat_ofNat]
+    have H := (p-(s.sp+144#64)).isLt
+    omega
+  · have E : p-(s.sp+176#64)=(p-(s.sp+144#64))-32#64 := by bv_omega
+    rw [E,BitVec.toNat_sub,BitVec.toNat_ofNat]
+    have H := (p-(s.sp+144#64)).isLt
+    omega
+  · omega
+
+private theorem stack_slots_separate (sp : BitVec 64) (a b : Nat)
+    (ha : a=144 ∨ a=160 ∨ a=176) (hb : b=144 ∨ b=160 ∨ b=176) (hne : a≠b) :
+    ∀ i<16, 16≤(sp+BitVec.ofNat 64 a+BitVec.ofNat 64 i-(sp+BitVec.ofNat 64 b)).toNat := by
+  intro i hi
+  have E : sp+BitVec.ofNat 64 a+BitVec.ofNat 64 i-(sp+BitVec.ofNat 64 b)=
+      BitVec.ofNat 64 a+BitVec.ofNat 64 i-BitVec.ofNat 64 b := by bv_omega
+  rw [E]
+  have haBound : a+i<2^64 := by omega
+  have hbBound : b<2^64 := by omega
+  rw [← BitVec.ofNat_add,BitVec.toNat_sub,BitVec.toNat_ofNat,BitVec.toNat_ofNat,
+    Nat.mod_eq_of_lt haBound,Nat.mod_eq_of_lt hbBound]
+  omega
+
+/-- All three broadcast stack slots read back exactly after the measured
+stores; the proof includes mutual separation of the 16-byte slots. -/
+theorem reference_vector_stack_values (s : Arm64.State) :
+    (referenceVectorStack s).read128 (s.sp+144#64)=broadcast64 (s.readVReg64 25) ∧
+    (referenceVectorStack s).read128 (s.sp+160#64)=broadcast64 (s.readVReg64 24) ∧
+    (referenceVectorStack s).read128 (s.sp+176#64)=broadcast64 (s.readVReg64 20) := by
+  unfold referenceVectorStack
+  refine ⟨reference_write128_read _ _ _,?_,?_⟩
+  · rw [reference_write128_read_other _ _ _ _ (stack_slots_separate s.sp 160 144 (by decide) (by decide) (by decide)),
+      reference_write128_read_other _ _ _ _ (stack_slots_separate s.sp 160 176 (by decide) (by decide) (by decide)),
+      reference_write128_read]
+  · rw [reference_write128_read_other _ _ _ _ (stack_slots_separate s.sp 176 144 (by decide) (by decide) (by decide)),
+      reference_write128_read]
 
 end StereoApprox.Canonical
