@@ -8,21 +8,22 @@ set_option maxRecDepth 10000
 
 def callerWSelectWords := (callerScalarGuardWords.drop 7).take 2
 
+private theorem compare_effect (s : Arm64.State) : execWords [0x7a541142] s =
+      if !s.pstate.z then
+        (s.setPState (AddWithCarry32 ((s.regs.read 10).truncate 32)
+          (~~~((s.regs.read 20).truncate 32)) true).2).advancePC
+      else (s.setPState (PState.ofBits4 2)).advancePC := by
+  change execCondCompare .W32 true false (.gpr 10) _ (.gpr 20) 2 .NE s = _
+  unfold execCondCompare evalAddSub
+  simp [ConditionHolds,State.readReg,State.readReg32,State.readReg64]
+
 private theorem compare_select (s : Arm64.State) :
     execWords callerWSelectWords s =
       let c := if s.pstate.z then true else
         (AddWithCarry32 ((s.regs.read 10).truncate 32) (~~~((s.regs.read 20).truncate 32)) true).2.c
       let a := execWords [0x7a541142] s
       (a.writeVReg32 1 (if !c then s.readVReg32 1 else s.readVReg32 10)).advancePC := by
-  have A : execWords [0x7a541142] s =
-      if !s.pstate.z then
-        (s.setPState (AddWithCarry32 ((s.regs.read 10).truncate 32)
-          (~~~((s.regs.read 20).truncate 32)) true).2).advancePC
-      else (s.setPState (PState.ofBits4 2)).advancePC := by
-    change execCondCompare .W32 true false (.gpr 10) _ (.gpr 20) 2 .NE s = _
-    unfold execCondCompare evalAddSub
-    simp [ConditionHolds,State.readReg,State.readReg32,State.readReg64]
-  rw [show callerWSelectWords = [0x7a541142,0x1e2a3c21] by decide,exec_cons,A]
+  rw [show callerWSelectWords = [0x7a541142,0x1e2a3c21] by decide,exec_cons,compare_effect]
   dsimp only
   cases s.pstate.z <;> simp only [Bool.not_false,Bool.not_true,ite_true,ite_false,Bool.false_eq_true] <;> rfl
 
@@ -192,5 +193,63 @@ theorem caller_w_loaded (s : Arm64.State) (d m : Fin 65536)
   exact caller_w_arithmetic a d m A hm hc hr hh
 
 #print axioms caller_w_loaded
+
+theorem caller_w_store (s : Arm64.State) (hp : s.mem.canWrite (s.regs.read 12) 4=true) :
+    execWords [0xbc004581] s =
+      ((s.setMem (s.mem.write32 (s.regs.read 12) (s.readVReg32 1))).writeReg64
+        (.gpr 12) (s.regs.read 12+4#64)).advancePC := by
+  change (if !(s.mem.canWrite (s.regs.read 12) 4) then s.setStatus (.Exception "permission fault") else _) = _
+  simp only [hp,Bool.not_true,Bool.false_eq_true,ite_false]
+  rfl
+
+theorem caller_w_stored (s : Arm64.State) (d m : Fin 65536)
+    (hp : s.mem.canRead (s.regs.read 11) 2=true)
+    (hd : s.mem.readSized .H16 true (s.regs.read 11) = (BitVec.ofNat 16 d.val).signExtend 64)
+    (hm : s.readVReg64 0 = signedDisparity64 (BitVec.ofNat 16 m.val))
+    (hc : s.readVReg32 9 = 0x3f200000)
+    (hr : (s.regs.read 20).truncate 32 = 4081#32)
+    (hh : s.readVReg32 10 = 0x41200000)
+    (ho : s.mem.canWrite (s.regs.read 12) 4=true) :
+    let t := execWords (callerScalarGuardWords.take 10) s
+    t.mem = s.mem.write32 (s.regs.read 12) (fastPreW (BitVec.ofNat 16 d.val) (BitVec.ofNat 16 m.val)) ∧
+    t.regs.read 11 = s.regs.read 11+2#64 ∧
+    t.regs.read 12 = s.regs.read 12+4#64 ∧ t.status=s.status := by
+  let a := execWords (callerScalarGuardWords.take 9) s
+  have V := caller_w_loaded s d m hp hd hm hc hr hh
+  have F : a.mem=s.mem ∧ a.regs.read 11=s.regs.read 11+2#64 ∧
+      a.regs.read 12=s.regs.read 12 ∧ a.status=s.status := by
+    unfold a
+    rw [show callerScalarGuardWords.take 9 =
+      [0x78c0256a,0x5100414d,0x1e230141,0x1e630142,0x1e290821,0x1e622000,0x12003daa,0x7a541142,0x1e2a3c21] by decide,
+      exec_cons,caller_w_load s hp,exec_cons,prefix_sub]
+    have frame (q : Arm64.State) :
+        let t := execWords [0x1e230141,0x1e630142,0x1e290821,0x1e622000,0x12003daa,0x7a541142,0x1e2a3c21] q
+        t.mem=q.mem ∧ t.regs.read 11=q.regs.read 11 ∧ t.regs.read 12=q.regs.read 12 ∧ t.status=q.status := by
+      let b := execWords [0x1e230141,0x1e630142,0x1e290821,0x1e622000,0x12003daa] q
+      have B : b.mem=q.mem ∧ b.regs.read 11=q.regs.read 11 ∧ b.regs.read 12=q.regs.read 12 ∧ b.status=q.status :=
+        ⟨rfl,rfl,rfl,rfl⟩
+      change (execWords callerWSelectWords b).mem = _ ∧ _
+      rw [compare_select]
+      have C : (execWords [0x7a541142] b).mem=b.mem ∧
+          (execWords [0x7a541142] b).regs=b.regs ∧ (execWords [0x7a541142] b).status=b.status := by
+        rw [compare_effect]
+        split <;> exact ⟨rfl,rfl,rfl⟩
+      exact ⟨C.1.trans B.1, (congrArg (fun r => r.read 11) C.2.1).trans B.2.1,
+        (congrArg (fun r => r.read 12) C.2.1).trans B.2.2.1,C.2.2.trans B.2.2.2⟩
+    exact frame _
+  have H : a.mem.canWrite (a.regs.read 12) 4=true := by rw [F.1,F.2.2.1]; exact ho
+  have E : execWords (callerScalarGuardWords.take 10) s = execWords [0xbc004581] a := by
+    unfold a
+    rw [show callerScalarGuardWords.take 10 = (callerScalarGuardWords.take 9) ++ [0xbc004581] by decide]
+    unfold execWords
+    rw [List.foldl_append]
+  dsimp only
+  rw [E,caller_w_store a H]
+  change a.mem.write32 (a.regs.read 12) (a.readVReg32 1) = _ ∧
+    a.regs.read 11 = _ ∧ a.regs.read 12+4#64 = _ ∧ a.status = _
+  rw [F.1,F.2.1,F.2.2.1,F.2.2.2,V]
+  exact ⟨rfl,rfl,rfl,rfl⟩
+
+#print axioms caller_w_stored
 
 end StereoApprox.Canonical
