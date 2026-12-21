@@ -296,6 +296,13 @@ theorem fast_vector_suffix_head (width height : Fin 2593) (y : Fin 2592)
     h.one,h.y,h.z,fun i hi => by simpa using h.x 0 (by omega) i hi,
     fun i hi => by simpa using h.w 0 (by omega) i hi⟩
 
+theorem lane_read32 (m : Memory) (a : BitVec 64) (i : Nat) (hi : i<4) :
+    lane32 (m.read128 a) i=m.read32 (a+BitVec.ofNat 64 (4*i)) := by
+  have H : i=0 ∨ i=1 ∨ i=2 ∨ i=3 := by omega
+  rcases H with rfl|rfl|rfl|rfl
+  all_goals simp only [lane32, getSimdLane, Memory.read128, Memory.read64, Memory.read32, BitVec.add_assoc]
+  all_goals bv_decide
+
 private theorem read128_preserved (a b : Memory) (p : BitVec 64)
     (h : ∀ i<16, a.read8 (p+BitVec.ofNat 64 i)=b.read8 (p+BitVec.ofNat 64 i)) :
     a.read128 p=b.read128 p := by
