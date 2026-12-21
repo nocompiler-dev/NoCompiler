@@ -1,4 +1,5 @@
 import CanonicalReferenceSetup
+import CanonicalReferenceAlias
 import CanonicalVectorRun
 
 namespace StereoApprox.Canonical
@@ -97,5 +98,77 @@ theorem reference_row_constants (s : Arm64.State) (width height : Fin 2593)
   · rw [F.2.2 9 (by decide),L.2.2,reference_row_y_live s 9 (by decide)]; exact C.one
   · rw [D.2.2.2,bregs,A.2.2.1,bpc,A.2.2.2.2,pc]
     split <;> decide
+
+/-- Preservation of the scalar row constants across an instruction slice
+whose only general-purpose scratch is X10. -/
+theorem scalar_tail_constants_frame (s t : Arm64.State) (width height : Fin 2593)
+    (y : Fin 2592) (m : Fin 65536)
+    (Q : ScalarTailConstants s width height y m)
+    (regs : ∀ r : BitVec 5, r≠10 → t.regs.read r=s.regs.read r)
+    (simd : ∀ r : BitVec 5, t.readVReg64 r=s.readVReg64 r) :
+    ScalarTailConstants t width height y m := by
+  constructor
+  · rw [simd 0]; exact Q.y
+  · rw [simd 8]; exact Q.q0
+  · rw [simd 1]; exact Q.q00
+  · rw [simd 2]; exact Q.q01
+  · rw [simd 3]; exact Q.q02
+  · rw [simd 4]; exact Q.q03
+  · rw [simd 5]; exact Q.q10
+  · rw [simd 6]; exact Q.q11
+  · rw [simd 7]; exact Q.q12
+  · rw [simd 16]; exact Q.q13
+  · rw [simd 17]; exact Q.q20
+  · rw [simd 18]; exact Q.q21
+  · rw [simd 19]; exact Q.q22
+  · rw [simd 20]; exact Q.q23
+  · rw [simd 21]; exact Q.q30
+  · rw [simd 22]; exact Q.q31
+  · rw [simd 23]; exact Q.q32
+  · rw [simd 24]; exact Q.q33
+  · rw [simd 25]; exact Q.minimum
+  · rw [regs 16 (by decide)]; exact Q.epsilon
+  · rw [regs 17 (by decide)]; exact Q.bigZ
+
+/-- Actual reference row dispatch from the Q-load PC, stopping at either
+the scalar or vector setup PC. -/
+def referenceRowDispatch (s : Arm64.State) : Arm64.State :=
+  let a := execWords standardRowConstantsWords s
+  if a.pc=0x158188#64 then referenceAliasDispatch a else a
+
+theorem reference_row_dispatch (s : Arm64.State) (width height : Fin 2593)
+    (y : Fin 2592) (m : Fin 65536) (pc : s.pc=0x158158#64)
+    (C : ReferenceRowConstants s width height y m)
+    (hr1 : s.mem.canRead (s.sp+104#64) 8=true)
+    (hr2 : s.mem.canRead (s.sp+88#64) 8=true) :
+    let t := referenceRowDispatch s
+    ScalarTailConstants t width height y m ∧ t.readVReg64 9=0x3ff0000000000000 ∧
+    t.mem=s.mem ∧ t.sp=s.sp ∧ (∀ r : BitVec 5, r≠10 → t.regs.read r=s.regs.read r) ∧
+    t.pc=(if (s.regs.read 26).truncate 32≠1#32 ∧
+      (s.regs.read 9+s.mem.read64 (s.sp+104#64)≤s.regs.read 27 ∨
+       s.regs.read 27+s.mem.read64 (s.sp+88#64)≤s.regs.read 9)
+      then 0x15835c#64 else 0x1581a8#64) := by
+  let a := execWords standardRowConstantsWords s
+  have A := reference_row_constants s width height y m pc C
+  obtain ⟨Q,one,mem,regs,sp,P⟩ := A
+  by_cases h : (s.regs.read 26).truncate 32=1#32
+  · have apc : a.pc=0x1581a8#64 := by rw [P,ite_eq_left h]
+    have J : a.pc≠0x158188#64 := by rw [apc]; decide
+    dsimp only [referenceRowDispatch]
+    rw [ite_eq_right J]
+    refine ⟨Q,one,mem,sp,?_,?_⟩
+    · intro r _; rw [regs]
+    · rw [ite_eq_right (by intro H; exact H.1 h)]; exact apc
+  · have apc : a.pc=0x158188#64 := by rw [P,ite_eq_right h]
+    have aligned : a.spAligned=true := by unfold State.spAligned; rw [sp]; exact C.aligned
+    have B := reference_alias_dispatch a apc aligned (by rw [mem,sp]; exact hr1)
+      (by rw [mem,sp]; exact hr2)
+    dsimp only [referenceRowDispatch]
+    rw [ite_eq_left apc]
+    refine ⟨scalar_tail_constants_frame a (referenceAliasDispatch a) width height y m Q B.2.2.2.1 B.2.2.2.2,
+      (B.2.2.2.2 9).trans one,B.2.1.trans mem,B.2.2.1.trans sp,?_,?_⟩
+    · intro r hr; rw [B.2.2.2.1 r hr,regs]
+    · rw [B.1,regs,mem,sp]
+      congr 1; exact propext (and_iff_right h).symm
 
 end StereoApprox.Canonical
