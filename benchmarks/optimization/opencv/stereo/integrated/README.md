@@ -286,7 +286,7 @@ The existing native EPYC 3WAY D64 result with specialized projection is 143.1 ms
 
 ## Earlier experiment reproduction
 
-Use the same pinned source and builds from the [parent experiment](../EXPERIMENTS.md), then the [projection build](../approx/README.md). For the measured checkout the shared build root was `/tmp/nc-stereo-1000`, source `/home/ec2-user/work/opencv/src` and glibc sysroot `/home/ec2-user/work/opencv/sysroot`. The existing baseline ELF SHA is checked by the patch script. Set `NOCOMPILER` to the local CLI built from the repository and ensure the Lean environment is built. No original ELF is overwritten.
+Use the same pinned source and builds from the [parent experiment](../EXPERIMENTS.md), then the [projection build](../approx/EXPERIMENTS.md#reproduction). For the measured checkout the shared build root was `/tmp/nc-stereo-1000`, source `/home/ec2-user/work/opencv/src` and glibc sysroot `/home/ec2-user/work/opencv/sysroot`. The existing baseline ELF SHA is checked by the patch script. Set `NOCOMPILER` to the local CLI built from the repository and ensure the Lean environment is built. No original ELF is overwritten.
 
 ```sh
 export STEREO_WORK=/path/to/stereo/work
