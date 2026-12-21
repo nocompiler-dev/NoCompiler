@@ -223,6 +223,34 @@ theorem fallback_arithmetic_frame (s : Arm64.State) :
   rcases hw with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
     exact ⟨rfl,rfl,rfl,rfl,rfl⟩
 
+/-- The arithmetic slice preserves the row constants and minimum. -/
+theorem fallback_arithmetic_live (s : Arm64.State) :
+    let t := execWords fallbackArithmeticWords s
+    t.readVReg64 0=s.readVReg64 0 ∧ t.readVReg64 1=s.readVReg64 1 ∧
+    t.readVReg64 13=s.readVReg64 13 ∧ t.readVReg64 14=s.readVReg64 14 := by
+  have H : ∀ (ws : List (BitVec 32)) (q : Arm64.State),
+      (∀ w ∈ ws, ∀ a, let b := execWords [w] a
+        b.readVReg64 0=a.readVReg64 0 ∧ b.readVReg64 1=a.readVReg64 1 ∧
+        b.readVReg64 13=a.readVReg64 13 ∧ b.readVReg64 14=a.readVReg64 14) →
+      let b := execWords ws q
+      b.readVReg64 0=q.readVReg64 0 ∧ b.readVReg64 1=q.readVReg64 1 ∧
+      b.readVReg64 13=q.readVReg64 13 ∧ b.readVReg64 14=q.readVReg64 14 := by
+    intro ws
+    induction ws with
+    | nil => intro q _; exact ⟨rfl,rfl,rfl,rfl⟩
+    | cons w ws ih =>
+      intro q h
+      have a := h w (by simp) q
+      have b := ih (execWords [w] q) (fun v hv => h v (by simp [hv]))
+      exact ⟨b.1.trans a.1,b.2.1.trans a.2.1,b.2.2.1.trans a.2.2.1,b.2.2.2.trans a.2.2.2⟩
+  apply H
+  intro w hw q
+  rw [show fallbackArithmeticWords = [0x1e22c084,0x6e180424,0x1e6319c3,0x4fc39084,
+    0x0e616884,0x9e6702a5,0x1e650863,0x1e624063] by decide] at hw
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hw
+  rcases hw with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    exact ⟨rfl,rfl,rfl,rfl⟩
+
 /-- The denominator prefix only clobbers x12 and v2/v3. -/
 theorem fallback_denominator_frame (s : Arm64.State) :
     let t := execWords callerFallbackDenominatorWords s
