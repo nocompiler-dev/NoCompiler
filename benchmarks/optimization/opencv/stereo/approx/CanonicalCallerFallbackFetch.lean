@@ -413,5 +413,44 @@ theorem fallback_iteration_reach (s : State) (width height : Fin 2593) (x y : Fi
   subst t
   exact A
 
+private theorem fallback_sep_tail (s t : State) (n : Nat)
+    (base : fallbackOutBase t=fallbackOutBase s+12#64)
+    (sep : FallbackLoopCodeSeparated s (n+1)) : FallbackLoopCodeSeparated t n := by
+  intro k hk j i hi
+  have E : fallbackOutBase t+BitVec.ofNat 64 (12*k)=
+      fallbackOutBase s+BitVec.ofNat 64 (12*(k+1)) := by
+    rw [base,show 12#64=BitVec.ofNat 64 12 by rfl,add_offsets,show 12+12*k=12*(k+1) by omega]
+  rw [E]
+  exact sep (k+1) (by omega) j i hi
+
+theorem fallback_suffix_reach (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (start n : Nat) (s : State)
+    (hs : start+n≤width.val) (h : FallbackSuffix width height y m src start n s)
+    (hr : s.status=.Running) (code : FallbackLoopCode s) (sep : FallbackLoopCodeSeparated s n) :
+    Core.Reach (HwStep Arm64.noSyscalls) (fun _ => True)
+      (fun t => t=runN fallbackStep n s) s := by
+  induction n generalizing start s with
+  | zero => exact .done rfl
+  | succ n ih =>
+    have hx : start<2592 := by have := width.isLt; omega
+    have H := fallback_suffix_head width height y m src start n s hx h
+    have S : FallbackLoopCodeSeparated s 1 := by
+      intro k hk j i hi
+      exact sep k (by omega) j i hi
+    have R := fallback_iteration_reach s width height ⟨start,hx⟩ y (src start) m H hr code S
+    cases n with
+    | zero => exact R.1
+    | succ n =>
+      let t := fallbackStep s
+      have N := fallback_suffix_next width height y m src start (n+1) s (by omega) (by omega) h
+      have F := fallback_step s width height ⟨start,hx⟩ y (src start) m H
+      have C := fallback_code_frame s t code R.2.1 F.1.other S
+      have T := fallback_sep_tail s t (n+1) F.1.next sep
+      apply Core.Reach.trans R.1
+      intro u hu
+      subst u
+      exact ih (start+1) t (by omega) N (R.2.2.trans hr) C T
+
+#print axioms fallback_suffix_reach
 #print axioms fallback_dispatch_reach
 end StereoApprox.Canonical
