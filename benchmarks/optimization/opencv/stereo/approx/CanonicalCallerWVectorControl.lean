@@ -99,4 +99,24 @@ theorem w_vector_tail_dispatch (s : Arm64.State) (hp : s.pc=0x1028c70) :
 
 #print axioms w_vector_tail_dispatch
 
+theorem w_vector_advance_sp (s : Arm64.State) :
+    (execWords wVectorAdvanceWords s).sp=s.sp := by
+  let a := ((s.writeReg64 (.gpr 13) (s.regs.read 13-8#64)).setPState
+        (AddWithCarry64 (s.regs.read 13) (~~~8#64) true).2).advancePC
+  let b := (((a.writeReg64 (.gpr 12) (a.regs.read 12+32#64)).advancePC).writeReg64
+        (.gpr 11) (a.regs.read 11+16#64)).advancePC
+  have E : execWords wVectorAdvanceWords s = execWords [0x54fffba1] b := by
+    rw [show wVectorAdvanceWords=[0xf10021ad,0x9100818c,0x9100416b,0x54fffba1] by decide,exec_cons,w_vector_sub]
+    change execWords ([0x9100818c,0x9100416b]++[0x54fffba1]) a = _
+    unfold execWords
+    rw [List.foldl_append]
+    change execWords [0x54fffba1] (execWords [0x9100818c,0x9100416b] a)=_
+    rw [w_vector_add]
+    rfl
+  rw [E]
+  change (if !b.pstate.z then b.setPC (b.pc+(-140#64)) else b.advancePC).sp=_
+  split <;> rfl
+
+#print axioms w_vector_advance_sp
+
 end StereoApprox.Canonical

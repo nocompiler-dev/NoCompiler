@@ -575,7 +575,7 @@ def wArithmeticWords := (callerVectorGuardWords.drop 1).take 30
 
 private def WArithmeticFrame (s t : Arm64.State) : Prop :=
   t.mem=s.mem ∧ t.regs=s.regs ∧ t.status=s.status ∧
-  (∀ r : BitVec 5, r=1 ∨ r=11 ∨ r=12 ∨ r=18 ∨ r=19 → t.readVReg128 r=s.readVReg128 r)
+  (∀ r : BitVec 5, r=1 ∨ r=11 ∨ r=12 ∨ r=18 ∨ r=19 ∨ r=0 ∨ r=9 ∨ r=10 → t.readVReg128 r=s.readVReg128 r)
 
 private theorem w_arithmetic_single (w : BitVec 32) (s : Arm64.State) (h : w ∈ wArithmeticWords) :
     WArithmeticFrame s (execWords [w] s) := by
@@ -586,7 +586,7 @@ private theorem w_arithmetic_single (w : BitVec 32) (s : Arm64.State) (h : w ∈
     subst w
     refine ⟨rfl,rfl,rfl,?_⟩
     intro r hr
-    rcases hr with rfl|rfl|rfl|rfl|rfl <;> rfl
+    rcases hr with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> rfl
 
 theorem w_arithmetic_frame (s : Arm64.State) (ws : List (BitVec 32))
     (h : ∀ w ∈ ws, w ∈ wArithmeticWords) :
@@ -605,7 +605,7 @@ theorem w_arithmetic_frame (s : Arm64.State) (ws : List (BitVec 32))
 theorem w_arithmetic_full_frame (s : Arm64.State) :
     let t := execWords wArithmeticWords s
     t.mem=s.mem ∧ t.regs=s.regs ∧ t.status=s.status ∧
-    (∀ r : BitVec 5, r=1 ∨ r=11 ∨ r=12 ∨ r=18 ∨ r=19 → t.readVReg128 r=s.readVReg128 r) :=
+    (∀ r : BitVec 5, r=1 ∨ r=11 ∨ r=12 ∨ r=18 ∨ r=19 ∨ r=0 ∨ r=9 ∨ r=10 → t.readVReg128 r=s.readVReg128 r) :=
   w_arithmetic_frame s wArithmeticWords (fun _ h => h)
 
 #print axioms w_arithmetic_full_frame
@@ -633,5 +633,26 @@ theorem w_arithmetic_pc (s : Arm64.State) (ws : List (BitVec 32))
     bv_omega
 
 #print axioms w_arithmetic_pc
+
+private theorem w_arithmetic_single_sp (w : BitVec 32) (s : Arm64.State) (h : w ∈ wArithmeticWords) :
+    (execWords [w] s).sp=s.sp := by
+  rw [show wArithmeticWords=[0x0f10a444, 0x0f10a465, 0x2f20a486, 0x6e61d8c6, 0x6f20a487, 0x6e61d8e7, 0x2f20a4b0, 0x6e61da10, 0x6f20a4b1, 0x6e61da31, 0x6e21d884, 0x6e21d8a5, 0x4e67e427, 0x4e66e426, 0x4e71e431, 0x4e70e430, 0x0e6b8442, 0x0e6b8463, 0x2e623582, 0x2e633583, 0x4e8718c6, 0x4e911a07, 0x0f10a442, 0x6e32dc84, 0x0f10a463, 0x6e32dca5, 0x4e661c42, 0x6e731c82, 0x4e671c63, 0x6e731ca3] by decide] at h
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at h
+  rcases h with h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h
+  all_goals subst w; rfl
+
+theorem w_arithmetic_sp (s : Arm64.State) (ws : List (BitVec 32))
+    (h : ∀ w ∈ ws, w ∈ wArithmeticWords) :
+    (execWords ws s).sp=s.sp := by
+  induction ws generalizing s with
+  | nil => rfl
+  | cons w ws ih =>
+    let a := execWords [w] s
+    have A := w_arithmetic_single_sp w s (h w (by simp))
+    have B := ih a (fun v hv => h v (by simp [hv]))
+    have E : execWords (w::ws) s=execWords ws a := rfl
+    rw [E,B]; exact A
+
+#print axioms w_arithmetic_sp
 
 end StereoApprox.Canonical

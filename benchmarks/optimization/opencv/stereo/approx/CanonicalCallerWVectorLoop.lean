@@ -65,7 +65,11 @@ theorem w_vector_loop_step (m : Fin 65536) (src : Nat → Fin 65536) (n : Nat)
     ExactStep wVectorOut 8 (fun j => fastPreW (BitVec.ofNat 16 (src j).val) (BitVec.ofNat 16 m.val)) s t ∧
     t.status=s.status ∧ t.pc=(if n=0 then 0x1028c70 else 0x1028be0) ∧
     t.regs.read 13=BitVec.ofNat 64 (8*n) ∧
-    (0<n → WVectorHead m (fun j => src (j+8)) n t) := by
+    (0<n → WVectorHead m (fun j => src (j+8)) n t) ∧
+    wVectorIn t=wVectorIn s+16#64 ∧
+    (∀ r : BitVec 5, r≠13 → r≠12 → r≠11 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, r=1 ∨ r=11 ∨ r=12 ∨ r=18 ∨ r=19 ∨ r=0 ∨ r=9 ∨ r=10 → t.readVReg128 r=s.readVReg128 r) ∧
+    MemMono s.mem t.mem ∧ t.sp=s.sp := by
   have R0 := h.reads 0 (by omega)
   have R1 := h.reads 1 (by omega)
   have W0 := h.writes 0 (by omega)
@@ -107,9 +111,9 @@ theorem w_vector_loop_step (m : Fin 65536) (src : Nat → Fin 65536) (n : Nat)
   have Out32 (j : Nat) : wVectorOut t+BitVec.ofNat 64 (32*j)=wVectorOut s+BitVec.ofNat 64 (32*(j+1)) := by
     rw [SB,Nat.mul_succ,BitVec.ofNat_add]; bv_omega
   have Mono : MemMono s.mem t.mem := by
-    rw [I.2.2.2.2.2.2.2]
+    rw [I.2.2.2.2.2.2.2.1]
     exact MemMono.trans (write128_mono _ _ _) (write128_mono _ _ _)
-  refine ⟨F,I.2.2.2.1,P,C,?_⟩
+  refine ⟨F,I.2.2.2.1,P,C,?_,SA,I.2.2.2.2.1,I.2.2.2.2.2.1,Mono,I.2.2.2.2.2.2.2.2⟩
   intro hn
   refine ⟨by rw [P,ite_eq_right (by omega)],C,by have := h.bound; omega,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
   · intro j hj; rw [I.2.2.2.2.2.1 1 (by decide)]; exact h.minimum j hj
@@ -142,15 +146,29 @@ theorem w_vector_loop_trace (m : Fin 65536) (src : Nat → Fin 65536) (n : Nat)
       (fun j => fastPreW (BitVec.ofNat 16 (src j).val) (BitVec.ofNat 16 m.val)) s ∧
     (runN wVectorStep (n+1) s).pc=0x1028c70 ∧
     (runN wVectorStep (n+1) s).regs.read 13=0 ∧
-    (runN wVectorStep (n+1) s).status=s.status := by
+    (runN wVectorStep (n+1) s).status=s.status ∧
+    wVectorIn (runN wVectorStep (n+1) s)=wVectorIn s+BitVec.ofNat 64 (16*(n+1)) ∧
+    (∀ r : BitVec 5, r≠13 → r≠12 → r≠11 → (runN wVectorStep (n+1) s).regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, r=1 ∨ r=11 ∨ r=12 ∨ r=18 ∨ r=19 ∨ r=0 ∨ r=9 ∨ r=10 →
+      (runN wVectorStep (n+1) s).readVReg128 r=s.readVReg128 r) ∧
+    MemMono s.mem (runN wVectorStep (n+1) s).mem ∧ (runN wVectorStep (n+1) s).sp=s.sp := by
   induction n generalizing s src with
   | zero =>
     have H := w_vector_loop_step m src 0 s h
-    exact ⟨⟨H.1,trivial⟩,H.2.2.1,H.2.2.2.1,H.2.1⟩
+    exact ⟨⟨H.1,trivial⟩,H.2.2.1,H.2.2.2.1,H.2.1,H.2.2.2.2.2⟩
   | succ n ih =>
     have H := w_vector_loop_step m src (n+1) s h
-    have R := ih (fun j => src (j+8)) (wVectorStep s) (H.2.2.2.2 (by omega))
-    exact ⟨⟨H.1,R.1⟩,R.2.1,R.2.2.1,R.2.2.2.trans H.2.1⟩
+    have R := ih (fun j => src (j+8)) (wVectorStep s) (H.2.2.2.2.1 (by omega))
+    refine ⟨⟨H.1,R.1⟩,R.2.1,R.2.2.1,R.2.2.2.1.trans H.2.1,?_,?_,?_,?_,?_⟩
+    · change wVectorIn (runN wVectorStep (n+1) (wVectorStep s))=_
+      rw [R.2.2.2.2.1,H.2.2.2.2.2.1,Nat.mul_succ,BitVec.ofNat_add]
+      bv_omega
+    · intro r h13 h12 h11
+      exact (R.2.2.2.2.2.1 r h13 h12 h11).trans (H.2.2.2.2.2.2.1 r h13 h12 h11)
+    · intro r hr
+      exact (R.2.2.2.2.2.2.1 r hr).trans (H.2.2.2.2.2.2.2.1 r hr)
+    · exact MemMono.trans H.2.2.2.2.2.2.2.2.1 R.2.2.2.2.2.2.2.1
+    · exact R.2.2.2.2.2.2.2.2.trans H.2.2.2.2.2.2.2.2.2
 
 theorem w_vector_loop_exact (m : Fin 65536) (src : Nat → Fin 65536) (n : Nat)
     (s : Arm64.State) (h : WVectorHead m src (n+1) s) :
@@ -159,7 +177,12 @@ theorem w_vector_loop_exact (m : Fin 65536) (src : Nat → Fin 65536) (n : Nat)
       (runN wVectorStep (n+1) s) ∧
     (runN wVectorStep (n+1) s).pc=0x1028c70 ∧
     (runN wVectorStep (n+1) s).regs.read 13=0 ∧
-    (runN wVectorStep (n+1) s).status=s.status := by
+    (runN wVectorStep (n+1) s).status=s.status ∧
+    wVectorIn (runN wVectorStep (n+1) s)=wVectorIn s+BitVec.ofNat 64 (16*(n+1)) ∧
+    (∀ r : BitVec 5, r≠13 → r≠12 → r≠11 → (runN wVectorStep (n+1) s).regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, r=1 ∨ r=11 ∨ r=12 ∨ r=18 ∨ r=19 ∨ r=0 ∨ r=9 ∨ r=10 →
+      (runN wVectorStep (n+1) s).readVReg128 r=s.readVReg128 r) ∧
+    MemMono s.mem (runN wVectorStep (n+1) s).mem ∧ (runN wVectorStep (n+1) s).sp=s.sp := by
   have T := w_vector_loop_trace m src n s h
   have B : 4*8*(n+1)<2^64 := by have := h.bound; omega
   exact ⟨exact_phase wVectorStep wVectorOut 8 (n+1) _ s B T.1,T.2⟩

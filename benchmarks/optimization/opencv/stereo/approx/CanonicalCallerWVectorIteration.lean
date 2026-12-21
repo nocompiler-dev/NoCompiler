@@ -83,14 +83,14 @@ private theorem w_vector_iteration_cut (s a b c t : Arm64.State)
     t.regs.read 13=s.regs.read 13-8#64 ∧ t.regs.read 11=s.regs.read 11+16#64 ∧
     t.status=s.status ∧
     (∀ r : BitVec 5, r≠13 → r≠12 → r≠11 → t.regs.read r=s.regs.read r) ∧
-    (∀ r : BitVec 5, r=1 ∨ r=11 ∨ r=12 ∨ r=18 ∨ r=19 → t.readVReg128 r=s.readVReg128 r) ∧
+    (∀ r : BitVec 5, r=1 ∨ r=11 ∨ r=12 ∨ r=18 ∨ r=19 ∨ r=0 ∨ r=9 ∨ r=10 → t.readVReg128 r=s.readVReg128 r) ∧
     t.pc=(if s.regs.read 13=8 then 0x1028c70 else 0x1028be0) ∧
-    t.mem=(s.mem.write128 (wVectorOut s) (b.readVReg128 2)).write128 (s.regs.read 12) (b.readVReg128 3) := by
+    t.mem=(s.mem.write128 (wVectorOut s) (b.readVReg128 2)).write128 (s.regs.read 12) (b.readVReg128 3) ∧ t.sp=s.sp := by
   have A : a.mem=s.mem ∧ a.regs=s.regs ∧ a.status=s.status ∧ a.pc=s.pc+4#64 ∧
       (∀ r : BitVec 5, r≠2 → r≠3 → a.readVReg128 r=s.readVReg128 r) := by
     rw [ha]; exact w_vector_load_frame s r0 r1
   have B : b.mem=a.mem ∧ b.regs=a.regs ∧ b.status=a.status ∧
-      (∀ r : BitVec 5, r=1 ∨ r=11 ∨ r=12 ∨ r=18 ∨ r=19 → b.readVReg128 r=a.readVReg128 r) := by
+      (∀ r : BitVec 5, r=1 ∨ r=11 ∨ r=12 ∨ r=18 ∨ r=19 ∨ r=0 ∨ r=9 ∨ r=10 → b.readVReg128 r=a.readVReg128 r) := by
     rw [hb]; exact w_arithmetic_full_frame a
   have G : b.regs=s.regs := B.2.1.trans A.2.1
   have M : b.mem=s.mem := B.1.trans A.1
@@ -137,7 +137,7 @@ private theorem w_vector_iteration_cut (s a b c t : Arm64.State)
       (fun j hj => by rw [A.2.2.2.2 12 (by decide) (by decide)]; exact range j hj)
       (fun j hj => by rw [A.2.2.2.2 18 (by decide) (by decide)]; exact scale j hj)
       (fun j hj => by rw [A.2.2.2.2 19 (by decide) (by decide)]; exact placeholder j hj) i hi
-  refine ⟨⟨?_,?_,?_⟩,?_,?_,T.2.2.2.2.1.trans (C.2.1.trans (B.2.2.1.trans A.2.2.1)),?_,?_,?_,?_⟩
+  refine ⟨⟨?_,?_,?_⟩,?_,?_,T.2.2.2.2.1.trans (C.2.1.trans (B.2.2.1.trans A.2.2.1)),?_,?_,?_,?_,?_⟩
   · unfold wVectorOut; rw [T.2.1,C.1,G]; bv_omega
   · intro p hp
     rw [T.2.2.2.1,hc]
@@ -157,11 +157,17 @@ private theorem w_vector_iteration_cut (s a b c t : Arm64.State)
     rw [T.2.2.2.2.2.1 r h13 h12 h11,C.1,G]
   · intro r hr
     rw [T.2.2.2.2.2.2.1 r,C.2.2.2 r,B.2.2.2 r hr]
-    apply A.2.2.2.2 <;> rcases hr with rfl|rfl|rfl|rfl|rfl <;> decide
+    apply A.2.2.2.2 <;> rcases hr with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
   · rw [T.2.2.2.2.2.2.2,C.1,G]
   · rw [T.2.2.2.1,hc,w_vector_store b H0 H1]
     change (b.mem.write128 (wVectorOut b) (b.readVReg128 2)).write128 (b.regs.read 12) (b.readVReg128 3)=_
     rw [M,O,G]
+  · have AS : a.sp=s.sp := by rw [ha,w_vector_load s r0 r1]; rfl
+    have BS : b.sp=a.sp := by rw [hb]; exact w_arithmetic_sp a _ (fun _ h => h)
+    have CS : c.sp=b.sp := by rw [hc,w_vector_store b H0 H1]; rfl
+    have TS : t.sp=c.sp := by
+      rw [ht]; exact w_vector_advance_sp c
+    exact TS.trans (CS.trans (BS.trans AS))
 
 #print axioms w_vector_iteration_cut
 
@@ -184,9 +190,9 @@ theorem w_vector_iteration (s : Arm64.State)
     t.regs.read 13=s.regs.read 13-8#64 ∧ t.regs.read 11=s.regs.read 11+16#64 ∧
     t.status=s.status ∧
     (∀ r : BitVec 5, r≠13 → r≠12 → r≠11 → t.regs.read r=s.regs.read r) ∧
-    (∀ r : BitVec 5, r=1 ∨ r=11 ∨ r=12 ∨ r=18 ∨ r=19 → t.readVReg128 r=s.readVReg128 r) ∧
+    (∀ r : BitVec 5, r=1 ∨ r=11 ∨ r=12 ∨ r=18 ∨ r=19 ∨ r=0 ∨ r=9 ∨ r=10 → t.readVReg128 r=s.readVReg128 r) ∧
     t.pc=(if s.regs.read 13=8 then 0x1028c70 else 0x1028be0) ∧
-    t.mem=(s.mem.write128 (wVectorOut s) (b.readVReg128 2)).write128 (s.regs.read 12) (b.readVReg128 3) := by
+    t.mem=(s.mem.write128 (wVectorOut s) (b.readVReg128 2)).write128 (s.regs.read 12) (b.readVReg128 3) ∧ t.sp=s.sp := by
   let a := execWords [0x6d7f8d62] s
   let b := execWords wArithmeticWords a
   let c := execWords [0xad3f8d82] b
