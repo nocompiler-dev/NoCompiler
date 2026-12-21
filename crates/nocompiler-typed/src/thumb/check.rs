@@ -1809,8 +1809,9 @@ pub(super) fn function(
                                     right: right.clone(),
                                 });
                     }
-                    Instr::CmnImm { .. } | Instr::CmnReg { .. } => {
-                        // CMN sets flags from addition, not subtraction.
+                    Instr::CmnImm { .. } | Instr::CmnReg { .. } | Instr::CmpShifted => {
+                        // CMN sets flags from addition, not subtraction; a shifted operand
+                        // is not tracked.
                         state.extra = None;
                     }
                     Instr::Load {

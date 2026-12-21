@@ -195,6 +195,9 @@ pub enum Instr {
     },
     /// Flag-setting test without writing a register (`tst`).
     TestFlags,
+    /// `cmp`/`cmn` with a shifted register operand (`cmp.w r3, r2, lsr #6`): the flags are
+    /// not tracked afterwards (the Lean checker's `flagsTransfer` has no affine operand).
+    CmpShifted,
     Load {
         rt: u8,
         width: u8,
@@ -806,6 +809,12 @@ fn parse_instr(mn_raw: &str, rest: &str) -> Result<Instr, String> {
             imm,
             set_flags: mn == "rsbs",
         });
+    }
+    if (mn == "cmp" || mn == "cmn") && ops.len() == 3 {
+        parse_reg(ops[0]).ok_or_else(|| format!("bad register '{}'", ops[0]))?;
+        parse_reg(ops[1]).ok_or_else(|| format!("bad register '{}'", ops[1]))?;
+        parse_shift(ops[2])?;
+        return Ok(Instr::CmpShifted);
     }
     if (mn == "cmp" || mn == "cmn") && ops.len() == 2 {
         let rn = parse_reg(ops[0]).ok_or_else(|| format!("bad register '{}'", ops[0]))?;

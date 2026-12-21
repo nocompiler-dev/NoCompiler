@@ -1326,6 +1326,7 @@ fn thumb_compile_cortex_m33_barriers() {
            ((int *)data)[1] = v;\n\
            __builtin_arm_dmb(15);\n\
          }\n\
+         unsigned clamp_tick(unsigned a, unsigned b) { return a > (b >> 6) ? 0u : a; }\n\
          ",
     )
     .unwrap();
@@ -1368,6 +1369,12 @@ fn thumb_compile_cortex_m33_barriers() {
         stdout.contains("overrun: REJECTED") && stdout.contains("[mem-write]"),
         "{stdout}"
     );
+    // `cmp.w r0, r1, lsr #6` (HAL_GetTick at -Os): the flags are not tracked, both arms checked.
+    let accepted = run("clamp_tick", 0);
+    let stdout = String::from_utf8_lossy(&accepted.stdout);
+    assert!(stdout.contains("clamp_tick: checked (lean)"), "{stdout}");
+    let assembly = std::fs::read_to_string(dir.path("out/current/annotated.s")).unwrap();
+    assert!(assembly.contains("cmp.w\tr0, r1, lsr #6"), "{assembly}");
 }
 
 /// Functions that never return (OEMiROT's `Error_Handler` and `NVIC_SystemReset`) and a polling

@@ -1498,7 +1498,7 @@ fn lower_thumb(
                 rhs: CmpRhs::Reg(Reg(*rm)),
             }),
         ),
-        T::CmnImm { .. } | T::CmnReg { .. } | T::TestFlags => {
+        T::CmnImm { .. } | T::CmnReg { .. } | T::CmpShifted | T::TestFlags => {
             (MachineOp::Nop, Some(CmpUpdate::Clear))
         }
         T::Saturate { rd } => (

@@ -448,6 +448,7 @@ impl ThumbState {
             | Instr::CmpReg { .. }
             | Instr::CmnImm { .. }
             | Instr::CmnReg { .. }
+            | Instr::CmpShifted
             | Instr::TestFlags
             | Instr::Nop
             | Instr::Barrier
