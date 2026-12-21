@@ -51,6 +51,33 @@ theorem vector64_block_frame (s : Arm64.State)
       exact h1.trans ((store_other_byte t p (by rw [hreg]; exact hp')).trans (congrArg (fun m => m.read8 p) hmem))
   exact Eq.mpr (congrArg (fun v => BlockFrame s v 10 11 12 16 48 84 (s.regs.read 12)) (exec_append vector64Body [0x4c9f4985] s)) hu
 
+private theorem write128_mono (m : Memory) (a : BitVec 64) (v : BitVec 128) :
+    NoCompiler.ISA.AArch64.Typed.MemMono m (m.write128 a v) :=
+  (NoCompiler.ISA.AArch64.Typed.memMono_writeSized m .X64 a (v.extractLsb' 0 64)).trans
+    (NoCompiler.ISA.AArch64.Typed.memMono_writeSized _ .X64 (a+8#64) (v.extractLsb' 64 64))
+
+private theorem store_regs_mono (rd : BitVec 5 → BitVec 128) (n : Nat)
+    (r : BitVec 5) (a : BitVec 64) (m : Memory) :
+    NoCompiler.ISA.AArch64.Typed.MemMono m (simdStoreRegs .Q128 rd n r a m) := by
+  induction n generalizing r a m with
+  | zero => exact NoCompiler.ISA.AArch64.Typed.MemMono.refl _
+  | succ n ih =>
+    exact (write128_mono m a (rd r)).trans (ih (r+1#5) (a+16#64) (m.write128 a (rd r)))
+
+theorem vector64_block_mono (s : Arm64.State)
+    (hw : s.mem.canRead (s.regs.read 10) 16 = true) (hx : s.mem.canRead (s.regs.read 11) 16 = true)
+    (ho : s.mem.canWrite (s.regs.read 12) 48 = true) :
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem (execWords vector64Block s).mem := by
+  let t := execWords vector64Body s
+  have H := vector64_body_frame s hw hx
+  have R : t.regs.read 12=s.regs.read 12 := by rw [H.2.1]; rfl
+  have p : t.mem.canWrite (t.regs.read 12) 48 = true := by rw [H.1,R]; exact ho
+  have F := vector_store_frame t p
+  rw [show vector64Block=vector64Body++[0x4c9f4985] by decide,exec_append]
+  change NoCompiler.ISA.AArch64.Typed.MemMono s.mem (execWords [0x4c9f4985] t).mem
+  rw [F.2.2.2.2,← H.1]
+  exact store_regs_mono _ 3 5 _ _
+
 theorem vector32_block_frame (s : Arm64.State)
     (hw : s.mem.canRead (s.regs.read 10) 16 = true) (hx : s.mem.canRead (s.regs.read 11) 16 = true)
     (ho : s.mem.canWrite (s.regs.read 12) 48 = true) :
@@ -282,6 +309,21 @@ theorem scalar64_iteration_frame (s : Arm64.State) (hpc : s.pc = 0x1064c#64)
   rw [exec_append, scalar64_control_effect]
   exact finish_counted s (execWords scalar64Block s) 12 10 11 8 4 12 48 1 (-52#64) (s.regs.read 11+(-8#64)) 0x1064c 0x10684 (by decide) (by decide)
     (by rw [hpc]; decide) (by rw [hpc]; decide) h
+
+theorem vector64_iteration_mono (s : Arm64.State)
+    (hw : s.mem.canRead (s.regs.read 10) 16 = true) (hx : s.mem.canRead (s.regs.read 11) 16 = true)
+    (ho : s.mem.canWrite (s.regs.read 12) 48 = true) :
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem (execWords vector64Iteration s).mem := by
+  rw [vector64Iteration,exec_append,vector64_control_effect]
+  exact vector64_block_mono s hw hx ho
+
+theorem scalar64_iteration_mono (s : Arm64.State)
+    (hw : s.mem.canRead (s.regs.read 12) 4 = true) (hx : s.mem.canRead (s.regs.read 10) 4 = true)
+    (h0 : s.mem.canWrite (s.regs.read 11+(-8#64)) 8 = true)
+    (h1 : s.mem.canWrite (s.regs.read 11) 4 = true) :
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem (execWords scalar64Iteration s).mem := by
+  rw [scalar64Iteration,exec_append,scalar64_control_effect]
+  exact scalar64_block_mono s hw hx h0 h1
 
 def scalar32Iteration := scalar32Block ++ scalar32Control
 
