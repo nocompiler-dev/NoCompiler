@@ -52,4 +52,88 @@ theorem reference_float_source (s : Arm64.State) (pc : s.pc=0x157ebc#64)
     change (if r=9 then _ else if r=12 then _ else s.regs.read r)=_
     rw [ite_eq_right h9,ite_eq_right h12]
 
+private theorem reference_output_cmp (s : Arm64.State) :
+    execWords [0x710055df] s=
+      (s.setPState (AddWithCarry32 ((s.regs.read 14).truncate 32) (~~~21#32) true).2).advancePC := by
+  change execAddSubImm .W32 .SUBS .xzr (.gpr 14) 21 false s=_
+  have H : (s.readReg .W32 (.gpr 14)).truncate 32=(s.regs.read 14).truncate 32 := by
+    change (((s.regs.read 14).truncate 32).zeroExtend 64).truncate 32=_
+    simp
+  unfold execAddSubImm evalAddSub
+  dsimp only
+  rw [H]
+  rfl
+
+private theorem reference_output_eq (a : BitVec 32) :
+    (AddWithCarry32 a (~~~21#32) true).2.z=(a==21#32) := by
+  change (((1#33+((~~~21#32).zeroExtend 33+a.zeroExtend 33)).truncate 32)==0#32)=_
+  bv_decide
+
+private theorem reference_output_load (s : Arm64.State) (w : BitVec 32) (r : BitVec 5) (off : BitVec 64)
+    (hd : Arm64.decode w=some (.ldr .W64 .X64 false (.gpr r) (.Offset .sp off)))
+    (ha : s.spAligned=true) (hr : s.mem.canRead (s.sp+off) 8=true) :
+    execWords [w] s=(s.writeReg64 (.gpr r) (s.mem.read64 (s.sp+off))).advancePC := by
+  unfold execWords
+  simp only [List.foldl_cons,List.foldl_nil,hd]
+  change (if !s.spAligned then s.setStatus (.Exception "SP alignment fault") else
+    if !(s.mem.canRead (s.sp+off) 8) then s.setStatus (.Exception "permission fault") else
+    (s.writeReg64 (.gpr r) (s.mem.read64 (s.sp+off))).advancePC)=_
+  simp only [ha,hr,Bool.not_true,Bool.false_eq_true,ite_false]
+
+private theorem reference_output_step_load (s : Arm64.State)
+    (hr : s.mem.canRead (s.regs.read 10) 8=true) :
+    execWords [0xf940014a] s=(s.writeReg64 (.gpr 10) (s.mem.read64 (s.regs.read 10))).advancePC := by
+  change (if !(s.mem.canRead (s.regs.read 10+0#64) 8) then s.setStatus (.Exception "permission fault") else
+    (s.writeReg64 (.gpr 10) (s.mem.read64 (s.regs.read 10+0#64))).advancePC)=_
+  simp only [BitVec.add_zero,hr,Bool.not_true,Bool.false_eq_true,ite_false]
+
+/-- Actual CV32FC3 output row setup, including output data/stride loads and
+the positive-width branch into reference row constants. -/
+theorem reference_float_output (s : Arm64.State) (pc : s.pc=0x15813c#64)
+    (type : (s.regs.read 14).truncate 32=21#32)
+    (width : (s.regs.read 26).truncate 32≠0#32)
+    (ha : s.spAligned=true) (h0 : s.mem.canRead (s.sp+376#64) 8=true)
+    (h1 : s.mem.canRead (s.sp+432#64) 8=true)
+    (h2 : s.mem.canRead (s.mem.read64 (s.sp+432#64)) 8=true) :
+    let t := execWords standardFloatOutputWords s
+    t.pc=0x158158#64 ∧ t.regs.read 27=s.mem.read64 (s.sp+376#64)+
+      s.mem.read64 (s.mem.read64 (s.sp+432#64))*s.regs.read 24 ∧ t.mem=s.mem ∧ t.sp=s.sp ∧
+    (∀ r : BitVec 5, r≠8 → r≠10 → r≠27 → t.regs.read r=s.regs.read r) ∧
+    (∀ r : BitVec 5, t.readVReg64 r=s.readVReg64 r) := by
+  let a := (s.setPState (AddWithCarry32 ((s.regs.read 14).truncate 32) (~~~21#32) true).2).advancePC
+  let b := a.advancePC
+  let c := (b.writeReg64 (.gpr 8) (s.mem.read64 (s.sp+376#64))).advancePC
+  let d := (c.writeReg64 (.gpr 10) (s.mem.read64 (s.sp+432#64))).advancePC
+  let e := (d.writeReg64 (.gpr 10) (s.mem.read64 (s.mem.read64 (s.sp+432#64)))).advancePC
+  let f := (e.writeReg64 (.gpr 27) (s.mem.read64 (s.sp+376#64)+
+    s.mem.read64 (s.mem.read64 (s.sp+432#64))*s.regs.read 24)).advancePC
+  have A : execWords [0x710055df] s=a := reference_output_cmp s
+  have Z : a.pstate.z=true := by
+    change (AddWithCarry32 ((s.regs.read 14).truncate 32) (~~~21#32) true).2.z=_
+    rw [reference_output_eq,type]; decide
+  have B : execWords [0x540000a1] a=b := by
+    change (if !a.pstate.z then a.setPC (a.pc+20#64) else a.advancePC)=_
+    rw [Z]; rfl
+  have C : execWords [0xf940bfe8] b=c := reference_output_load b _ 8 376 (by decide) ha h0
+  have D : execWords [0xf940dbea] c=d := reference_output_load c _ 10 432 (by decide) ha h1
+  have E : execWords [0xf940014a] d=e := reference_output_step_load d h2
+  have F : execWords [0x9b18215b] e=f := by rfl
+  have G : execWords [0x340008da] f=f.advancePC := by
+    change (if (f.readReg .W32 (.gpr 26#5)==0#64) then f.setPC (f.pc+280#64) else f.advancePC)=_
+    have N : f.readReg .W32 (.gpr 26#5)≠0#64 := by
+      change ((s.regs.read 26).truncate 32).zeroExtend 64≠0#64
+      exact fun h => width (ref_zero_extend_zero _ |>.mp h)
+    rw [show (f.readReg .W32 (.gpr 26#5)==0#64)=false from beq_eq_false_iff_ne.mpr N]
+    rfl
+  dsimp only
+  rw [show standardFloatOutputWords=[0x710055df,0x540000a1,0xf940bfe8,0xf940dbea,
+    0xf940014a,0x9b18215b,0x340008da] by decide,
+    exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D,exec_cons,E,exec_cons,F,G]
+  refine ⟨?_,rfl,rfl,rfl,?_,fun _ => rfl⟩
+  · change s.pc+4#64+4#64+4#64+4#64+4#64+4#64+4#64=_
+    rw [pc]; decide
+  · intro r h8 h10 h27
+    change (if r=27 then _ else if r=10 then _ else if r=10 then _ else if r=8 then _ else s.regs.read r)=_
+    rw [ite_eq_right h27,ite_eq_right h10,ite_eq_right h10,ite_eq_right h8]
+
 end StereoApprox.Canonical
