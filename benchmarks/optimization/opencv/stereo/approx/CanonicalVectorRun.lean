@@ -420,4 +420,147 @@ theorem standard_vector_phase_write (width height : Fin 2593) (y : Fin 2592) (m 
     exact (ih (start+2) (standardVectorStep s) hn).trans
       (scalar_suffix_write (vector_iteration_mono s width height ⟨start,hx⟩ y src m H hw) p bytes)
 
+/-- Scalar constants retained at a reference vector entry, including the
+unbroadcast coefficients and the original scalar minimum. -/
+structure ScalarTailConstants (s : Arm64.State) (width height : Fin 2593)
+    (y : Fin 2592) (m : Fin 65536) : Prop where
+  y : s.readVReg64 0 = index64 y.val
+  q0 : s.readVReg64 8 = 0
+  q00 : s.readVReg64 1 = 0x3ff0000000000000
+  q01 : s.readVReg64 2 = 0
+  q02 : s.readVReg64 3 = 0
+  q03 : s.readVReg64 4 = center64 width.val
+  q10 : s.readVReg64 5 = 0
+  q11 : s.readVReg64 6 = 0x3ff0000000000000
+  q12 : s.readVReg64 7 = 0
+  q13 : s.readVReg64 16 = center64 height.val
+  q20 : s.readVReg64 17 = 0
+  q21 : s.readVReg64 18 = 0
+  q22 : s.readVReg64 19 = 0
+  q23 : s.readVReg64 20 = 0x408f400000000000
+  q30 : s.readVReg64 21 = 0
+  q31 : s.readVReg64 22 = 0
+  q32 : s.readVReg64 23 = 0x4024000000000000
+  q33 : s.readVReg64 24 = 0
+  minimum : s.readVReg64 25 = evalFpCvt32To64 (disparity32 (BitVec.ofNat 16 m.val))
+  epsilon : s.regs.read 16 = epsilon64
+  bigZ : (s.regs.read 17).truncate 32 = 0x461c4000
+
+/-- Initial converted-source and output contract for the scalar remainder. -/
+structure ScalarTailMemory (s : Arm64.State) (src : Nat → Fin 65536)
+    (g n : Nat) : Prop where
+  source : ∀ j<n, s.mem.read32 (s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j)))=
+    disparity32 (BitVec.ofNat 16 (src (2*g+j)).val)
+  reads : ∀ j<n, s.mem.canRead (s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j))) 4=true
+  writes : ∀ j<n, ∀ k<3,
+    s.mem.canWrite (standardVectorBase s+BitVec.ofNat 64 (12*(2*g+j)+4*k)) 4=true
+  vectorSeparate : ∀ j<n, ∀ i<4,
+    24*g≤(s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j))+BitVec.ofNat 64 i-standardVectorBase s).toNat
+  scalarSeparate : ∀ j<n, ∀ k<n, ∀ i<4,
+    12≤(s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j))+BitVec.ofNat 64 i-
+      (standardVectorBase s+BitVec.ofNat 64 (12*(2*g+k)))).toNat
+
+private theorem scalar_tail_offset (x : Nat) :
+    (BitVec.ofNat 64 x <<< 2)=BitVec.ofNat 64 (4*x) := by
+  rw [BitVec.shiftLeft_eq_mul_twoPow,BitVec.ofNat_mul]
+  change BitVec.ofNat 64 x * 4#64=4#64 * BitVec.ofNat 64 x
+  exact BitVec.mul_comm _ _
+
+/-- The actual mixed-row scalar suffix contract follows from the vector entry
+and the initial row data, constants and access/separation contracts. -/
+theorem standard_vector_scalar_suffix (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (g n : Nat) (s : Arm64.State)
+    (hg : 0<g) (hn : 0<n) (hs : 2*g+n=width.val)
+    (h : StandardVectorSuffix width height y m src 0 g s)
+    (hbase : s.regs.read 27=standardVectorBase s)
+    (hwidth : s.regs.read 28=BitVec.ofNat 64 width.val)
+    (hr : s.mem.canRead (s.sp+96#64) 8=true)
+    (hc : s.mem.read64 (s.sp+96#64)=BitVec.ofNat 64 (2*g))
+    (sep : ∀ i<8, 24*g≤(s.sp+96#64+BitVec.ofNat 64 i-standardVectorBase s).toNat)
+    (Q : ScalarTailConstants s width height y m)
+    (M : ScalarTailMemory s src g n) :
+    StandardScalarSuffix width height y m src (2*g) n
+      (execWords (standardVectorExitWords ++ standardScalarEntryWords.drop 1)
+        (runN standardVectorStep g s)) := by
+  have H := standard_vector_suffix_admitted width height y m src 0 g s (by omega) h
+  have F := standard_vector_phase_frame width height y m src 0 g s H
+  have P := standard_vector_phase width height y m src 0 g s (by omega) H
+  let b := runN standardVectorStep g s
+  let c := execWords (standardVectorExitWords ++ standardScalarEntryWords.drop 1) b
+  have D := standard_vector_scalar_dispatch width height y m src g n s hg hn hs h hbase hwidth hr hc sep
+  have R : b.mem.canRead (b.sp+96#64) 8=true := by
+    rw [F.2]
+    exact standard_vector_phase_read width height y m src 0 g s H _ _ hr
+  have aligned : b.spAligned=true := by unfold State.spAligned; rw [F.2]; exact h.spAligned
+  have T := standard_vector_to_scalar_frame b aligned R
+  have reg (r : BitVec 5) (h10 : r≠10) (h11 : r≠11) (h12 : r≠12) :
+      c.regs.read r=s.regs.read r :=
+    (T.1 r h10 h11).trans (F.1 r h10 h11 h12)
+  have live (r : BitVec 5) (h9 : r≠9) (hr : r.toNat<9 ∨ (16≤r.toNat ∧ r.toNat≤25)) :
+      c.readVReg64 r=s.readVReg64 r :=
+    (T.2.1 r h9).trans (congrArg (fun v : BitVec 128 => v.truncate 64)
+      (standard_vector_phase_live width height y m src 0 g s H r (by omega)))
+  have inp (j : Nat) : scalarInputAddr c+BitVec.ofNat 64 (4*j)=
+      s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j)) := by
+    unfold scalarInputAddr
+    rw [reg 9 (by decide) (by decide) (by decide),D.2.2.1,scalar_tail_offset,
+      add_offsets,show 4*(2*g)+4*j=4*(2*g+j) by omega]
+  have out (j k : Nat) : scalarOutBase c+BitVec.ofNat 64 (12*j+4*k)=
+      standardVectorBase s+BitVec.ofNat 64 (12*(2*g+j)+4*k) := by
+    rw [D.2.2.2,add_offsets,show 24*g+(12*j+4*k)=12*(2*g+j)+4*k by omega]
+  have values (j : Nat) (hj : j<n) : c.mem.read32 (scalarInputAddr c+BitVec.ofNat 64 (4*j))=
+      disparity32 (BitVec.ofNat 16 (src (2*g+j)).val) := by
+    rw [inp,D.2.1]
+    have E : b.mem.read32 (s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j))) =
+        s.mem.read32 (s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j))) := by
+      apply read32_preserved
+      intro i hi
+      exact P.other _ (by simpa only [show 4*(6*g)=24*g by omega] using M.vectorSeparate j hj i hi)
+    rw [E]; exact M.source j hj
+  have reads (j : Nat) (hj : j<n) : c.mem.canRead (scalarInputAddr c+BitVec.ofNat 64 (4*j)) 4=true := by
+    rw [inp,D.2.1]
+    exact standard_vector_phase_read width height y m src 0 g s H _ _ (M.reads j hj)
+  have writes (j : Nat) (hj : j<n) (k : Nat) (hk : k<3) :
+      c.mem.canWrite (scalarOutBase c+BitVec.ofNat 64 (12*j+4*k)) 4=true := by
+    rw [out,D.2.1,standard_vector_phase_write width height y m src 0 g s H]
+    exact M.writes j hj k hk
+  refine ⟨?_,D.1,(reg 28 (by decide) (by decide) (by decide)).trans hwidth,values,reads,writes,?_⟩
+  · intro hx
+    have outY : scalarOutBase c+4#64=c.regs.read 11 := by unfold scalarOutBase; bv_omega
+    have outZ : scalarOutBase c+8#64=c.regs.read 11+4#64 := by unfold scalarOutBase; bv_omega
+    constructor
+    · simpa only [Nat.mul_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero] using reads 0 hn
+    · simpa only [Nat.mul_zero,Nat.add_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero] using values 0 hn
+    · exact D.2.2.1
+    · rw [live 0 (by decide) (by decide)]; exact Q.y
+    · rw [live 8 (by decide) (by decide)]; exact Q.q0
+    · exact T.2.2
+    · rw [live 1 (by decide) (by decide)]; exact Q.q00
+    · rw [live 2 (by decide) (by decide)]; exact Q.q01
+    · rw [live 3 (by decide) (by decide)]; exact Q.q02
+    · rw [live 4 (by decide) (by decide)]; exact Q.q03
+    · rw [live 5 (by decide) (by decide)]; exact Q.q10
+    · rw [live 6 (by decide) (by decide)]; exact Q.q11
+    · rw [live 7 (by decide) (by decide)]; exact Q.q12
+    · rw [live 16 (by decide) (by decide)]; exact Q.q13
+    · rw [live 17 (by decide) (by decide)]; exact Q.q20
+    · rw [live 18 (by decide) (by decide)]; exact Q.q21
+    · rw [live 19 (by decide) (by decide)]; exact Q.q22
+    · rw [live 20 (by decide) (by decide)]; exact Q.q23
+    · rw [live 21 (by decide) (by decide)]; exact Q.q30
+    · rw [live 22 (by decide) (by decide)]; exact Q.q31
+    · rw [live 23 (by decide) (by decide)]; exact Q.q32
+    · rw [live 24 (by decide) (by decide)]; exact Q.q33
+    · rw [live 25 (by decide) (by decide)]; exact Q.minimum
+    · rw [reg 16 (by decide) (by decide) (by decide)]; exact Q.epsilon
+    · rw [reg 17 (by decide) (by decide) (by decide)]; exact Q.bigZ
+    · simpa only [Nat.mul_zero,Nat.add_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero] using writes 0 hn 0 (by decide)
+    · rw [←outY]; exact writes 0 hn 1 (by decide)
+    · rw [←outZ]; exact writes 0 hn 2 (by decide)
+  · intro j hj k hk i hi
+    have E := out k 0
+    simp only [Nat.mul_zero,Nat.add_zero] at E
+    rw [inp,E]
+    exact M.scalarSeparate j hj k hk i hi
+
 end StereoApprox.Canonical
