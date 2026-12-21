@@ -232,5 +232,96 @@ theorem fallback_body_fetch (s : State) (width height : Fin 2593) (x y : Fin 259
     rw [Q.2.2]
     exact (C j).1
 
+/-- The loaded code for all paths through the fallback iteration. -/
+structure FallbackLoopCode (s : State) : Prop where
+  body : FallbackSliceCode s 0x1028ee4 callerFallbackWords
+  advance : FallbackSliceCode s 0x1028f30 fallbackAdvanceWords
+  range : FallbackSliceCode s 0x1028f40 fallbackRangeWords
+  minimum : FallbackSliceCode s 0x1028f50 fallbackMinWords
+  jump : FallbackSliceCode s 0x1028f5c [0x17ffffe2]
+
+def FallbackLoopCodeSeparated (s : State) (n : Nat) : Prop :=
+  ∀ k<n, ∀ j : Fin 31, ∀ i<4, 12≤
+    (0x1028ee4#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i-
+      (fallbackOutBase s+BitVec.ofNat 64 (12*k))).toNat
+
+private theorem fallback_slice_frame (s t : State) (base : BitVec 64) (ws : List (BitVec 32))
+    (code : FallbackSliceCode s base ws) (M : Typed.MemMono s.mem t.mem)
+    (frame : ∀ j : Fin ws.length, ∀ i<4,
+      t.mem.read8 (base+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i)=
+        s.mem.read8 (base+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i)) :
+    FallbackSliceCode t base ws := by
+  intro j
+  let p := base+BitVec.ofNat 64 (4*j.val)
+  have B := read32_preserved t.mem s.mem p (frame j)
+  have X := Adequacy.canExec_congr (m:=s.mem) (m':=t.mem) M.1 p 4
+  exact ⟨B.trans (code j).1,X.trans (code j).2⟩
+
+private theorem fallback_code_same_mem (s t : State) (hm : t.mem=s.mem)
+    (code : FallbackLoopCode s) : FallbackLoopCode t :=
+  ⟨slice_code_mem s t _ _ hm code.body,slice_code_mem s t _ _ hm code.advance,
+    slice_code_mem s t _ _ hm code.range,slice_code_mem s t _ _ hm code.minimum,
+    slice_code_mem s t _ _ hm code.jump⟩
+
+private theorem fallback_code_frame (s t : State) (code : FallbackLoopCode s)
+    (M : Typed.MemMono s.mem t.mem)
+    (F : ∀ p, 12≤(p-fallbackOutBase s).toNat → t.mem.read8 p=s.mem.read8 p)
+    (sep : FallbackLoopCodeSeparated s 1) : FallbackLoopCode t := by
+  have H (j : Fin 31) (i : Nat) (hi : i<4) :
+      t.mem.read8 (0x1028ee4#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i)=
+        s.mem.read8 (0x1028ee4#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i) := by
+    apply F
+    simpa only [Nat.mul_zero,BitVec.ofNat_eq_ofNat,BitVec.add_zero] using sep 0 (by omega) j i hi
+  refine ⟨fallback_slice_frame s t _ _ code.body M ?_,
+    fallback_slice_frame s t _ _ code.advance M ?_,
+    fallback_slice_frame s t _ _ code.range M ?_,
+    fallback_slice_frame s t _ _ code.minimum M ?_,
+    fallback_slice_frame s t _ _ code.jump M ?_⟩
+  · intro j i hi
+    have J : j.val<19 := by simpa [callerFallbackWords,callerFallbackControlWords,callerFallbackWords] using j.isLt
+    let k : Fin 31 := ⟨0+j.val,by omega⟩
+    have E : 0x1028ee4#64+BitVec.ofNat 64 (4*j.val)=0x1028ee4#64+BitVec.ofNat 64 (4*k.val) := by
+      change _=0x1028ee4#64+BitVec.ofNat 64 (4*(0+j.val))
+      rw [Nat.mul_add,BitVec.ofNat_add,← BitVec.add_assoc]; rfl
+    change t.mem.read8 (0x1028ee4#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i)=s.mem.read8 (0x1028ee4#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i)
+    rw [E]
+    exact H k i hi
+  · intro j i hi
+    have J : j.val<4 := by simpa [fallbackAdvanceWords,callerFallbackControlWords,callerFallbackWords] using j.isLt
+    let k : Fin 31 := ⟨19+j.val,by omega⟩
+    have E : 0x1028f30#64+BitVec.ofNat 64 (4*j.val)=0x1028ee4#64+BitVec.ofNat 64 (4*k.val) := by
+      change _=0x1028ee4#64+BitVec.ofNat 64 (4*(19+j.val))
+      rw [Nat.mul_add,BitVec.ofNat_add,← BitVec.add_assoc]; rfl
+    change t.mem.read8 (0x1028f30#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i)=s.mem.read8 (0x1028f30#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i)
+    rw [E]
+    exact H k i hi
+  · intro j i hi
+    have J : j.val<4 := by simpa [fallbackRangeWords,callerFallbackControlWords,callerFallbackWords] using j.isLt
+    let k : Fin 31 := ⟨23+j.val,by omega⟩
+    have E : 0x1028f40#64+BitVec.ofNat 64 (4*j.val)=0x1028ee4#64+BitVec.ofNat 64 (4*k.val) := by
+      change _=0x1028ee4#64+BitVec.ofNat 64 (4*(23+j.val))
+      rw [Nat.mul_add,BitVec.ofNat_add,← BitVec.add_assoc]; rfl
+    change t.mem.read8 (0x1028f40#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i)=s.mem.read8 (0x1028f40#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i)
+    rw [E]
+    exact H k i hi
+  · intro j i hi
+    have J : j.val<3 := by simpa [fallbackMinWords,callerFallbackControlWords,callerFallbackWords] using j.isLt
+    let k : Fin 31 := ⟨27+j.val,by omega⟩
+    have E : 0x1028f50#64+BitVec.ofNat 64 (4*j.val)=0x1028ee4#64+BitVec.ofNat 64 (4*k.val) := by
+      change _=0x1028ee4#64+BitVec.ofNat 64 (4*(27+j.val))
+      rw [Nat.mul_add,BitVec.ofNat_add,← BitVec.add_assoc]; rfl
+    change t.mem.read8 (0x1028f50#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i)=s.mem.read8 (0x1028f50#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i)
+    rw [E]
+    exact H k i hi
+  · intro j i hi
+    have J : j.val<1 := by simp
+    let k : Fin 31 := ⟨30+j.val,by omega⟩
+    have E : 0x1028f5c#64+BitVec.ofNat 64 (4*j.val)=0x1028ee4#64+BitVec.ofNat 64 (4*k.val) := by
+      change _=0x1028ee4#64+BitVec.ofNat 64 (4*(30+j.val))
+      rw [Nat.mul_add,BitVec.ofNat_add,← BitVec.add_assoc]; rfl
+    change t.mem.read8 (0x1028f5c#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i)=s.mem.read8 (0x1028f5c#64+BitVec.ofNat 64 (4*j.val)+BitVec.ofNat 64 i)
+    rw [E]
+    exact H k i hi
+
 #print axioms fallback_dispatch_reach
 end StereoApprox.Canonical
