@@ -32,7 +32,7 @@ private theorem pair_frame (mem : Memory) (base stride data p : BitVec 64)
     change 8≤(2^64-8+(p-base).toNat)%2^64
     omega
 
-private theorem geometry_read64_frame (a b : Memory) (p : BitVec 64)
+theorem geometry_read64_frame (a b : Memory) (p : BitVec 64)
     (h : ∀ i<8, a.read8 (p+BitVec.ofNat 64 i)=b.read8 (p+BitVec.ofNat 64 i)) :
     a.read64 p=b.read64 p := by
   unfold Memory.read64
@@ -44,12 +44,12 @@ private theorem pair_mono (mem : Memory) (p stride data : BitVec 64) :
   Typed.MemMono.trans (Typed.memMono_writeSized mem .X64 p stride)
     (Typed.memMono_writeSized (mem.write64 p stride) .X64 (p+8#64) data)
 
-private theorem source_slots_mono (s : State) : Typed.MemMono s.mem (callerSourceSlots s) := by
+theorem source_slots_mono (s : State) : Typed.MemMono s.mem (callerSourceSlots s) := by
   unfold callerSourceSlots
   rw [← show ∀ p : BitVec 64, p+112#64+8#64=p+120#64 by intro p; bv_omega]
   exact pair_mono _ _ _ _
 
-private theorem geometry_slots_mono (s : State) : Typed.MemMono s.mem (callerGeometrySlots s) := by
+theorem geometry_slots_mono (s : State) : Typed.MemMono s.mem (callerGeometrySlots s) := by
   unfold callerGeometrySlots
   rw [← show ∀ p : BitVec 64, p+96#64+8#64=p+104#64 by intro p; bv_omega]
   exact (source_slots_mono s).trans (pair_mono _ _ _ _)
@@ -72,14 +72,14 @@ structure CallerRowGeometryInput (m : Fin 65536) (s : State) : Prop where
   minSourceSep : RowPairSeparated (s.regs.read 29+(-56#64)) (s.sp+112#64)
   minOutputSep : RowPairSeparated (s.regs.read 29+(-56#64)) (s.sp+96#64)
 
-private theorem source_slot_frame (s : State) (p : BitVec 64)
+theorem source_slot_frame (s : State) (p : BitVec 64)
     (h : 16≤(p-(s.sp+112#64)).toNat) :
     (callerSourceSlots s).read8 p=s.mem.read8 p := by
   unfold callerSourceSlots
   rw [← show ∀ p : BitVec 64, p+112#64+8#64=p+120#64 by intro p; bv_omega]
   exact pair_frame _ _ _ _ _ h
 
-private theorem output_slot_frame (s : State) (p : BitVec 64)
+theorem output_slot_frame (s : State) (p : BitVec 64)
     (h : 16≤(p-(s.sp+96#64)).toNat) :
     (callerGeometrySlots s).read8 p=(callerSourceSlots s).read8 p := by
   unfold callerGeometrySlots

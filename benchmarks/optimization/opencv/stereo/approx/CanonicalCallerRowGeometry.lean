@@ -14,7 +14,7 @@ def rowMatBase (s : State) (r : BitVec 5) : BitVec 64 :=
 def rowMatStride (s : State) (r : BitVec 5) : BitVec 64 :=
   s.mem.read64 (s.mem.read64 (s.regs.read r+72#64))
 
-private theorem row_geometry_load (s : State) (word : BitVec 32) (rt rn : BitVec 5)
+theorem row_geometry_load (s : State) (word : BitVec 32) (rt rn : BitVec 5)
     (off : BitVec 64)
     (hd : Arm64.decode word=some (.ldr .W64 .X64 false (.gpr rt) (.Offset (.gpr rn) off)))
     (hrn : rn≠31) (h : s.mem.canRead (s.regs.read rn+off) 8=true) :
@@ -33,7 +33,7 @@ private theorem row_geometry_load (s : State) (word : BitVec 32) (rt rn : BitVec
   rw [h]
   rfl
 
-private theorem row_geometry_pair_store (s : State) (word : BitVec 32) (off : BitVec 64)
+theorem row_geometry_pair_store (s : State) (word : BitVec 32) (off : BitVec 64)
     (hd : Arm64.decode word=some (.stp .W64 (.gpr 9) (.gpr 10) (.Offset .sp off)))
     (ha : s.spAligned=true)
     (h0 : s.mem.canWrite (s.sp+off) 8=true)
@@ -112,7 +112,7 @@ theorem caller_row_source_setup (s : State) (pc : s.pc=0x1028b74)
     change (if r=9 then _ else if r=9 then _ else if r=10 then _ else s.regs.read r)=_
     rw [ite_eq_right h9,ite_eq_right h9,ite_eq_right h10]
 
-private theorem row_width_compare (s : State) :
+theorem row_width_compare (s : State) :
     execWords [0x7100047f] s=(s.setPState (AddWithCarry32 ((s.regs.read 3).truncate 32) (~~~1#32) true).2).advancePC := by
   change execAddSubImm .W32 .SUBS .xzr (.gpr 3) 1 false s=_
   have H : (s.readReg .W32 (.gpr 3)).truncate 32=(s.regs.read 3).truncate 32 := by
@@ -123,16 +123,16 @@ private theorem row_width_compare (s : State) :
   rw [H]
   rfl
 
-theorem caller_row_output_setup (s : State) (pc : s.pc=0x1028b84)
+theorem caller_row_output_prefix (s : State) (pc : s.pc=0x1028b84)
     (H : CallerMatReadable s 27) (ha : s.spAligned=true)
-    (hw : ((s.regs.read 3).truncate 32).slt 1#32=false)
     (h0 : s.mem.canWrite (s.sp+96#64) 8=true)
     (h1 : s.mem.canWrite (s.sp+104#64) 8=true) :
-    let t := execWords callerRowOutputSetupWords s
-    t.pc=0x1028b9c ∧ t.sp=s.sp ∧ t.status=s.status ∧ t.vregs=s.vregs ∧
+    let t := execWords (callerRowOutputSetupWords.take 5) s
+    t.pc=0x1028b98 ∧ t.sp=s.sp ∧ t.status=s.status ∧ t.vregs=s.vregs ∧
     (∀ r : BitVec 5, r≠9 → r≠10 → t.regs.read r=s.regs.read r) ∧
     t.mem=(s.mem.write64 (s.sp+96#64) (rowMatStride s 27)).write64
-      (s.sp+104#64) (rowMatBase s 27) := by
+      (s.sp+104#64) (rowMatBase s 27) ∧
+    t.pstate=(AddWithCarry32 ((s.regs.read 3).truncate 32) (~~~1#32) true).2 := by
   let a := (s.writeReg64 (.gpr 10) (rowMatBase s 27)).advancePC
   let b := (a.writeReg64 (.gpr 9) (s.mem.read64 (s.regs.read 27+72#64))).advancePC
   let c := (b.setPState (AddWithCarry32 ((s.regs.read 3).truncate 32) (~~~1#32) true).2).advancePC
@@ -152,22 +152,45 @@ theorem caller_row_output_setup (s : State) (pc : s.pc=0x1028b84)
       (by change s.mem.canWrite (s.sp+96#64+8#64) 8=true; rw [show ∀ p : BitVec 64, p+96#64+8#64=p+104#64 by intro p; bv_omega]; exact h1)
     have P : d.sp+96#64+8#64=s.sp+104#64 := by change s.sp+96#64+8#64=_; bv_omega
     exact L.trans (congrArg (fun p : BitVec 64 => (d.setMem ((s.mem.write64 (s.sp+96#64) (rowMatStride s 27)).write64 p (rowMatBase s 27))).advancePC) P)
-  have J : execWords [0x540009cb] e=e.advancePC := by
-    change (if ConditionHolds .LT (AddWithCarry32 ((s.regs.read 3).truncate 32) (~~~1#32) true).2 then _ else _)=_
-    rw [cmp_one_lt,hw]
-    rfl
   dsimp only
-  rw [show callerRowOutputSetupWords=[0xf9400b6a,0xf9402769,0x7100047f,0xf9400129,0xa9062be9,0x540009cb] by decide,
-    exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D,exec_cons,E,J]
-  refine ⟨?_,rfl,rfl,rfl,?_,rfl⟩
-  · change s.pc+4#64+4#64+4#64+4#64+4#64+4#64=_
+  rw [show callerRowOutputSetupWords.take 5=[0xf9400b6a,0xf9402769,0x7100047f,0xf9400129,0xa9062be9] by decide,
+    exec_cons,A,exec_cons,B,exec_cons,C,exec_cons,D,E]
+  refine ⟨?_,rfl,rfl,rfl,?_,rfl,rfl⟩
+  · change s.pc+4#64+4#64+4#64+4#64+4#64=_
     rw [pc]; decide
   · intro r h9 h10
     change (if r=9 then _ else if r=9 then _ else if r=10 then _ else s.regs.read r)=_
     rw [ite_eq_right h9,ite_eq_right h9,ite_eq_right h10]
 
+theorem caller_row_output_setup (s : State) (pc : s.pc=0x1028b84)
+    (H : CallerMatReadable s 27) (ha : s.spAligned=true)
+    (hw : ((s.regs.read 3).truncate 32).slt 1#32=false)
+    (h0 : s.mem.canWrite (s.sp+96#64) 8=true)
+    (h1 : s.mem.canWrite (s.sp+104#64) 8=true) :
+    let t := execWords callerRowOutputSetupWords s
+    t.pc=0x1028b9c ∧ t.sp=s.sp ∧ t.status=s.status ∧ t.vregs=s.vregs ∧
+    (∀ r : BitVec 5, r≠9 → r≠10 → t.regs.read r=s.regs.read r) ∧
+    t.mem=(s.mem.write64 (s.sp+96#64) (rowMatStride s 27)).write64
+      (s.sp+104#64) (rowMatBase s 27) := by
+  let a := execWords (callerRowOutputSetupWords.take 5) s
+  have A := caller_row_output_prefix s pc H ha h0 h1
+  obtain ⟨ap,asp,ar,av,ag,am,flags⟩ := A
+  have J : execWords [0x540009cb] a=a.advancePC := by
+    change (if ConditionHolds .LT a.pstate then _ else _)=_
+    change a.pstate=(AddWithCarry32 ((s.regs.read 3).truncate 32) (~~~1#32) true).2 at flags
+    rw [flags,cmp_one_lt,hw]
+    rfl
+  have E : execWords callerRowOutputSetupWords s=execWords [0x540009cb] a := by
+    unfold a
+    rw [← exec_append]
+    rfl
+  dsimp only
+  rw [E,J]
+  exact ⟨by change a.pc+4#64=_; rw [ap]; decide,asp,ar,av,ag,am⟩
+
 #print axioms row_geometry_read_pair
 #print axioms row_geometry_pair_frame
 #print axioms caller_row_source_setup
+#print axioms caller_row_output_prefix
 #print axioms caller_row_output_setup
 end StereoApprox.Canonical
