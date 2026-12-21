@@ -12,27 +12,37 @@ SYMBOL = "_ZN2cv18reprojectImageTo3DERKNS_11_InputArrayERKNS_12_OutputArrayES2_b
 SHA256 = "dc2ce81bd85d051241545fbd77862e6a016b5888159a07e2bd239adc43b67733"
 
 
-def verify(elf: pathlib.Path) -> int:
+def verify(elf: pathlib.Path, caller: bool = False) -> int:
+    symbol = "_ZL16projectCanonicalRKN2cv3MatERS0_i" if caller else SYMBOL
+    address_size = (0x1028940, 1816) if caller else (0x157AE0, 3148)
+    digest = "c8a9477cfde80e4f20aea99e8a5d61ab6bf519b02c1dddb98f48bf6c7b0357b4" if caller else SHA256
+    regions = [
+        ("callerFallbackWords", 0x1028EE4), ("callerFallbackControlWords", 0x1028F30),
+        ("callerScalarGuardWords", 0x1028CA0), ("callerVectorGuardWords", 0x1028BE0),
+        ("callerCallWords", 0x1028D28)
+    ] if caller else [
+        ("standardScalarWords", 0x1581C0), ("standardVectorWords", 0x15838C),
+        ("standardVectorExitWords", 0x158460), ("standardScalarEntryWords", 0x1581A8)
+    ]
     data = elf.read_bytes()
     if data[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<H", data, 18)[0] != 183:
         raise ValueError("expected little-endian AArch64 ELF64")
     symbols = subprocess.check_output(["readelf", "-sW", str(elf)], text=True)
-    entries = re.findall(rf"^\s*\d+:\s+([0-9a-f]+)\s+(\d+)\s+FUNC\s+.*\b{SYMBOL}$", symbols, re.M)
-    if not entries or any((int(a, 16), int(n)) != (0x157AE0, 3148) for a, n in entries):
-        raise ValueError("unexpected reprojectImageTo3D address or size")
-    words = pathlib.Path(__file__).with_name("CanonicalELF.lean").read_text()
+    entries = re.findall(rf"^\s*\d+:\s+([0-9a-f]+)\s+(\d+)\s+FUNC\s+.*\b{symbol}$", symbols, re.M)
+    if not entries or any((int(a, 16), int(n)) != address_size for a, n in entries):
+        raise ValueError("unexpected measured symbol address or size")
+    words = pathlib.Path(__file__).with_name("CanonicalCallerELF.lean" if caller else "CanonicalELF.lean").read_text()
     phoff = struct.unpack_from("<Q", data, 32)[0]
     entsize, count = struct.unpack_from("<HH", data, 54)
     scalar_offset = None
-    for name, address in [("standardScalarWords", 0x1581C0), ("standardVectorWords", 0x15838C),
-                          ("standardVectorExitWords", 0x158460), ("standardScalarEntryWords", 0x1581A8)]:
+    for name, address in regions:
         body = re.search(rf"def {name} .*? := \[(.*?)\]", words, re.S)
         expected = b"".join(struct.pack("<I", int(word, 16)) for word in re.findall(r"0x[0-9a-f]+", body[1]))
         for i in range(count):
             kind, flags, offset, vaddr, _, filesz = struct.unpack_from("<IIQQQQ", data, phoff + i * entsize)
             if kind == 1 and flags & 1 and vaddr <= address and address + len(expected) <= vaddr + filesz:
                 start = offset + address - vaddr
-                if name == "standardScalarWords":
+                if name == regions[0][0]:
                     scalar_offset = start
                 actual = data[start:start + len(expected)]
                 if actual != expected:
@@ -42,7 +52,7 @@ def verify(elf: pathlib.Path) -> int:
         else:
             raise ValueError(f"{name}: no executable file mapping")
         print(f"{name}: {len(expected)} bytes verified at 0x{address:x}")
-    if hashlib.sha256(data).hexdigest() != SHA256:
+    if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("measured OpenCV ELF SHA-256 mismatch")
     assert scalar_offset is not None
     return scalar_offset
@@ -51,17 +61,20 @@ def verify(elf: pathlib.Path) -> int:
 if __name__ == "__main__":
     try:
         elf = pathlib.Path(sys.argv[1])
-        offset = verify(elf)
+        caller = "--caller" in sys.argv[2:]
+        offset = verify(elf, caller)
         if "--test-mutation" in sys.argv[2:]:
             data = bytearray(elf.read_bytes())
-            data[offset + (0x158218 - 0x1581C0)] ^= 1
+            mutation = 0x1028F00 if caller else 0x158218
+            base = 0x1028EE4 if caller else 0x1581C0
+            data[offset + mutation - base] ^= 1
             with tempfile.TemporaryDirectory(prefix="stereo-canonical-mutated-") as directory:
                 mutated = pathlib.Path(directory) / "calib3d.so"
                 mutated.write_bytes(data)
                 try:
-                    verify(mutated)
+                    verify(mutated, caller)
                 except ValueError as error:
-                    if "byte mismatch at 0x158218" not in str(error):
+                    if f"byte mismatch at 0x{mutation:x}" not in str(error):
                         raise
                     print(f"mutation rejected: {error}")
                 else:
