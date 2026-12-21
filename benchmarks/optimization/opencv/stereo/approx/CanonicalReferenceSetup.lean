@@ -246,4 +246,58 @@ theorem reference_minimum_dispatch_live (s : Arm64.State) (ha : s.spAligned=true
     change ((if r=25 then _ else s.readVReg128 r) : BitVec 128).truncate 64=_ <;>
     rw [ite_eq_right h25] <;> rfl
 
+theorem reference_q_prefix_frame (s : State) (ha : s.spAligned=true)
+    (hr : ∀ p∈referenceQPairs, s.mem.canRead (s.sp+p.2.2.2) 8=true ∧
+      s.mem.canRead (s.sp+p.2.2.2+8#64) 8=true) (j : Fin 9) :
+    let t := execWords (((standardRowConstantsWords.drop 1).take 8).take j.val) s
+    t.mem=s.mem ∧ t.status=s.status ∧ t.pc=s.pc+BitVec.ofNat 64 (4*j.val) := by
+  let ps := referenceQPairs.take j.val
+  have E : ((standardRowConstantsWords.drop 1).take 8).take j.val=ps.map Prod.fst := by
+    rw [show (standardRowConstantsWords.drop 1).take 8=referenceQPairs.map Prod.fst by decide]
+    simp [ps,List.map_take]
+  have D : ∀ p∈referenceQPairs, Arm64.decode p.1=some (.ldpSimd .D64 p.2.1 p.2.2.1 (.Offset .sp p.2.2.2)) := by
+    intro p hp
+    simp only [referenceQPairs,List.mem_cons,List.not_mem_nil,or_false] at hp
+    rcases hp with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
+  have L := reference_q_load_list s ps (fun p hp => D p (List.mem_of_mem_take hp)) ha
+    (fun p hp => hr p (List.mem_of_mem_take hp))
+  have frame (ps : List (BitVec 32 × BitVec 5 × BitVec 5 × BitVec 64)) (q : State) :
+      let t := ps.foldl referenceQWrite q
+      t.mem=q.mem ∧ t.status=q.status ∧ t.pc=q.pc+BitVec.ofNat 64 (4*ps.length) := by
+    induction ps generalizing q with
+    | nil => exact ⟨rfl,rfl,by change q.pc=q.pc+0#64; bv_omega⟩
+    | cons p ps ih =>
+      have A := reference_q_write_frame q p
+      have B := ih (referenceQWrite q p)
+      refine ⟨B.1.trans A.1,B.2.1.trans A.2.2.2,B.2.2.trans ?_⟩
+      change (q.pc+4#64)+BitVec.ofNat 64 (4*ps.length)=_
+      rw [List.length_cons,Nat.mul_succ,BitVec.ofNat_add]
+      bv_omega
+  have N : ps.length=j.val := by unfold ps; simp [referenceQPairs]; have := j.isLt; omega
+  dsimp only
+  rw [E,L]
+  have F := frame ps s
+  exact ⟨F.1,F.2.1,F.2.2.trans (by rw [N])⟩
+
+theorem reference_minimum_prefix_frame (s : State) (ha : s.spAligned=true)
+    (hr : s.mem.canRead (s.sp+192#64) 8=true) (j : Fin 3) :
+    let t := execWords ((standardRowConstantsWords.drop 9).take j.val) s
+    t.mem=s.mem ∧ t.status=s.status ∧ t.pc=s.pc+BitVec.ofNat 64 (4*j.val) := by
+  let a := (s.setPState (AddWithCarry32 ((s.regs.read 26).truncate 32) (~~~1#32) true).2).advancePC
+  have E : execWords [0xfd4063f9] a=(a.writeVReg64 25 (a.mem.read64 (a.sp+192#64))).advancePC := by
+    change (if !a.spAligned then a.setStatus (.Exception "SP alignment fault") else
+      if !(a.mem.canRead (a.sp+192#64) 8) then a.setStatus (.Exception "permission fault") else (a.writeVReg64 25 (a.mem.read64 (a.sp+192#64))).advancePC)=_
+    have A : a.spAligned=true := ha
+    have R : a.mem.canRead (a.sp+192#64) 8=true := hr
+    simp only [A,R,Bool.not_true,Bool.false_eq_true,ite_false]
+  have J : j.val=0 ∨ j.val=1 ∨ j.val=2 := by omega
+  rcases J with J|J|J
+  all_goals dsimp only; rw [J]
+  · exact ⟨rfl,rfl,by change s.pc=s.pc+0#64; bv_omega⟩
+  · rw [show (standardRowConstantsWords.drop 9).take 1=[0x7100075f] by decide,reference_width_cmp]
+    exact ⟨rfl,rfl,rfl⟩
+  · rw [show (standardRowConstantsWords.drop 9).take 2=[0x7100075f,0xfd4063f9] by decide,
+      exec_cons,reference_width_cmp,E]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64=_; bv_omega⟩
+
 end StereoApprox.Canonical

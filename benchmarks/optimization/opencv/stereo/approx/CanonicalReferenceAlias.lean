@@ -164,4 +164,48 @@ theorem reference_alias_dispatch (s : Arm64.State) (pc : s.pc=0x158188#64)
     · intro r hr; exact (B.2.2.2.1 r hr).trans (A.2.2.2.1 r hr)
     · intro r; exact (B.2.2.2.2 r).trans (A.2.2.2.2 r)
 
+theorem reference_alias_prefix_frame (s : State) (lw aw cw bw : BitVec 32)
+    (base other : BitVec 5) (off : BitVec 64)
+    (hd0 : Arm64.decode lw=some (.ldr .W64 .X64 false (.gpr 10) (.Offset .sp off)))
+    (hd1 : Arm64.decode aw=some (.addSubShift .W64 .ADD (.gpr 10) (.gpr base) (.gpr 10) .LSL 0))
+    (hd2 : Arm64.decode cw=some (.addSubShift .W64 .SUBS .xzr (.gpr other) (.gpr 10) .LSL 0))
+    (ha : s.spAligned=true) (hr : s.mem.canRead (s.sp+off) 8=true) (j : Fin 4) :
+    let t := execWords ([lw,aw,cw,bw].take j.val) s
+    t.mem=s.mem ∧ t.status=s.status ∧ t.pc=s.pc+BitVec.ofNat 64 (4*j.val) := by
+  let a := (s.writeReg64 (.gpr 10) (s.mem.read64 (s.sp+off))).advancePC
+  let b := (a.writeReg64 (.gpr 10) (a.readReg64 (.gpr base)+a.regs.read 10)).advancePC
+  have A := reference_alias_load s lw off hd0 ha hr
+  have B := reference_alias_add a aw base hd1
+  have C := reference_alias_cmp b cw other hd2
+  have J : j.val=0 ∨ j.val=1 ∨ j.val=2 ∨ j.val=3 := by omega
+  rcases J with J|J|J|J
+  all_goals dsimp only; rw [J]
+  · exact ⟨rfl,rfl,by change s.pc=s.pc+0#64; bv_omega⟩
+  · rw [show [lw,aw,cw,bw].take 1=[lw] by rfl]
+    rw [A]; exact ⟨rfl,rfl,rfl⟩
+  · rw [show [lw,aw,cw,bw].take 2=[lw,aw] by rfl]
+    rw [exec_cons,A,B]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64=_; bv_omega⟩
+  · rw [show [lw,aw,cw,bw].take 3=[lw,aw,cw] by rfl]
+    rw [exec_cons,A,exec_cons,B,C]
+    exact ⟨rfl,rfl,by change s.pc+4#64+4#64+4#64=_; bv_omega⟩
+
+theorem reference_alias_check_status (s : State) (lw aw cw bw : BitVec 32)
+    (base other : BitVec 5) (off jump : BitVec 64)
+    (hd0 : Arm64.decode lw=some (.ldr .W64 .X64 false (.gpr 10) (.Offset .sp off)))
+    (hd1 : Arm64.decode aw=some (.addSubShift .W64 .ADD (.gpr 10) (.gpr base) (.gpr 10) .LSL 0))
+    (hd2 : Arm64.decode cw=some (.addSubShift .W64 .SUBS .xzr (.gpr other) (.gpr 10) .LSL 0))
+    (hd3 : Arm64.decode bw=some (.bCond .CS jump))
+    (ha : s.spAligned=true) (hr : s.mem.canRead (s.sp+off) 8=true) :
+    (execWords [lw,aw,cw,bw] s).status=s.status := by
+  let t := execWords [lw,aw,cw] s
+  have F := reference_alias_prefix_frame s lw aw cw bw base other off hd0 hd1 hd2 ha hr ⟨3,by decide⟩
+  have E : execWords [lw,aw,cw,bw] s=execWords [bw] t := by unfold t; rw [← exec_append]; rfl
+  have H (q : State) : (execWords [bw] q).status=q.status := by
+    unfold execWords
+    simp only [List.foldl_cons,List.foldl_nil,hd3]
+    change (if q.pstate.c then q.setPC (q.pc+jump) else q.advancePC).status=_
+    split <;> rfl
+  exact (congrArg State.status E).trans ((H t).trans F.2.1)
+
 end StereoApprox.Canonical
