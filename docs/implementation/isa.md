@@ -247,7 +247,7 @@ Features the Rust Thumb checker accepts beyond these give `checked` verdicts, no
 A `partial` Thumb signature means `MeetsFP` (`Typed/Sem.lean`): from every entry that meets the
 precondition, every finite prefix of every run is safe (each step stays in the code domain and is allowed by
 the signature's permissions), and a run that returns meets the postcondition and the memory frame. Nothing
-is claimed about termination. `Fn.check_soundP` proves it; `Fn.check_soundA` gives `MeetsFA` (`MeetsF` for a
+is claimed about termination. `Fn.check_soundP` proves it (`Fn.check_soundFP` for a leaf; `compile` states a `partial` function's theorem this way, under `Fn.CalleesOkA` when a callee is an assumed `partial extern fn`); `Fn.check_soundA` gives `MeetsFA` (`MeetsF` for a
 total signature, `MeetsFP` for a `partial` one), and `Lib.Ok`/`Prog.check_sound` carry `MeetsFA` per
 function.
 

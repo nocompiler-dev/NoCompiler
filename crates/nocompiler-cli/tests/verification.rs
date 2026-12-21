@@ -1493,6 +1493,95 @@ fn thumb_compile_noreturn() {
     assert!(assembly.contains(".inst.n\t0xdefe"), "{assembly}");
 }
 
+/// A callee that never returns, defined in another object and given as an assumed contract
+/// (`#: partial extern fn Error_Handler … where false`): its caller is proved `MeetsFP` under
+/// `Fn.CalleesOkA`, and a checked `noreturn` leaf of the same run `MeetsFP` outright.
+#[test]
+fn thumb_compile_noreturn_assumed() {
+    if !lean_ready("thumb_compile_noreturn_assumed") {
+        return;
+    }
+    let dir = Temp::new("thumb-noreturn-assumed");
+    let lean = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lean");
+    let source = dir.path("caller.c");
+    std::fs::write(
+        &source,
+        "__attribute__((noreturn, noinline)) void spin(void) { while (1) { } }\n\
+         void Error_Handler(void);\n\
+         int checked_add(int a, int b) { if (a < 0 || b < 0) Error_Handler(); return a + b; }\n",
+    )
+    .unwrap();
+    let stub = dir.path("stub.s");
+    std::fs::write(
+        &stub,
+        ".syntax unified\n.thumb\n.text\n.globl Error_Handler\n.thumb_func\n\
+         .type Error_Handler,%function\nError_Handler:\n    b Error_Handler\n",
+    )
+    .unwrap();
+    let object = dir.path("stub.o");
+    let output = Command::new("clang")
+        .args([
+            "--target=thumbv8m.main-none-eabi",
+            "-c",
+            &stub,
+            "-o",
+            &object,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let contracts = dir.path("eh.contracts");
+    std::fs::write(
+        &contracts,
+        "#: partial extern fn Error_Handler [] out r0: int where false stack 0\n",
+    )
+    .unwrap();
+    let out = dir.path("out");
+    let output = nc(
+        &[
+            "compile",
+            &source,
+            "--target",
+            "thumb",
+            "--cpu",
+            "cortex-m33",
+            "--opt-level",
+            "s",
+            "--function",
+            "spin",
+            "--function",
+            "checked_add",
+            "--link",
+            &object,
+            "--extern-contracts",
+            &contracts,
+            "-o",
+            &out,
+            "--lean-dir",
+            lean.to_str().unwrap(),
+            "--prove",
+            "--allow-assumptions",
+        ],
+        0,
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("checked_add: checked (lean, assuming the contracts of Error_Handler)"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("spin: checked (lean)"), "{stdout}");
+    let proof = std::fs::read_to_string(dir.path("out/current/Proof.lean")).unwrap();
+    assert!(
+        proof.contains("Fn.check_soundP fn_checked_add")
+            && proof.contains("Fn.check_soundFP fn_spin"),
+        "{proof}"
+    );
+}
+
 /// A two-word struct returned through `sret` and passed by value as `[2 x i32]` (MCUboot's
 /// `fih_int`): the callee borrows its 8-byte result, and the caller lends a slot of its own
 /// frame for it and passes the copy back in r0, r1.

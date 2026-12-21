@@ -162,7 +162,8 @@ fn metadata(dir: &Path) -> Result<(TextMap, BTreeMap<String, contracts::Layout>)
 }
 type Unsupported = BTreeMap<String, (abi::Unsupported, String)>;
 
-/// `#: extern fn NAME ... stack N` lines, by name, with the stack budget.
+/// `#: extern fn NAME ... stack N` lines (or `#: partial extern fn`, a callee that may run
+/// forever, e.g. one that never returns: `where false` on exit), by name, with the stack budget.
 fn extern_contracts(text: &str) -> Result<BTreeMap<String, (String, i128)>> {
     let mut contracts = BTreeMap::new();
     for line in text
@@ -172,6 +173,7 @@ fn extern_contracts(text: &str) -> Result<BTreeMap<String, (String, i128)>> {
     {
         let rest = line
             .strip_prefix("#: extern fn ")
+            .or_else(|| line.strip_prefix("#: partial extern fn "))
             .ok_or_else(|| format!("expected `#: extern fn`: {line}"))?;
         let name = rest
             .split_whitespace()
@@ -1878,6 +1880,23 @@ fn source_parameters(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn extern_contracts_accept_partial_callees() {
+        let contracts = super::extern_contracts(
+            "// a comment\n\
+             #: extern fn HAL_GetTick [] out r0: int stack 16\n\
+             #: partial extern fn Error_Handler [] out r0: int where false stack 0\n",
+        )
+        .unwrap();
+        assert_eq!(contracts["HAL_GetTick"].1, 16);
+        assert!(
+            contracts["Error_Handler"]
+                .0
+                .starts_with("#: partial extern fn")
+        );
+        assert!(super::extern_contracts("#: unsafe fn f [] stack 0\n").is_err());
+    }
+
     #[cfg(unix)]
     #[test]
     fn checker_retry_cannot_read_the_previous_ledger() {

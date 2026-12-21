@@ -705,6 +705,14 @@ theorem Fn.check_soundF {prof : Profile} (f : Fn) (c : Code) (T : TokEnv32)
     MeetsF prof c [(f.entry, f.byteSize)] f.entry T f.sig :=
   f.check_soundIn c T (fun _ hm => hm) (fun _ hp => by rw [hn] at hp; cases hp) h hf
 
+/-- **Soundness of the ARMv7E-M checker** for a `partial` leaf function (`MeetsFP`): every
+    finite prefix of a run from a precondition state is safe, and a return meets the
+    postcondition (`ensures false`: it never returns). -/
+theorem Fn.check_soundFP {prof : Profile} (f : Fn) (c : Code) (T : TokEnv32)
+    (h : f.check prof c = true) (hn : f.callees = [] := by rfl) :
+    MeetsFP prof c [(f.entry, f.byteSize)] f.entry T f.sig :=
+  f.check_soundP c T (fun _ hm => hm) (fun _ hp => by rw [hn] at hp; cases hp) h
+
 /-- **Soundness of the ARMv7E-M checker** for a leaf function (`Meets`). -/
 theorem Fn.check_sound {prof : Profile} (f : Fn) (c : Code) (T : TokEnv32)
     (h : f.check prof c = true)

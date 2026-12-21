@@ -38,7 +38,7 @@ A `.c` file is C; `.cpp`, `.cc` or `.cxx` is C++; `--bin` selects a Cargo projec
 | `-o DIR` | artifact directory (default `nocompiler-out/` next to the source or `Cargo.toml`) |
 | `--prove` | also prove the checked functions in Lean |
 | `--allow-assumptions` | count `proved_assuming` as success |
-| `--extern-contracts FILE` | assumed contracts for linked functions outside the checked code |
+| `--extern-contracts FILE` | assumed contracts for linked functions outside the checked code (`#: extern fn …`, one per line; `#: partial extern fn … where false` for a Thumb callee that never returns, whose callers are then `partial`) |
 | `--entry-contracts FILE` | require each function's contract to match a reviewed one |
 | `--deployment-elf FILE` | require a deployed ELF to match `linked.elf` byte for byte |
 | `--infer-type-invariants`, `--invariants FILE` | inferred or declared struct length invariants |

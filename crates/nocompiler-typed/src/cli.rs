@@ -902,6 +902,33 @@ pub(crate) fn check_thumb_lean(
                     .trim_matches(['«', '»'])
                     .to_string();
                 let native = nocompiler_proof::axioms::native_option_in();
+                // A `partial` signature (`isPartial := true` in its `sig_` line): `MeetsFP`.
+                let partial = src.lines().any(|l| {
+                    l.trim_start().starts_with(&format!("def sig_{name} "))
+                        && l.contains("isPartial := true")
+                });
+                if partial {
+                    let theorem = if assuming.contains_key(name) {
+                        format!(
+                            "theorem meets_{tid} (T : TokEnv32) {{D : Dom32}}\n    \
+                               (hD : Machine.Dom.sub [({id}.entry, {id}.byteSize)] D)\n    \
+                               (hcall : {id}.CalleesOkA {prof} code D T) :\n    \
+                               MeetsFP {prof} code D {id}.entry T {id}.sig :=\n  \
+                               Fn.check_soundP {id} code T hD hcall chk_{tid}\n"
+                        )
+                    } else {
+                        format!(
+                            "theorem meets_{tid} (T : TokEnv32) :\n    \
+                               MeetsFP {prof} code [({id}.entry, {id}.byteSize)] {id}.entry T {id}.sig :=\n  \
+                               Fn.check_soundFP {id} code T chk_{tid}\n"
+                        )
+                    };
+                    let _ = writeln!(
+                        proof_module,
+                        "{native}theorem chk_{tid} : {id}.check {prof} code = true := by nocompiler_check\n\n{theorem}"
+                    );
+                    continue;
+                }
                 if assuming.contains_key(name) {
                     // Under the callees' contracts: `hcall` is the assumption.
                     let _ = writeln!(
