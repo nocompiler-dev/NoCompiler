@@ -204,6 +204,7 @@ factor   ::= NUM ['^' NUM] | NAME | '@' SYMBOL | '(' expr ')' | '-' factor
 
 - Registers in annotations: `r0`–`r12` (`ip`), `sp`, `lr`.
 - Supported: affine scalar arithmetic, scalar loads and stores, aligned immediate `sp` adjustments, direct `bl` calls to safe functions of the checked file group or to assumed `extern fn`/`unsafe fn` contracts (the caller is then checked under them: `checked (…, assuming the contracts of …)`, and with `--prove` its theorem takes them as the hypothesis `Fn.CalleesOk`, ledger status `proved_assuming`), and loops with an `inv` and a `decreases` measure.
+- A callee borrow is covered by a borrow of the caller, or lies in the caller's frame between the current `sp` and the entry `sp` (an unguarded fieldless borrow: a local such as an `sret` result); stack slots that a writable loan of the frame may overlap are forgotten after the call.
 - Around a call, save and restore `lr` explicitly: a 4-byte slot in an 8-byte aligned frame, or `push {r4, lr}` … `pop {r4, pc}`.
 - `dmb sy`, `dsb sy` and `isb sy` are accepted and change nothing the checker tracks (the reason: [isa.md](../implementation/isa.md#32-barriers)); other barrier options and other system instructions are rejected.
 - A loop may declare the capabilities it owns with `owns [ … ]` in its `inv`: clauses may use the invariant's variables and guards, e.g. `owns [phase = 0 ⇒ Buffer]`; `owns []` requires none; without `owns` the owned set is inferred at the loop entry. Borrowed regions follow the function's borrow contract.

@@ -598,6 +598,39 @@ def retOk (f : Fn) (S : Ty) : Bool :=
         ent H (if g.byte then .eq h.val (g.ty.subst θout) else eqMod32 h.val (g.ty.subst θout))
     outRegsOk && ent H (f.sig.post.subst θout) && outFieldsOk
 
+/-- A callee byte borrow `[baseG, baseG + lenG)` lies inside a borrow of the caller's signature,
+    writable when the callee's is. -/
+def callerCovers (f : Fn) (H : List Constr) (bcg : NoCompiler.Typed.BytesCap) (baseG lenG : IExpr) :
+    Bool :=
+  f.sig.borrow.any fun bf =>
+    match bf.cap.kind with
+    | .bytes bcf =>
+      guardOk H bf &&
+      NoCompiler.Typed.byteAccessCheck (ent H) (bcg.mode == .ro || bcf.mode == .rw) bcf baseG lenG
+    | .token _ => false
+
+/-- A callee byte borrow lies in the caller's own frame at or above the current `sp`
+    (`curSp ≤ baseG`, `baseG + lenG ≤ sp₀`): a pointer to a local the caller lends, such as an
+    `sret` result slot or the outgoing stack arguments. The callee's own stack is below `curSp`. -/
+def frameCovers (H : List Constr) (curSp sp0 baseG lenG : IExpr) : Bool :=
+  ent H (.le curSp baseG) && ent H (.le (baseG.add lenG) sp0)
+
+/-- A stack slot at `sp₀ + c` survives a call: it is at or above the current `sp`, and every
+    writable callee borrow either lies in a caller borrow (apart from the frame) or is proved apart
+    from the slot. -/
+def slotKept (f : Fn) (H : List Constr) (σg : NoCompiler.Typed.Sig) (θ : Subst)
+    (curSp sp0 : IExpr) (c : Int) : Bool :=
+  ent H (.le curSp (sp0.add (.lit c))) &&
+  σg.borrow.all fun bg =>
+    match bg.cap.kind with
+    | .bytes bcg =>
+      let baseG := bcg.base.subst θ
+      let lenG := bcg.len.subst θ
+      bcg.mode != .rw || f.callerCovers H bcg baseG lenG ||
+        ent H (.le (baseG.add lenG) (sp0.add (.lit c))) ||
+        ent H (.le ((sp0.add (.lit c)).add (.lit 4)) baseG)
+    | .token _ => true
+
 /-- Compute post-call state when calling callee `σg` from state `S` (with next IT state `nextIt`). -/
 def applyCall (f : Fn) (S : Ty) (σg : NoCompiler.Typed.Sig) (nextIt : BitVec 8) : Option Ty :=
   if nextIt != 0#8 then none
@@ -625,7 +658,12 @@ def applyCall (f : Fn) (S : Ty) (σg : NoCompiler.Typed.Sig) (nextIt : BitVec 8)
       | some e => ent H (eqMod32 e (e'.subst θ))
       | none => false
     let preOk := ent H (σg.pre.subst θ)
-    -- 3. Check every callee borrow capability is covered by a caller borrow capability (with matching mode)
+    -- 3. Check every callee borrow capability is covered by a caller borrow capability (with
+    -- matching mode) or lies in the caller's frame above the current sp
+    let frameOk (baseG lenG : IExpr) : Bool :=
+      match S.reg NoCompiler.ISA.Armv7EM.Reg4.sp, f.spExpr with
+      | some curSp, some sp0 => frameCovers H curSp sp0 baseG lenG
+      | _, _ => false
     let capsOk := σg.borrow.all fun bg =>
       match bg.cap.kind with
       | .bytes bcg =>
@@ -634,12 +672,7 @@ def applyCall (f : Fn) (S : Ty) (σg : NoCompiler.Typed.Sig) (nextIt : BitVec 8)
         ent H (.le (.lit 0) baseG) &&
         ent H (.le (.lit 0) lenG) &&
         ent H (.le (baseG.add lenG) (.lit (2 ^ 32))) &&
-        f.sig.borrow.any fun bf =>
-          match bf.cap.kind with
-          | .bytes bcf =>
-            guardOk H bf &&
-            NoCompiler.Typed.byteAccessCheck (ent H) (bcg.mode == .ro || bcf.mode == .rw) bcf baseG lenG
-          | .token _ => false
+        (f.callerCovers H bcg baseG lenG || frameOk baseG lenG)
       | .token _ => false
     -- 3b. Pairwise separation for callee rw borrows (disjoint byte ranges when ≥ 2 borrows)
     let sepOk := (σg.borrow.zipIdx).all fun (bi, i) =>
@@ -669,10 +702,11 @@ def applyCall (f : Fn) (S : Ty) (σg : NoCompiler.Typed.Sig) (nextIt : BitVec 8)
         σg.outRegs.map fun (r, e) => (regOfTyped r, e.subst θfull)
       let mergedRegs :=
         outRegsNew ++ preservedOnly.filter (fun p => outRegsNew.all (fun q => q.1 != p.1))
-      -- Keep only stack slots proved ≥ curSp (strictly above callee's stack region)
+      -- Keep only stack slots proved ≥ curSp (strictly above callee's stack region) and apart
+      -- from the writable part of the frame lent to the callee
       let keptSlots := match S.reg NoCompiler.ISA.Armv7EM.Reg4.sp, f.spExpr with
         | some curSp, some sp0 =>
-          S.slots4.filter fun (c, _) => ent H (.le curSp (sp0.add (.lit c)))
+          S.slots4.filter fun (c, _) => f.slotKept H σg θ curSp sp0 c
         | _, _ => []
       let outFacts := [σg.post.subst θfull]
       some {

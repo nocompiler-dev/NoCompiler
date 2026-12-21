@@ -784,6 +784,7 @@ fn call(
         }
     }
     let mut loans = Vec::new();
+    let mut frame_writes = Vec::new();
     for clause in &callee.borrow {
         let CapKind::Bytes {
             base: address,
@@ -861,7 +862,18 @@ fn call(
                 sources.push(Formula::and(requirements));
             }
         }
-        if !under_guard(valid) || !under_guard(Formula::or(sources)) {
+        // As the Lean `callerCovers`: some held borrow covers the loan; otherwise the loan
+        // must lie in the caller's own frame at or above the current sp (`frameCovers`: an
+        // sret result slot or outgoing stack arguments), unguarded and without fields.
+        let held_cover = under_guard(Formula::or(sources.clone()));
+        let in_frame = fields.is_empty()
+            && u8s.is_empty()
+            && clause.guard == Formula::True
+            && under_guard(Formula::and(vec![
+                Formula::le(sp, &address).ok_or_else(invalid)?,
+                Formula::le(&end, entry_sp).ok_or_else(invalid)?,
+            ]));
+        if !under_guard(valid) || !(held_cover || in_frame) {
             return Err(error(
                 Rule::CallCap,
                 "callee borrow is outside caller permissions",
@@ -884,14 +896,25 @@ fn call(
                 "callee may overwrite a read-only field",
             ));
         }
+        if *mode == Mode::Rw && !held_cover {
+            frame_writes.push((address.clone(), end.clone()));
+        }
         loans.push((address, end, *mode, guard));
     }
 
+    // As the Lean `slotKept`: a slot survives when it is at or above sp and apart from each
+    // writable loan of the caller's frame.
     let slots =
         crate::checker::point::stable_slots(&state.slots.wide, std::iter::empty(), |offset| {
-            entry_sp
-                .add_const(offset)
-                .is_some_and(|address| le(sp, &address))
+            entry_sp.add_const(offset).is_some_and(|address| {
+                le(sp, &address)
+                    && frame_writes.iter().all(|(start, end)| {
+                        le(end, &address)
+                            || address
+                                .add_const(4)
+                                .is_some_and(|slot_end| le(&slot_end, start))
+                    })
+            })
         });
     let overflow = || error(Rule::Syntax, "overflow in call result");
     let (regs, output) = crate::checker::program::call_registers(

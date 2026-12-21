@@ -228,6 +228,14 @@ The Lean Thumb checker:
 - rejects `take`, `give`, tokens, heap capabilities, `partial` signatures, and callee signatures with fields
   or guards.
 
+A callee's borrow at a `bl` is covered by a borrow of the caller (`Fn.callerCovers`) or lies in the caller's
+own frame, between the current `sp` and the entry `sp` (`Fn.frameCovers`): an `sret` result object or another
+local whose address the caller passes. `applyCall_parts` proves the callee's entry condition from this: the
+lent bytes are in the caller's stack region, so they are writable to the caller, and they are at or above the
+current `sp`, so they are apart from the callee's stack below it. A stack slot survives the call only if it is
+at or above `sp` and apart from every writable loan not covered by a caller borrow (`Fn.slotKept`); the
+callee's frame condition then keeps its bytes.
+
 Features the Rust Thumb checker accepts beyond these give `checked` verdicts, not `proved` ones.
 
 ## 4. Adding an ISA
