@@ -56,6 +56,22 @@ theorem caller_minimum_compare (d m : Fin 65536) :
       cases hm0 : fpIsZero fpFormat64 a <;> try rfl
     exact False.elim (h (H.mp ((signed_disparity_zero m hm0).trans (signed_disparity_zero d hd0).symm)))
 
+/-- FCMP equality on exactly represented signed disparities. -/
+theorem caller_minimum_flag (d m : Fin 65536) :
+    (evalFpCmp64 false (signedDisparity64 (BitVec.ofNat 16 m.val))
+      (signedDisparity64 (BitVec.ofNat 16 d.val))).z = decide (d=m) := by
+  rw [show (evalFpCmp64 false (signedDisparity64 (BitVec.ofNat 16 m.val))
+    (signedDisparity64 (BitVec.ofNat 16 d.val))).z =
+    fpEq64 (signedDisparity64 (BitVec.ofNat 16 m.val)) (signedDisparity64 (BitVec.ofNat 16 d.val)) by
+      unfold evalFpCmp64 fpCmp
+      have H1 := fpIsNaN_false _ _ (signed_disparity_value d)
+      have H2 := fpIsNaN_false _ _ (signed_disparity_value m)
+      rw [H1,H2]
+      simp only [Bool.false_or,Bool.false_eq_true,ite_false]
+      unfold fpEq64
+      split <;> simp_all <;> split <;> rfl]
+  exact caller_minimum_compare d m
+
 /-- The caller's unsigned subtract-and-compare guard is equivalent to the
 signed range test for every sign-extended short, including wraparound. -/
 theorem caller_fallback_range : ∀ d : Fin 65536,

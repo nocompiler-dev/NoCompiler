@@ -43,17 +43,7 @@ theorem caller_min_branch (s : Arm64.State) (d m : Fin 65536) (hp : s.pc=0x1028f
   have hb : b.pstate.z = decide (d=m) := by
     change (evalFpCmp64 false (s.readVReg64 0) (a.readVReg64 2)).z = _
     rw [hm,ha]
-    rw [show (evalFpCmp64 false (signedDisparity64 (BitVec.ofNat 16 m.val))
-      (signedDisparity64 (BitVec.ofNat 16 d.val))).z =
-      fpEq64 (signedDisparity64 (BitVec.ofNat 16 m.val)) (signedDisparity64 (BitVec.ofNat 16 d.val)) by
-        unfold evalFpCmp64 fpCmp
-        have H1 := fpIsNaN_false _ _ (signed_disparity_value d)
-        have H2 := fpIsNaN_false _ _ (signed_disparity_value m)
-        rw [H1,H2]
-        simp only [Bool.false_or,Bool.false_eq_true,ite_false]
-        unfold fpEq64
-        split <;> simp_all <;> split <;> rfl]
-    exact caller_minimum_compare d m
+    exact caller_minimum_flag d m
   have E : execWords fallbackMinWords s = if !b.pstate.z then b.setPC (b.pc+(-40#64)) else b.advancePC := by
     rw [show fallbackMinWords = [0x1e630182,0x1e622000,0x54fffec1] by decide,
       exec_cons,convert_unsigned,exec_cons,compare_min,jump_skip]
