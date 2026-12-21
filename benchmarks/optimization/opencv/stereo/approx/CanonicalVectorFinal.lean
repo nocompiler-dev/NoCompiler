@@ -73,4 +73,29 @@ theorem vector_final (s : Arm64.State) (ha : s.spAligned = true)
   · rw [TF.pc,UF.pc,CF.pc,BF.pc,AF.pc]; bv_omega
   · exact (TF.live 12 (by decide)).trans ((UF.live 12 (by decide)).trans ((CF.live 12 (by decide)).trans ((BF.live 12 (by decide)).trans (AF.live 12 (by decide)))))
 
+theorem vector_final_live (s : Arm64.State) (ha : s.spAligned=true)
+    (hr : s.mem.canRead (s.sp+144#64) 16=true) (r : BitVec 5)
+    (h15 : r≠15) (h26 : r≠26)
+    (hfirst : r ∉ postFirstPairs.map Prod.snd) (hlast : r ∉ postLastPairs.map Prod.snd) :
+    (execWords vectorFinalWords s).readVReg128 r=s.readVReg128 r := by
+  let a := execWords [0x4e080e0f] s
+  let b := execWords [0x3dc027fa] a
+  let c := execWords vectorPostFirstWords b
+  let u := execWords [0x0e040e2f] c
+  have AE := vector_epsilon_broadcast s
+  have AF : RegisterFrame s a [15] 4 := by rw [show a = _ by exact AE]; exact register_write_frame_no_flags _ _ _
+  have ha' : a.spAligned = true := by unfold State.spAligned at *; rw [AF.sp]; exact ha
+  have hr' : a.mem.canRead (a.sp+144#64) 16 = true := by rw [AF.mem,AF.sp]; exact hr
+  have BE := vector_minimum_load a ha' hr'
+  have BF : RegisterFrame a b [26] 4 := by rw [show b = _ by exact BE]; exact register_write_frame_no_flags _ _ _
+  have CF := postFirstFrame b
+  have UE := vector_sentinel_broadcast c
+  have UF : RegisterFrame c u [15] 4 := by rw [show u = _ by exact UE]; exact register_write_frame_no_flags _ _ _
+  rw [show vectorFinalWords=[0x4e080e0f]++[0x3dc027fa]++vectorPostFirstWords++[0x0e040e2f]++vectorPostLastWords by decide,
+    exec_append,exec_append,exec_append,exec_append]
+  exact ((postLastFrame u).live r hlast).trans
+    ((UF.live r (by simpa only [List.mem_singleton] using h15)).trans
+      ((CF.live r hfirst).trans ((BF.live r (by simpa only [List.mem_singleton] using h26)).trans
+        (AF.live r (by simpa only [List.mem_singleton] using h15)))))
+
 end StereoApprox.Canonical
