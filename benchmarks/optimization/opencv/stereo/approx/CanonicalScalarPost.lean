@@ -1,4 +1,5 @@
 import CanonicalScalar
+import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Store
 import CanonicalMinimum
 import RowScalarStore
 import Std.Tactic.BVDecide
@@ -152,6 +153,39 @@ theorem standard_scalar_store_effect (s : Arm64.State)
     have h32 (m : Arm64.Memory) (a p : BitVec 64) (v : BitVec 32) : (m.write32 a v).canWrite p 4 = m.canWrite p 4 := by
       simpa [Memory.writeSized] using NoCompiler.ISA.AArch64.Lowering.canWrite_after_store m .W32 a (v.zeroExtend 64) p 4
     rw [h32,h32]; exact h2
+
+/-- All three reference output stores preserve mapped read/write permissions. -/
+theorem standard_stored_mono (s : Arm64.State) :
+    NoCompiler.ISA.AArch64.Typed.MemMono s.mem (standardStored s) := by
+  let a := s.mem.writeSized .W32 (scalarOutBase s) ((s.readVReg32 28).zeroExtend 64)
+  let b := a.writeSized .W32 (s.regs.read 11) ((s.readVReg32 29).zeroExtend 64)
+  have A := NoCompiler.ISA.AArch64.Typed.memMono_writeSized s.mem .W32
+    (scalarOutBase s) ((s.readVReg32 28).zeroExtend 64)
+  have B := NoCompiler.ISA.AArch64.Typed.memMono_writeSized a .W32
+    (s.regs.read 11) ((s.readVReg32 29).zeroExtend 64)
+  have C := NoCompiler.ISA.AArch64.Typed.memMono_writeSized b .W32
+    (s.regs.read 11+4#64) ((selectedDepth s).zeroExtend 64)
+  simpa [a,b,standardStored,Memory.writeSized] using (A.trans B).trans C
+
+theorem standard_scalar_store_live (s : Arm64.State)
+    (h0 : s.mem.canWrite (scalarOutBase s) 4 = true)
+    (h1 : s.mem.canWrite (s.regs.read 11) 4 = true)
+    (h2 : s.mem.canWrite (s.regs.read 11+4#64) 4 = true) :
+    ∀ r : BitVec 5, r≠26 → (execWords standardScalarStoreWords s).readVReg64 r=s.readVReg64 r := by
+  have H := NoCompiler.ISA.AArch64.Lowering.canWrite_after_store s.mem .W32
+    (scalarOutBase s) ((s.readVReg32 28).zeroExtend 64) (s.regs.read 11+4#64) 4
+  have J := NoCompiler.ISA.AArch64.Lowering.canWrite_after_store
+    (s.mem.writeSized .W32 (scalarOutBase s) ((s.readVReg32 28).zeroExtend 64)) .W32
+    (s.regs.read 11) ((s.readVReg32 29).zeroExtend 64) (s.regs.read 11+4#64) 4
+  have K : ((s.mem.write32 (scalarOutBase s) (s.readVReg32 28)).write32
+      (s.regs.read 11) (s.readVReg32 29)).canWrite (s.regs.read 11+4#64) 4=true := by
+    simpa [Memory.writeSized] using (J.trans H).trans h2
+  intro r hr
+  rw [show standardScalarStoreWords = [0x2d3ff57c,0x1e27023a,0x1e3a8f7a,0xbd00057a] by decide,
+    exec_cons,pair_store s h0 h1,exec_cons,load_bigZ,exec_cons,select_depth,store_depth]
+  · change ((if r=26 then _ else if r=26 then _ else s.readVReg128 r).truncate 64)=_
+    rw [ite_eq_right hr,ite_eq_right hr]; rfl
+  · exact K
 
 /-- Reuse the existing interleaved scalar store readback and byte frame
 proofs by matching their register roles and output base. -/
