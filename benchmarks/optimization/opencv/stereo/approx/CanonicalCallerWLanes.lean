@@ -1,0 +1,83 @@
+import CanonicalCallerGuard
+import RowBody
+import NoCompiler.ISA.AArch64.Rel.SoundVecShift
+
+namespace StereoApprox.Canonical
+open Arm64 NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Rel StereoApprox.Row NoCompiler.FP
+set_option maxHeartbeats 2000000
+
+def lane16 (v : BitVec 128) (i : Nat) := (getSimdLane v 16 i).truncate 16
+
+theorem ucvtf32_lane (v : BitVec 128) (i : Nat) (hi : i<4) :
+    lane32 (simdIntToFp true true false v).1 i = evalIntToFp32_32 true (lane32 v i) := by
+  change lane32 (genSimdLanes true 32 fun j => (evalIntToFp32_32 true (lane32 v j)).zeroExtend 128) i = _
+  unfold lane32
+  rw [getSimdLane_trunc32,laneN_gen (by decide),ite_eq_left (show i < (if true then 128 else 64)/32 from hi),ofNat_zext32]
+  simp
+
+theorem ucvtf64_lane (v : BitVec 128) (i : Nat) (hi : i<2) :
+    lane64 (simdIntToFp true true true v).1 i = evalIntToFp64_64 true (lane64 v i) := by
+  change lane64 (genSimdLanes true 64 fun j => (evalIntToFp64_64 true (lane64 v j)).zeroExtend 128) i = _
+  unfold lane64
+  rw [getSimdLane_trunc64 (by decide),laneN_gen (by decide),ite_eq_left (show i < (if true then 128 else 64)/64 from hi),ofNat_zext64]
+
+/-- The vector unsigned widening and conversion agrees with the exact
+minimum-comparison input on the admitted signed-short range. -/
+theorem caller_vector_unsigned_conversion : ∀ d : Fin 65536,
+    16 ≤ (BitVec.ofNat 16 d.val).toInt → (BitVec.ofNat 16 d.val).toInt ≤ 4096 →
+    evalIntToFp64_64 true (((BitVec.ofNat 16 d.val).signExtend 32).zeroExtend 64) =
+      signedDisparity64 (BitVec.ofNat 16 d.val) := by
+  native_decide
+
+#print axioms caller_vector_unsigned_conversion
+theorem ushll32_lane (q : Bool) (v : BitVec 128) (i : Nat) (hi : i<2) :
+    lane64 (ushllRes q 32 0 v) i = (lane32 v (i+(if q then 2 else 0))).zeroExtend 64 := by
+  unfold lane64 lane32
+  rw [getSimdLane_trunc64 (by decide), laneN_ushll (by decide) (by decide) (by decide) q v (by simpa using hi)]
+  simp only [Nat.pow_zero,Nat.mul_one]
+  rw [getSimdLane_trunc32]
+  have H := laneN_lt v (show 32≤64 by decide) (i+if q then 64/32 else 0)
+  have E (a : BitVec 64) (ha : a.toNat < 2^32) : BitVec.ofNat 64 a.toNat = (a.truncate 32).zeroExtend 64 := by
+    apply BitVec.eq_of_toNat_eq
+    simp [BitVec.toNat_setWidth,Nat.mod_eq_of_lt ha,Nat.mod_eq_of_lt a.isLt]
+  exact E _ H
+
+#print axioms ushll32_lane
+
+private theorem mask32 (x : BitVec 32) : x.zeroExtend 128 &&& ((1#128 <<< 32)-1#128)=x.zeroExtend 128 := by bv_decide
+
+theorem sshll16_lane (s : Arm64.State) (i : Nat) (hi : i<4) :
+    lane32 ((execWords [0x0f10a444] s).readVReg128 4) i =
+      (lane16 (s.readVReg128 2) i).signExtend 32 := by
+  let v := s.readVReg128 2
+  have L (x : BitVec 16) : intToSimdLane 32 (simdLaneSInt 16 (x.zeroExtend 128)) =
+      (x.signExtend 32).zeroExtend 128 := by
+    have H : ∀ d : Fin 65536, intToSimdLane 32 (simdLaneSInt 16 ((BitVec.ofNat 16 d.val).zeroExtend 128)) =
+      ((BitVec.ofNat 16 d.val).signExtend 32).zeroExtend 128 := by native_decide
+    simpa using H ⟨x.toNat,x.isLt⟩
+  have K (j : Nat) (hj : j<4) :
+      getSimdLane ((v.truncate 64).zeroExtend 128) 16 j = (lane16 v j).zeroExtend 128 := by
+    have J : j=0 ∨ j=1 ∨ j=2 ∨ j=3 := by omega
+    rcases J with rfl|rfl|rfl|rfl <;> unfold lane16 getSimdLane <;> bv_decide
+  let f := fun j => (lane16 v j).signExtend 32
+  have E : (execWords [0x0f10a444] s).readVReg128 4 = genSimdLanes true 32 (fun j => (f j).zeroExtend 128) := by
+    change (List.range 4).foldl (fun acc j => acc ||| (intToSimdLane 32
+      (simdLaneSInt 16 (getSimdLane ((v.truncate 64).zeroExtend 128) 16 j) * Int.ofNat (1 <<< 0)) <<< (j*32))) 0#128 = _
+    simp only [List.range_succ,List.foldl_append,List.foldl_cons,List.foldl_nil]
+    rw [K 0 (by decide),K 1 (by decide),K 2 (by decide),K 3 (by decide)]
+    simp only [Nat.shiftLeft_zero,show Int.ofNat 1 = (1 : Int) by rfl,Int.mul_one,L,List.range_zero,List.foldl_nil]
+    unfold genSimdLanes
+    simp only [Id.run,Std.Legacy.Range.forIn_eq_forIn_range',Std.Legacy.Range.size,List.forIn_pure_yield_eq_foldl,bind_pure,Nat.sub_zero,Nat.add_sub_cancel,Nat.div_one]
+    change _ = (List.range' 0 4).foldl (fun acc j => acc ||| (((f j).zeroExtend 128 &&& ((1#128 <<< 32)-1#128)) <<< (j*32))) 0#128
+    unfold f
+    simp only [List.range'_succ,List.foldl_cons,List.foldl_nil,List.range'_zero]
+    simp only [mask32]
+  rw [E]
+  unfold lane32
+  rw [getSimdLane_trunc32,laneN_gen (by decide),ite_eq_left (show i<(if true then 128 else 64)/32 from hi),ofNat_zext32]
+  simp [f]
+  rfl
+
+#print axioms sshll16_lane
+
+end StereoApprox.Canonical
