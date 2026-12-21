@@ -1,4 +1,5 @@
 import CanonicalReferenceVectorSetup
+import CanonicalReferenceInit
 
 namespace StereoApprox.Canonical
 open Arm64 StereoApprox.Row
@@ -303,5 +304,89 @@ theorem standard_mixed_from_setup (width height : Fin 2593) (y : Fin 2592) (m : 
   · intro j hj; rw [←base]; exact S.1 j hj
   · intro p hp hscratch
     exact (S.2.1 p (by rw [base]; exact hp)).trans (by rw [mem]; exact reference_vector_stack_other s p hscratch)
+
+/-- Actual decoded reference row after the source conversion, including
+the measured constant loads, alias branches and all projection paths. -/
+def referenceRowRun (s : Arm64.State) (width g n : Nat) : Arm64.State :=
+  let a := referenceRowDispatch s
+  if a.pc=0x1581a8#64 then runN standardScalarStep width (execWords standardScalarEntryWords a)
+  else
+    let b := runN standardVectorStep g (execWords standardVectorEntryWords a)
+    if n=0 then execWords (standardVectorExitWords.take 4) b
+    else runN standardScalarStep n (execWords (standardVectorExitWords ++ standardScalarEntryWords.drop 1) b)
+
+/-- The measured vector branch condition at the original reference row
+constant-load entry. -/
+abbrev referenceUsesVector (s : Arm64.State) : Prop :=
+  (s.regs.read 26).truncate 32≠1#32 ∧
+  (s.regs.read 9+s.mem.read64 (s.sp+104#64)≤s.regs.read 27 ∨
+   s.regs.read 27+s.mem.read64 (s.sp+88#64)≤s.regs.read 9)
+
+/-- Complete reference projection row from one post-conversion caller state.
+The byte frame excludes the reference stack broadcast scratch interval. -/
+theorem reference_row_from_dispatch (width height : Fin 2593) (y : Fin 2592) (m : Fin 65536)
+    (src : Nat → Fin 65536) (g n : Nat) (s : Arm64.State)
+    (hw : 0<width.val) (hs : 2*g+n=width.val) (pc : s.pc=0x158158#64)
+    (hwidth : s.regs.read 28=BitVec.ofNat 64 width.val)
+    (C : ReferenceRowConstants s width height y m)
+    (hr1 : s.mem.canRead (s.sp+104#64) 8=true)
+    (hr2 : s.mem.canRead (s.sp+88#64) 8=true)
+    (scalar : ¬referenceUsesVector s → ScalarTailMemory s src 0 width.val (s.regs.read 27))
+    (vector : referenceUsesVector s → 0<g ∧ ReferenceVectorEntryMemory s src g ∧
+      ScalarTailMemory s src g n (s.regs.read 27) ∧
+      (∀ i<8, 24*g≤(s.sp+96#64+BitVec.ofNat 64 i-s.regs.read 27).toNat) ∧
+      (∀ j<n, ∀ i<4, 48≤(s.regs.read 9+BitVec.ofNat 64 (4*(2*g+j))+
+        BitVec.ofNat 64 i-(s.sp+144#64)).toNat)) :
+    let f := referenceRowRun s width.val g n
+    (∀ j<3*width.val, f.mem.read32 (s.regs.read 27+BitVec.ofNat 64 (4*j)) =
+      rowWord width height y m src 0 j) ∧
+    (∀ p, 12*width.val≤(p-s.regs.read 27).toNat →
+      48≤(p-(s.sp+144#64)).toNat → f.mem.read8 p=s.mem.read8 p) ∧
+    f.pc=0x15826c#64 := by
+  let a := referenceRowDispatch s
+  have D := reference_row_dispatch s width height y m pc C hr1 hr2
+  obtain ⟨Q,one,mem,sp,regs,P⟩ := D
+  have source : a.regs.read 9=s.regs.read 9 := regs 9 (by decide)
+  have base : a.regs.read 27=s.regs.read 27 := regs 27 (by decide)
+  have widthReg : a.regs.read 28=BitVec.ofNat 64 width.val := (regs 28 (by decide)).trans hwidth
+  change a.pc=(if referenceUsesVector s then 0x15835c#64 else 0x1581a8#64) at P
+  by_cases hv : referenceUsesVector s
+  · have apc : a.pc=0x15835c#64 := by rw [P,ite_eq_left hv]
+    obtain ⟨hg,M,T,sep,tailScratch⟩ := vector hv
+    have MA := reference_vector_entry_memory_frame s a src g M mem sp source base
+    have TA : ScalarTailMemory a src g n (a.regs.read 27) := by
+      rw [base]
+      exact reference_scalar_tail_memory_frame s a src g n _ T mem source
+    have SA : ∀ i<8, 24*g≤(a.sp+96#64+BitVec.ofNat 64 i-a.regs.read 27).toNat := by rw [sp,base]; exact sep
+    have TS : ∀ j<n, ∀ i<4, 48≤(a.regs.read 9+BitVec.ofNat 64 (4*(2*g+j))+
+        BitVec.ofNat 64 i-(a.sp+144#64)).toNat := by rw [source,sp]; exact tailScratch
+    have ne : a.pc≠0x1581a8#64 := by rw [apc]; decide
+    dsimp only [referenceRowRun]
+    rw [ite_eq_right ne]
+    by_cases hn : n=0
+    · have F := standard_vector_only_from_setup width height y m src g a hg (by omega) apc
+        widthReg Q MA SA
+      rw [ite_eq_left hn]
+      refine ⟨?_,?_,F.2.2⟩
+      · intro j hj; rw [←base]; exact F.1 j hj
+      · intro p hp hs'; exact (F.2.1 p (by rw [base]; exact hp) (by rw [sp]; exact hs')).trans
+          (congrArg (fun m => m.read8 p) mem)
+    · have F := standard_mixed_from_setup width height y m src g n a hg (by omega) hs apc
+        widthReg Q MA TA SA TS
+      rw [ite_eq_right hn]
+      refine ⟨?_,?_,F.2.2⟩
+      · intro j hj; rw [←base]; exact F.1 j hj
+      · intro p hp hs'; exact (F.2.1 p (by rw [base]; exact hp) (by rw [sp]; exact hs')).trans
+          (congrArg (fun m => m.read8 p) mem)
+  · have apc : a.pc=0x1581a8#64 := by rw [P,ite_eq_right hv]
+    have T : ScalarTailMemory a src 0 width.val (a.regs.read 27) := by
+      rw [base]
+      exact reference_scalar_tail_memory_frame s a src 0 width.val _ (scalar hv) mem source
+    have F := standard_scalar_only_row width height y m src a hw apc widthReg Q one T
+    dsimp only [referenceRowRun]
+    rw [ite_eq_left apc]
+    refine ⟨?_,?_,F.2.2.2⟩
+    · intro j hj; rw [←base]; exact F.2.1 j hj
+    · intro p hp _; exact (F.2.2.1 p (by rw [base]; exact hp)).trans (congrArg (fun m => m.read8 p) mem)
 
 end StereoApprox.Canonical
