@@ -4,19 +4,36 @@ namespace NoCompiler.ISA.Armv7EM.OEMiRoT
 
 set_option maxHeartbeats 4000000
 
-/-- H533 production ELF, linked virtual addresses. Only the two arrays are taken
+/-- H533 production ELF, linked virtual addresses. Only the explicit arrays are taken
 from the file. Padding preserves PC-relative offsets across the unused gap.
 See docs/guides/oemirot-erasure.md for provenance and the ELF check. -/
-def image : Code := ⟨0x0c0003dc,
-  #[0x4607, 0x4688, 0x4691, 0x469a, 0xf000, 0xf868,
+def image : Code := ⟨0x0c0003dc, ⟨
+  [0x4607, 0x4688, 0x4691, 0x469a, 0xf000, 0xf868,
     0x2000, 0x4601, 0x4602, 0x4603, 0x4604, 0x4605, 0x4606, 0x4683, 0x4684,
     0x4686, 0x4640, 0x4649, 0x4652, 0x4698, 0x4699, 0x469a, 0x4738] ++
-  Array.replicate ((0x0c0004b8 - 0x0c00040a) / 2) 0 ++
-  #[0x2100, 0x4b03, 0x4a03, 0xf843, 0x1b04, 0x4293, 0xd1fb, 0x4770,
-    0x0000, 0x3002, 0x4000, 0x3003]⟩
+  List.replicate ((0x0c000444 - 0x0c00040a) / 2) 0 ++
+  [0x2300, 0x4631, 0x4a09, 0x480a, 0xf7ff, 0xffc6] ++
+  List.replicate ((0x0c000470 - 0x0c000450) / 2) 0 ++
+  [0x7000, 0x0bf9, 0x03dd, 0x0c00] ++
+  List.replicate ((0x0c0004b8 - 0x0c000478) / 2) 0 ++
+  [0x2100, 0x4b03, 0x4a03, 0xf843, 0x1b04, 0x4293, 0xd1fb, 0x4770,
+    0x0000, 0x3002, 0x4000, 0x3003] ++
+  List.replicate ((0x0c000674 - 0x0c0004d0) / 2) 0 ++
+  [0x2301, 0x4649, 0xf8d8, 0x2000, 0x480f, 0xf7ff, 0xfead] ++
+  List.replicate ((0x0c0006bc - 0x0c000682) / 2) 0 ++
+  [0x03dd, 0x0c00]⟩⟩
+
+def suffixPCs : List Addr32 :=
+  [0x0c0003dc, 0x0c0003de, 0x0c0003e0, 0x0c0003e2, 0x0c0003e4,
+   0x0c0003e8, 0x0c0003ea, 0x0c0003ec, 0x0c0003ee, 0x0c0003f0,
+   0x0c0003f2, 0x0c0003f4, 0x0c0003f6, 0x0c0003f8, 0x0c0003fa,
+   0x0c0003fc, 0x0c0003fe, 0x0c000400, 0x0c000402, 0x0c000404, 0x0c000406, 0x0c000408,
+   0x0c000444, 0x0c000446, 0x0c000448, 0x0c00044a, 0x0c00044c,
+   0x0c0004b8, 0x0c0004ba, 0x0c0004bc, 0x0c0004be, 0x0c0004c2, 0x0c0004c4, 0x0c0004c6,
+   0x0c000674, 0x0c000676, 0x0c000678, 0x0c00067c, 0x0c00067e]
 
 /-- The first BX is internal. The exit is the BX with a different target. -/
-def Inside (s : State) := s.pc ≠ 0x0c000408 ∨ s.regs 7 = 0x0c0003dd
+def Inside (s : State) := s.pc ∈ suffixPCs ∧ (s.pc ≠ 0x0c000408 ∨ s.regs 7 = 0x0c0003dd)
 
 abbrev Run := Core.Reach (Step .base image Perm32.top) Inside
 
@@ -36,13 +53,13 @@ theorem noIT {s : State} (h : s.itState = 0) : s.inITBlock = false := by
   rw [h]
   rfl
 
-private theorem mov {s : State} {Q : State → Prop} (pc : Addr32) (d r : Reg4)
+theorem mov {s : State} {Q : State → Prop} (pc : Addr32) (d r : Reg4)
     (hd : d ≠ 15) (hsp : d ≠ 13) (hr : r ≠ 15)
-    (hpc : pc ≠ 0x0c000408)
+    (hpc : pc ∈ suffixPCs ∧ pc ≠ 0x0c000408)
     (hi : image.instr pc = some (.movReg d r false 2))
     (next : Run Q (atPc (s.setReg d (s.regs r)) (pc + 2))) :
     Run Q (atPc s pc) := by
-  refine advance _ (.inl hpc) rfl hi ?_ ?_ next
+  refine advance _ ⟨hpc.1,.inl hpc.2⟩ rfl hi ?_ ?_ next
   · unfold InstrOk access
     rw [noIT (s := atPc s pc) rfl]
     exact True.intro
@@ -58,7 +75,7 @@ theorem start (s : State) {Q : State → Prop}
   refine mov 0x0c0003de 8 1 (by decide) (by decide) (by decide) (by decide) (by decide +kernel) ?_
   refine mov 0x0c0003e0 9 2 (by decide) (by decide) (by decide) (by decide) (by decide +kernel) ?_
   refine mov 0x0c0003e2 10 3 (by decide) (by decide) (by decide) (by decide) (by decide +kernel) ?_
-  refine advance (.bl 208) (.inl (by change (0x0c0003e4 : Addr32) ≠ _; decide)) rfl
+  refine advance (.bl 208) ⟨by change 0x0c0003e4 ∈ suffixPCs; decide, .inl (by change (0x0c0003e4 : Addr32) ≠ _; decide)⟩ rfl
     (by change image.instr 0x0c0003e4 = _; decide +kernel) ?_ ?_ next
   · unfold InstrOk access
     rw [noIT (s := atPc _ _) rfl]
@@ -66,12 +83,12 @@ theorem start (s : State) {Q : State → Prop}
   · simp [exec, itIllegal, spWriteGuard, Profile.allowsFeature, Instr.feature, State.advanceIT,
       State.inITBlock, State.setPc, State.setReg, atPc, Reg4.pc, Reg4.lr]
 
-private theorem movs {s : State} {Q : State → Prop} (pc : Addr32) (d : Reg4)
-    (hd : d ≠ 15) (hpc : pc ≠ 0x0c000408)
-    (hi : image.instr pc = some (.movImm d 0 true true none 2))
-    (next : Run Q (atPc ((s.setReg d 0).setNZC false true s.flagC) (pc + 2))) :
+theorem movs {s : State} {Q : State → Prop} (pc : Addr32) (d : Reg4) (v : Word32)
+    (hd : d ≠ 15) (hpc : pc ∈ suffixPCs ∧ pc ≠ 0x0c000408)
+    (hi : image.instr pc = some (.movImm d v true true none 2))
+    (next : Run Q (atPc ((s.setReg d v).setNZC v.msb (v == 0) s.flagC) (pc + 2))) :
     Run Q (atPc s pc) := by
-  refine advance _ (.inl hpc) rfl hi ?_ ?_ next
+  refine advance _ ⟨hpc.1,.inl hpc.2⟩ rfl hi ?_ ?_ next
   · unfold InstrOk access
     rw [noIT (s := atPc s pc) rfl]
     exact True.intro
@@ -87,10 +104,10 @@ theorem init (s : State) {Q : State → Prop} (h : Literals s.mem)
       0x30020000).setReg 2 0x30034000) 0x0c0004be)) :
     Run Q (atPc s 0x0c0004b8) := by
   simp [Literals] at h
-  refine movs 0x0c0004b8 1 (by decide) (by decide) (by decide +kernel) ?_
+  refine movs 0x0c0004b8 1 0 (by decide) (by decide) (by decide +kernel) ?_
   refine advance (t := atPc (((s.setReg 1 0).setNZC false true s.flagC).setReg 3 0x30020000)
       0x0c0004bc) (.ldrLit .w false 3 12 2)
-    (.inl (by change (0x0c0004ba : Addr32) ≠ _; decide)) rfl
+    ⟨by change 0x0c0004ba ∈ suffixPCs; decide, .inl (by change (0x0c0004ba : Addr32) ≠ _; decide)⟩ rfl
     (by change image.instr 0x0c0004ba = _; decide +kernel) ?_ ?_ ?_
   · unfold InstrOk access
     rw [noIT (s := atPc _ _) rfl]
@@ -100,7 +117,7 @@ theorem init (s : State) {Q : State → Prop} (h : Literals s.mem)
       atPc, Reg4.pc, Reg4.sp, alignDown4, aligned32, MemWidth.bytes, loadMemVal]
     rw [h.1]
   refine advance (.ldrLit .w false 2 12 2)
-    (.inl (by change (0x0c0004bc : Addr32) ≠ _; decide)) rfl
+    ⟨by change 0x0c0004bc ∈ suffixPCs; decide, .inl (by change (0x0c0004bc : Addr32) ≠ _; decide)⟩ rfl
     (by change image.instr 0x0c0004bc = _; decide +kernel) ?_ ?_ next
   · unfold InstrOk access
     rw [noIT (s := atPc _ _) rfl]
@@ -122,14 +139,14 @@ def Out (s t : State) : Prop :=
 theorem finish (s : State) (hl : s.regs 14 = 0x0c0003e9) :
     Run (fun t => t = atPc t 0x0c000408 ∧ t.mem = s.mem ∧ Out s t) (atPc s 0x0c0004c6) := by
   refine advance (t := atPc s 0x0c0003e8) (.bx 14)
-    (.inl (by change (0x0c0004c6 : Addr32) ≠ _; decide)) rfl
+    ⟨by change 0x0c0004c6 ∈ suffixPCs; decide, .inl (by change (0x0c0004c6 : Addr32) ≠ _; decide)⟩ rfl
     (by change image.instr 0x0c0004c6 = _; decide +kernel) ?_ ?_ ?_
   · unfold InstrOk access
     rw [noIT (s := atPc _ _) rfl]
     exact True.intro
   · simp [exec, itIllegal, spWriteGuard, Profile.allowsFeature, Instr.feature, State.advanceIT,
       State.inITBlock, State.setPc, State.reg, atPc, Reg4.pc, hl, bxWritePC]
-  refine movs 0x0c0003e8 0 (by decide) (by decide) (by decide +kernel) ?_
+  refine movs 0x0c0003e8 0 0 (by decide) (by decide) (by decide +kernel) ?_
   refine mov 0x0c0003ea 1 0 (by decide) (by decide) (by decide) (by decide) (by decide +kernel) ?_
   refine mov 0x0c0003ec 2 0 (by decide) (by decide) (by decide) (by decide) (by decide +kernel) ?_
   refine mov 0x0c0003ee 3 0 (by decide) (by decide) (by decide) (by decide) (by decide +kernel) ?_

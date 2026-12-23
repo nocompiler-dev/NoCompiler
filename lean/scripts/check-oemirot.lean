@@ -1,21 +1,59 @@
-import NoCompiler.Deployment.ELF.Image
-import Tests.ISA.Armv7EM.OEMiRoT.Steps
+import Tests.ISA.Armv7EM.OEMiRoT.Boot
 
 open NoCompiler.Deployment.ELF.Image
-open NoCompiler.ISA.Armv7EM.OEMiRoT
+open NoCompiler.ISA.Armv7EM.OEMiRoT.Coverage
 
-/-- Check only the two spans used by the proof. Skip the padding between them. -/
+private def hexAddr (pc : Nat) := "0x" ++ String.ofList (Nat.toDigits 16 pc)
+
 def main (args : List String) : IO Unit := do
   let [path] := args | throw (IO.userError "Expected one H533 OEMiRoT ELF path")
   let some elf := parse (← IO.FS.readBinFile path) | throw (IO.userError "Invalid ELF")
-  unless elf.cls == .elf32 && elf.kind == .exec && elf.machine == 40 do
-    throw (IO.userError "Expected an ARM ELF32 executable")
-  for (start, stop) in [(0x0c0003dc, 0x0c00040a), (0x0c0004b8, 0x0c0004d0)] do
-    for addr in [start:stop] do
-      let some hw := image.fetch16 (BitVec.ofNat 32 (addr - addr % 2))
-        | throw (IO.userError "Address outside the proof image")
-      let expected := (hw.toNat >>> (8 * (addr % 2))).toUInt8
-      unless (elf.segmentAt addr).any (fun p => p.executable && p.inFile addr) &&
-          elf.byte addr == some expected do
-        throw (IO.userError s!"OEMiRoT image mismatch at 0x{Nat.toDigits 16 addr |> String.ofList}")
-  IO.println "Matched both H533 OEMiRoT code spans and the two BL2 address literals."
+  if let some addr := mismatch elf then
+    throw (IO.userError s!"OEMiRoT image mismatch at {hexAddr addr}")
+  let nodes := discover elf
+  let pcs := nodes.map Prod.fst
+  unless accepts elf pcs do
+    for pc in pcs do
+      if flow elf pc == .stop && pc != loader && pc != quit then
+        throw (IO.userError s!"Unclassified stop at {hexAddr pc}")
+    throw (IO.userError "Wrong ELF profile, reset entry or incomplete boot graph")
+  unless audit elf pcs do
+    let c := linked elf
+    unless inlineOK c do throw (IO.userError "Unexpected helper body")
+    unless layouts.all (·.check c) do throw (IO.userError "Unexpected call or stack layout")
+    unless poolOK elf do throw (IO.userError "Wrong flash literal or writable pool")
+    unless sameSuffix c do throw (IO.userError "Linked erasure instructions differ")
+    for pc in pcs do
+      unless checkPC elf c pc do
+        throw (IO.userError s!"Instruction and CFG disagree at {hexAddr pc}")
+    for pc in pcs do
+      unless frameCheck elf pc do throw (IO.userError s!"Invalid stack frame edge at {hexAddr pc}")
+      unless dataCheck elf c pc do
+        throw (IO.userError s!"Argument provenance failed at {hexAddr pc}")
+    throw (IO.userError "Boot certificate rejected")
+  IO.println "Checked instruction successors, stack frame edges, flash literals and argument provenance."
+  IO.println s!"Matched six proof spans and checked closure at {pcs.length} locations."
+  -- Pin the dispatch edges and the three update calls used as waypoints.
+  for (site, dst) in [(0x0c000894,0x0c00040c), (0x0c005476,0x0c00040c),
+      (0x0c005406,0x0c000518), (0x0c00814c,0x0c005e30), (0x0c00817c,0x0c0058d6),
+      (0x0c0080c4,0x0c007970)] do
+    let some (.bl off) := (fetch elf site).bind NoCompiler.ISA.Armv7EM.decodeRaw
+      | throw (IO.userError s!"Missing call at {hexAddr site}")
+    unless Int.ofNat site + 4 + off == Int.ofNat dst do
+      throw (IO.userError s!"Unexpected call target at {hexAddr site}")
+  for (name, points) in [
+      ("init to loader", [0x0c000894, loader]),
+      ("main to loader", [0x0c005476, loader]),
+      ("main to quit", [0x0c005406, quit]),
+      ("encrypted update to quit", [0x0c00814c,0x0c00817c,0x0c0080c4,0x0c005406,quit])] do
+    let mut prev := reset
+    let mut parents := []
+    for pc in points do
+      let paths := if prev == reset then nodes else discover elf prev
+      let some segment := paths.lookup pc
+        | throw (IO.userError s!"Missing {name} route to {hexAddr pc}")
+      parents := segment ++ parents
+      prev := pc
+    unless route elf prev parents do
+      throw (IO.userError s!"Invalid {name} route")
+    IO.println s!"Checked abstract route from reset through {name} ({parents.length} edges)."

@@ -26,7 +26,7 @@ private theorem iteration (s : State) (a : Addr32)
       (if a + 4 = 0x30034000 then 0x0c0004c6 else 0x0c0004be))) :
     Run Q (atPc s 0x0c0004be) := by
   refine advance (t := atPc (store s a) 0x0c0004c2) (.str .w 1 3 (.post 4) 4)
-    (.inl (by change (0x0c0004be : Addr32) ≠ _; decide)) rfl
+    ⟨by change 0x0c0004be ∈ suffixPCs; decide, .inl (by change (0x0c0004be : Addr32) ≠ _; decide)⟩ rfl
     (by change image.instr 0x0c0004be = _; decide +kernel) ?_ ?_ ?_
   · simp [InstrOk, access, atPc, State.inITBlock, Profile.allowsFeature, Instr.feature,
       Perm32.top_canWrite]
@@ -34,7 +34,7 @@ private theorem iteration (s : State) (a : Addr32)
       Instr.feature, State.advanceIT, State.inITBlock, State.setPc, State.setReg, State.reg,
       atPc, Reg4.pc, Reg4.sp, MemWidth.bytes, evalAddrMode, store, State.setMem, h1, h3, ha]
   refine advance (t := atPc (compareEnd (store s a) (a + 4)) 0x0c0004c4)
-    (.cmpReg 3 2 .lsl 0 2) (.inl (by change (0x0c0004c2 : Addr32) ≠ _; decide)) rfl
+    (.cmpReg 3 2 .lsl 0 2) ⟨by change 0x0c0004c2 ∈ suffixPCs; decide, .inl (by change (0x0c0004c2 : Addr32) ≠ _; decide)⟩ rfl
     (by change image.instr 0x0c0004c2 = _; decide +kernel) ?_ ?_ ?_
   · unfold InstrOk access
     rw [noIT (s := atPc _ _) rfl]
@@ -42,7 +42,7 @@ private theorem iteration (s : State) (a : Addr32)
   · simp [exec, itIllegal, spWriteGuard, Instr.width, Profile.allowsFeature, Instr.feature,
       State.advanceIT, State.inITBlock, State.setPc, State.setReg, State.reg, State.setNZCV,
       atPc, Reg4.pc, store, State.setMem, compareEnd, shiftC, h2]
-  refine advance (.bCond 1 (-10) 2) (.inl (by change (0x0c0004c4 : Addr32) ≠ _; decide)) rfl
+  refine advance (.bCond 1 (-10) 2) ⟨by change 0x0c0004c4 ∈ suffixPCs; decide, .inl (by change (0x0c0004c4 : Addr32) ≠ _; decide)⟩ rfl
     (by change image.instr 0x0c0004c4 = _; decide +kernel) ?_ ?_ next
   · unfold InstrOk access
     rw [noIT (s := atPc _ _) rfl]
@@ -162,7 +162,7 @@ theorem pass (s : State) (h : Literals s.mem) : Run (Pass s) (atPc s 0x0c0003dc)
 -- The first BX re-enters the very same routine with the arguments shifted down.
 private theorem reenter (s : State) (h : s.regs 7 = 0x0c0003dd) (hl : Literals s.mem) :
     Run (Pass s) (atPc s 0x0c000408) := by
-  refine advance (.bx 7) (.inr h) rfl
+  refine advance (.bx 7) ⟨by change 0x0c000408 ∈ suffixPCs; decide, .inr h⟩ rfl
     (by change image.instr 0x0c000408 = _; decide +kernel) ?_ ?_ (pass s hl)
   · unfold InstrOk access
     rw [noIT (s := atPc _ _) rfl]
@@ -196,7 +196,7 @@ theorem zeroization (s : State) (h : Entry s) :
   rintro v ⟨hv,hc,_,v0,v1,v2,v7,vsp,vz⟩
   have pc : v.pc = 0x0c000408 := congrArg State.pc hv
   refine ⟨?_, pc, congrArg State.halted hv, congrArg State.itState hv, hc, ?_⟩
-  · rintro (hne | he)
+  · rintro ⟨_, hne | he⟩
     · exact hne pc
     · exact second ((v7.trans u0).symm.trans he)
   intro r hr
@@ -223,9 +223,8 @@ def observed : Erasure.Observation where
   reg r := r ≠ 15
   byte a := 0x30020000 ≤ a.toNat ∧ a.toNat < 0x30034000
 
-theorem noninterference :
-    Erasure.Noninterference (Step .base image Perm32.top) Inside Related observed := by
-  refine Erasure.of_post zeroization (fun _ _ h => ⟨h.1,h.2.1⟩) ?_
+theorem handoff_agree : ∀ s t u v, Related s t → Handoff s u → Handoff t v →
+    observed.Agree u v := by
   rintro s t u v ⟨_,_,h1,h2,h3,hsp⟩ ⟨pu,_,_,mu,ru⟩ ⟨pv,_,_,mv,rv⟩
   refine ⟨pu.trans pv.symm, ?_, ?_⟩
   · intro r hr
@@ -235,9 +234,13 @@ theorem noninterference :
   · rintro a ⟨lo,hi⟩
     exact (mu a lo hi).trans (mv a lo hi).symm
 
+theorem noninterference :
+    Erasure.Noninterference (Step .base image Perm32.top) Inside Related observed := by
+  exact Erasure.of_post zeroization (fun _ _ h => ⟨h.1,h.2.1⟩) handoff_agree
+
 -- Regression against vacuous entry assumptions. Read the actual literal pool
 -- from the proof image and start with distinct bytes at both ends of BL2.
-private def sample (secret : Byte) : State where
+def sample (secret : Byte) : State where
   pc := 0x0c0003dc
   regs r := if r = 0 then 0x0c0003dd else if r = 1 then 0x0bf90001 else
     if r = 4 then secret.zeroExtend 32 else 0
@@ -252,7 +255,7 @@ private def sample (secret : Byte) : State where
     | none => secret
     | some hw => BitVec.ofNat 8 (hw.toNat >>> (8 * (a.toNat % 2)))
 
-private theorem sample_entry (b : Byte) : Entry (sample b) := by
+theorem sample_entry (b : Byte) : Entry (sample b) := by
   refine ⟨rfl, ⟨?_, ?_⟩, rfl, ?_⟩
   · change read32 (sample 0).mem 0x0c0004c8 = _
     decide +kernel

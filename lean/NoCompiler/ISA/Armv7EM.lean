@@ -24,6 +24,7 @@ import NoCompiler.ISA.Armv7EM.Rel.Sound
 import NoCompiler.ISA.Armv7EM.Rel.SoundBase
 import NoCompiler.ISA.Armv7EM.Rel.Spec
 import NoCompiler.ISA.Armv7EM.Model.Spec
+import NoCompiler.ISA.Armv7EM.Model.Successors
 import NoCompiler.ISA.Armv7EM.Typed.Checker
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness.Core

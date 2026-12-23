@@ -44,13 +44,129 @@ literals needed on re-entry and rules out address wrap. Each pass writes
 derives the two-run guarantee from the single-run result using `Core.Exec`.
 The observation predicates are independent of the ABI stack exclusions.
 
+## Path coverage from reset
+
+**Level 3 is conditional.** The proof covers finite histories from reset that
+satisfy the contracts below and reach either final caller block. It does not yet establish erasure for every concrete boot execution.
+
+[Callers.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Callers.lean) proves
+the argument setup and call to the shared wipe routine on both paths.
+The public arguments at these blocks are as follows.
+
+| Caller block | RSS target | Vector | MPU | Other input |
+|---|---|---|---|---|
+| `boot_platform_noimage` at `0x0c000444` | r6 | `0x0bf97000` | 0 | SP |
+| `boot_platform_quit` at `0x0c000674` | r9 | 32-bit word at r8 | 1 | SP |
+
+In particular, comparing the pointers in r8 alone would miss a difference
+in the loaded vector. The caller theorem requires equal loaded values and
+4-byte alignment. The two modes expose different MPU arguments. The
+noninterference theorem compares runs with the same public arguments.
+
+[Coverage.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Coverage.lean) follows
+the reset handler, C startup, main, platform initialization, boot_go,
+context_boot_go and both exit functions. It explores both outcomes of each
+conditional branch. The checker requires a set of PCs containing reset
+and closed under every modeled successor. An unclassified transfer or
+decode failure outside the two proven blocks rejects the certificate.
+The worklist has a fuel limit, but the closure theorem covers finite
+paths of arbitrary length, including loops. Calls to the reset and error
+handlers are classified as abnormal exits.
+
+The reference run checked 1,566 locations. The script separately checks
+four paths from reset to guard against a graph that only reaches errors.
+
+| Path through the graph | Dispatch call | Destination block |
+|---|---|---|
+| Loader from platform initialization | `0x0c000894` | `0x0c000444` |
+| Loader from main | `0x0c005476` | `0x0c000444` |
+| Quit from main | `0x0c005406` | `0x0c000674` |
+| Calls to boot_enc_load, boot_enc_set_key and boot_copy_region, then quit | `0x0c005406` | `0x0c000674` |
+
+These are graph witnesses. No branch feasibility or successful update is
+inferred from them. The Lean theorems `covered` and `route_sound` establish
+the implications of successful checks. The checks on the local ELF run
+in the Lean interpreter. The ELF itself is not embedded in a kernel proof.
+
+### How the reset prefix connects to the wipe
+
+**3.1. Control flow.** [Step.direct](../../lean/NoCompiler/ISA/Armv7EM/Model/Successors.lean)
+proves that a modeled instruction step with a statically classified successor
+lands at one of the predicted PCs under its execution conditions.
+[Bridge.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Bridge.lean) checks these
+predictions against the graph. `Trace.sound` turns a finite sequence of
+instruction steps and contracted segments starting at `0x0c001fd8` into a
+graph path. It requires the branch and IT conditions in `Segment`.
+
+**3.2. Flash data.** The checker reads nine little-endian literal words
+from the ELF. `LoadedPool` requires the corresponding 36 bytes in data
+memory at reset. Given a permission map that protects those bytes,
+the proof propagates them through the prefix using the frame property
+of each step or segment. This supplies the literals at the caller blocks.
+
+**3.3. Calls and returns.** The model executes the call instructions and
+checks the bodies of `_stack_init`, `OBK_InitDHUK`, `flash_area_close` and
+`HAL_GPIO_ReadPin`. The GPIO proof covers both outcomes of IT NE and
+derives the return and preservation contract for the six modeled steps.
+It leaves the pin value unconstrained.
+[Stack.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Stack.lean) checks the
+BL, PUSH and POP layouts for `boot_platform_init`, `boot_go` and
+`context_boot_go`. For each layout, `Layout.restore` derives the return
+from the saved LR given the matching call and prologue, the correct SP
+and an unchanged saved word.
+
+[Frames.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Frames.lean) checks
+incoming edges for each prologue and frame interior. `Prefix.sound`
+derives the matching call and PUSH from the reset history at each POP.
+It tracks the outer `boot_go` frame even inside `context_boot_go`.
+For ordinary steps, `Avoids.word` uses the instruction's write range to
+derive preservation of the four saved bytes, including across IT skips.
+The ELF check establishes the control-flow conditions. The address and
+SP conditions in `Discipline` and `Dispatch.pop` apply to runtime states.
+
+**3.4. Argument provenance.** [Provenance.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Provenance.lean)
+checks the required register and memory facts across each graph edge.
+`Sources` specifies SP after the prologue, the application vector in r0
+at `0x0c00051c`, the table pointer read from `0x3002000c` and the RSS
+entry read at table offset 24 (loader) or 20 (application). For example,
+the proof follows the application vector through r6 into the aligned slot
+at `0x3002021c`. It proves that a later write at `0x30020000` preserves
+the slot, which the quit block reloads before the wipe.
+
+**3.5. Composition.** [Boot.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Boot.lean)
+derives the caller preconditions from an accepted audit and a `Boot`
+history. `boot_zeroization` proves termination from that caller block and
+the handoff result above. `boot_noninterference` allows different routes
+with equal `release` values (mode, RSS target, selected vector and SP).
+`liftSuffix` transfers the proof to the linked image by checking every
+instruction fetch used by the caller and wipe proofs.
+
+### Remaining obligations
+
+* Show that every normal boot reaching RSS admits such a history. Other
+  helpers, including three indirect BLX sites, still require a return to
+  LR, register preservation as specified by `Stable`, and a memory frame.
+  `Returned.of_verified` supports verified callees. Hidden handoffs inside
+  summarized bodies must be excluded. The SP at each POP must equal the
+  corresponding post-PUSH SP. Ordinary writes must avoid active saved
+  links, and helper and platform segments must preserve those words.
+* Justify the effects of five byte-checked platform instructions (CPSIE,
+  two MSPLIM writes and two STMDBs), including fallthrough and preservation
+  of required state. Helpers and platform steps must preserve the vector
+  slot while it is live.
+* Establish the initial data mapping, permissions, IT conditions, running
+  state at the caller and distinct RSS target on the device. Show that
+  the released values, including the choice of loader or application,
+  follow from public boot inputs. A secret-dependent choice of mode would
+  be visible in r1. Termination from reset is also outside the theorem.
+
 ## Reproduce
 
 From the repository root, run the proof and optionally check a local ELF.
 
 ```sh
 cd lean
-lake build Tests.ISA.Armv7EM.OEMiRoT
+lake build Tests.ISA.Armv7EM.OEMiRoT.Regression
 lake env lean --run scripts/check-oemirot.lean /path/to/OEMiROT_Boot.elf
 ```
 
@@ -58,23 +174,25 @@ The reference build was `h533-prod`, based on
 [STM32CubeH5 boot_hal.c at b76036d](https://github.com/STMicroelectronics/STM32CubeH5/blob/b76036df4a3e88d5ffc41de6b348751c89770d36/Projects/NUCLEO-H533RE/Applications/ROT/OEMiROT_Boot/Src/boot_hal.c).
 Its ELF SHA-256 was
 `eb1bd5fb49cc358fc43adbf87aab21da0ad83e50edb600df93dfae79f622faa3`.
-The ELF check compares file-backed executable bytes at linked virtual
-addresses `[0x0c0003dc, 0x0c00040a)` and `[0x0c0004b8, 0x0c0004d0)`
-against the proof image, including the two literals. The unused gap is
-padded in Lean and skipped in the comparison. The check is a separate
-runtime comparison. The theorem is about the embedded spans. A matching
-file can differ elsewhere.
+The script checks the Thumb reset vector and ELF entry, then compares six
+file-backed executable spans against the proof image. All ranges are
+half-open and use linked virtual addresses.
+
+| Content | Spans |
+|---|---|
+| Jump and wipe | `0x0c0003dc–0x0c00040a`, `0x0c0004b8–0x0c0004d0` |
+| Loader setup and literals | `0x0c000444–0x0c000450`, `0x0c000470–0x0c000478` |
+| Quit setup and literal | `0x0c000674–0x0c000682`, `0x0c0006bc–0x0c0006c0` |
+
+The instruction proofs use padding between spans. The graph reads from
+the actual ELF. A matching ELF can differ elsewhere.
 
 ## Scope
 
-This is a handoff proof (level 2 in the erasure plan). The reference
-disassembly has direct calls at `0x0c00044c` and `0x0c00067e`. To establish
-path coverage, prove that every normal boot exit passes through this
-entry with its assumptions satisfied, including the public-input relation
-across runs. Counting direct calls alone cannot establish that.
-
-The model assumes uninterrupted execution and permits all memory accesses.
-It does not establish MPU or TrustZone permissions, verify the destination
+The model assumes uninterrupted execution. The reset prefix uses a
+permission map protecting the literal pool. The caller and wipe proofs
+permit all memory accesses.
+The proof does not establish MPU or TrustZone permissions, verify the destination
 service, or model resets, fault paths, physical remanence, timing, peripherals
 or RSS execution. Flags and memory outside the range are unobserved.
 The theorem neither tracks individual key copies nor establishes that all
