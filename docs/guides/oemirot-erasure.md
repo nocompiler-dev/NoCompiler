@@ -100,19 +100,32 @@ graph path. [IT.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/IT.lean)
 proves the ITSTATE and halt effects of every successful base instruction.
 `Prefix.sound` checks the proposed ITSTATE on every incoming edge, including
 branches and instructions skipped under IT. Reset starts with ITSTATE zero.
-Helpers and platform summaries must return running with ITSTATE zero.
+External helpers must return running with ITSTATE zero.
+[Platform.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Platform.lean)
+defines successful steps for five checked instruction sites. CPSIE emits a
+PRIMASK clear and the two MSPLIM writes emit their source operands. The
+core state advances past these instructions. Both STMDB instructions store
+r0 and r1 at r3 minus 8 and r3 minus 4 without writeback, subject to
+alignment and write permission. At `0x0c0083e6`, r3 equals SP + 40, so
+the eight bytes written start at SP + 32 and miss the saved LR at SP + 60.
+The proof derives fallthrough, register and memory frame properties from
+these steps.
 The proof derives the IT conditions for the call, PUSH, SP adjustments,
 POP and argument setup, and the running state at both caller blocks.
 
-**3.2. Flash data.** The checker reads nine little-endian literal words
-from the ELF. `LoadedPool` requires the corresponding 36 bytes in data
+**3.2. Flash data.** The checker reads 14 little-endian literal words
+from the ELF. `LoadedPool` requires the corresponding 56 bytes in data
 memory at reset. Given a permission map that protects those bytes,
 the proof propagates them through the prefix using the frame property
 of each step or segment. This supplies the literals at the caller blocks.
 
 **3.3. Calls and returns.** The model executes the call instructions and
-checks the bodies of `_stack_init`, `OBK_InitDHUK`, `flash_area_close` and
-`HAL_GPIO_ReadPin`. The GPIO proof covers both outcomes of IT NE and
+checks six bodies, including `_stack_init`, `OBK_InitDHUK`,
+`flash_area_close`, `HAL_GPIO_ReadPin`, `HAL_FLASH_OB_Lock` and
+`flash_device_base`. The last two have eight and seven instructions
+respectively. Given successful steps, `Body.sound` derives the return
+and preservation contract, including the memory frame for the prefix
+permissions. That frame allows writes to writable bytes. The GPIO proof covers both outcomes of IT NE and
 derives the return and preservation contract for the six modeled steps.
 It leaves the pin value unconstrained.
 [Stack.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Stack.lean) checks the
@@ -153,6 +166,13 @@ or STM at each annotated destination. For example, r11 holds SP + 92 at
 five stores in `context_boot_go`. The proof checks preservation through
 predicated instructions on the way to the last store at `0x0c008352`.
 
+[Fixed.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Fixed.lean)
+tracks the startup literal `0x300258f8`, proves the conditional fallback
+load is skipped and follows SP from the startup MOV. It also tracks
+literal-based pointers through registers and calls. The checker converts
+each known store address to an offset from the proven SP and checks
+the bytes against every live saved link.
+
 The reference audit counts ordinary store sites with a saved link live
 across an edge. Each PC counts once even when both frames are live.
 
@@ -160,16 +180,28 @@ across an edge. Each PC counts once even when both frames are live.
 |---|---:|
 | Direct SP-relative accesses and nested PUSH | 30 |
 | Checked SP-derived register | 41 |
-| Runtime address evidence still required | 33 |
+| Checked fixed address and absolute SP | 14 |
+| Runtime address evidence still required | 19 |
 
-These counts exclude helper bodies and platform summaries. They describe
+These counts exclude helper bodies and platform instructions. They describe
 static sites in the graph, independent of how often the code executes.
 
 **3.4. Argument provenance.** [Provenance.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Provenance.lean)
 checks the required register and memory facts across each graph edge.
-`Sources` specifies SP after the prologue, the application vector in r0
-at `0x0c00051c`, the table pointer read from `0x3002000c` and the RSS
-entry read at table offset 24 (loader) or 20 (application). For example,
+[Decisions.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Decisions.lean)
+specifies seven branch observations. At each visited gate, `Sources`
+requires its bit to match Z. Unvisited bits can be chosen freely.
+`routeEdge` checks all 128 assignments on each graph edge, eliminating
+successors only when the decoded branch semantics justify it.
+`Boot.loader_iff` derives the exit from those bits. The exit SP is the
+startup value minus 312 bytes for early loader entry, 264 for late
+loader entry and 352 for application entry.
+
+The application vector comes from the literal `0x0c018400` at
+`0x0c005454` or the sum of r0 and r3 at `0x0c005482`. `Sources`
+records the selected alternative and any operands, the table pointer
+read from `0x3002000c` and the RSS entry read at table offset 24
+(loader) or 20 (application). For example,
 the proof follows the application vector through r6 into the aligned slot
 at `0x3002021c`. It proves that a later write at `0x30020000` preserves
 the slot, which the quit block reloads before the wipe.
@@ -179,6 +211,9 @@ derives the caller preconditions from an accepted audit and a `Boot`
 history. `boot_zeroization` proves termination from that caller block and
 the handoff result above. `boot_noninterference` allows different routes
 with equal `release` values (mode, RSS target, selected vector and SP).
+`boot_noninterference_inputs` instead takes equal branch observations,
+equal RSS targets and, for application entry, equal vector source choices
+and operands. It derives agreement of the mode, vector and SP.
 `liftSuffix` transfers the proof to the linked image by checking every
 instruction fetch used by the caller and wipe proofs.
 
@@ -189,17 +224,17 @@ instruction fetch used by the caller and wipe proofs.
   LR, a running state with ITSTATE zero, register preservation as specified
   by `Stable`, and a memory frame.
   `Returned.of_verified` supports verified callees. Hidden handoffs inside
-  summarized bodies must be excluded. Helpers and platform segments must
-  preserve SP and active saved links. Writes with addresses outside the
-  static stack check must avoid the active links.
-* Justify the effects of five byte-checked platform instructions (CPSIE,
-  two MSPLIM writes and two STMDBs), including fallthrough and preservation
-  of required state. Helpers and platform steps must preserve the vector
-  slot while it is live.
+  summarized bodies must be excluded. Helpers must
+  preserve active saved links and the live vector slot even where the
+  permission map allows writes. The 19 unresolved ordinary store sites
+  must avoid active saved links.
+* Justify successful privileged execution of the five platform sites on
+  the device. The model records control writes without enforcing MSPLIM,
+  delivering interrupts or modeling faults.
 * Establish the initial data mapping, permissions, clear ITSTATE at reset
   and distinct RSS target on the device. Show that
-  the released values, including the choice of loader or application,
-  follow from public boot inputs. A secret-dependent choice of mode would
+  the seven branch observations, RSS target and application vector
+  sources follow from public boot inputs. A secret-dependent choice of mode would
   be visible in r1. Termination from reset is also outside the theorem.
 
 ## Reproduce

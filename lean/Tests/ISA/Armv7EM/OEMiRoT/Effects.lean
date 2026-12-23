@@ -7,6 +7,7 @@ namespace NoCompiler.ISA.Armv7EM.OEMiRoT.Coverage
 def keeps (r : Reg4) : Instr → Bool
   | .cmpReg .. | .cmpImm .. | .b .. | .bCond .. | .cbz .. | .it .. | .nop .. => true
   | .bl .. => r != 14
+  | .push .. => r != 13
   | .addReg d .. | .subReg d .. | .rsbImm d .. | .shiftImm _ d .. | .extend _ _ d ..
   | .mla d .. | .mul d .. | .movImm d .. | .subImm d .. | .addImm d .. | .logReg _ d .. | .logImm _ d .. => r != d
   | .movReg d .. | .ldrLit _ _ d .. => d != 15 && r != d
@@ -41,6 +42,11 @@ theorem keeps_sound {i : Instr} {s t : State} {r : Reg4}
   · simp [hf,hil,skip,hg] at he
   simp only [hf,hil,skip,hg,Bool.not_true,Bool.false_eq_true,↓reduceIte] at he
   cases i with
+  | push mask width =>
+    simp [keeps] at h
+    simp at he
+    obtain ⟨_,_,rfl⟩ := he
+    simp [adv,State.setPc,Reg4.sp,put,State.setMem,h]
   | ldm rn mask wb width =>
     simp [keeps] at h
     obtain ⟨⟨⟨rfl,h0⟩,h1⟩,hw⟩ := h

@@ -21,7 +21,9 @@ def pool : List (Addr32 × Word32) :=
   [(0x0c000470,0x0bf97000), (0x0c000474,0x0c0003dd),
    (0x0c0004c8,0x30020000), (0x0c0004cc,0x30034000),
    (0x0c0006ac,0x30020000), (0x0c0006bc,0x0c0003dd), (0x0c0006c0,0x3002021c),
-   (0x0c000450,0x3002000c), (0x0c000698,0x3002000c)]
+   (0x0c000450,0x3002000c), (0x0c000698,0x3002000c),
+   (0x0c005454,0x0c018400), (0x0c008420,0x300234b4),
+   (0x0c0008b0,0x30020000), (0x0c0008bc,0x54020c00), (0x0c00034c,0x300258f8)]
 
 def PoolByte (x : Addr32) : Prop :=
   ∃ a v, (a,v) ∈ pool ∧ ∃ j : Nat, j < 4 ∧ x = a + BitVec.ofNat 32 j
@@ -135,23 +137,36 @@ def gpioOps : List (Instr × BitVec 8 × BitVec 8) :=
    (.subImm 0 0 0 true true 2,0,0), (.it 1 8,0,0x18),
    (.movImm 0 1 true true none 2,0x18,0)]
 
+def lockOps : List (Instr × BitVec 8 × BitVec 8) :=
+  [(.ldrLit .w false 3 16 2,0,0), (.ldr .w false 2 3 (.off 28) 2,0,0),
+   (.logImm .orr 2 2 1 false none,0,0), (.str .w 2 3 (.off 28) 2,0,0),
+   (.ldr .w false 0 3 (.off 28) 2,0,0), (.mvnReg 0 0 .lsl 0 true true 2,0,0),
+   (.logImm .and_ 0 0 1 false none,0,0)]
+
+def deviceOps : List (Instr × BitVec 8 × BitVec 8) :=
+  [(.cmpImm 0 100 2,0,0), (.it 0 3,0,3), (.movImm 3 0x08000000 false false (some false) 4,3,6),
+   (.movImm 0 0 true true none 2,6,12), (.str .w 3 1 (.off 0) 2,12,24),
+   (.movImm 0 0xffffffff false false none 4,24,0)]
+
+def sequenceOK (c : Code) (pc : Addr32) : List (Instr × BitVec 8 × BitVec 8) → Bool
+  | [] => c.instr pc == some (.bx 14)
+  | (i,_,_) :: ops => c.instr pc == some i && sequenceOK c (pc + BitVec.ofNat 32 i.width) ops
+
 def gpioOK (c : Code) : Bool :=
-  gpioOps.zipIdx.all (fun (op,j) =>
-    c.instr (0x0c003c3c + BitVec.ofNat 32 (2*j)) == some op.1) &&
-  c.instr 0x0c003c46 == some (.bx 14)
+  sequenceOK c 0x0c003c3c gpioOps
 
 inductive Sequence (c : Code) (P : Perm32) : State → List Instr → State → Prop
   | nil (s) : Sequence c P s [] s
   | cons {s u t i ops} (hi : c.instr s.pc = some i) (step : Step .base c P s u)
       (rest : Sequence c P u ops t) : Sequence c P s (i :: ops) t
 
-set_option maxHeartbeats 1500000 in
-private theorem gpio_effect {s t : State} {i : Instr} {before after : BitVec 8}
-    (op : (i,before,after) ∈ gpioOps) (it : s.itState = before)
+set_option maxHeartbeats 4000000 in
+private theorem leaf_effect {s t : State} {i : Instr} {before after : BitVec 8}
+    (op : (i,before,after) ∈ gpioOps ++ lockOps ++ deviceOps) (it : s.itState = before)
     (he : exec .base i s = some t) :
-    t.itState = after ∧ ∀ r : Reg4, r ≠ 0 → r ≠ 15 → t.reg r = s.reg r := by
-  simp only [gpioOps, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at op
-  rcases op with h|h|h|h|h
+    t.itState = after ∧ ∀ r : Reg4, r ≠ 0 → r ≠ 2 → r ≠ 3 → r ≠ 15 → t.reg r = s.reg r := by
+  simp only [gpioOps, lockOps, deviceOps, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at op
+  rcases op with h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h
   all_goals
     obtain ⟨rfl,rfl,rfl⟩ := h
     simp [exec, Profile.allowsFeature, Instr.feature, itIllegal, State.inITBlock, it,
@@ -159,19 +174,20 @@ private theorem gpio_effect {s t : State} {i : Instr} {before after : BitVec 8}
     repeat' split at he
     all_goals
       try simp only [Option.some.injEq] at he
+      try obtain ⟨_,_,rfl⟩ := he
       try obtain ⟨_,rfl⟩ := he
       try subst t
-      simp [State.advanceIT, State.setPc, State.setNZC, State.setNZCV, State.inITBlock,
-        State.setReg, State.reg, Reg4.pc, State.itAdvance, it]
+      all_goals simp [State.advanceIT, State.setPc, State.setNZC, State.setNZCV, State.inITBlock,
+        State.setReg, State.setMem, State.reg, Reg4.pc, State.itAdvance, it]
       all_goals intros; simp_all
 
 private def followsIT : BitVec 8 → List (Instr × BitVec 8 × BitVec 8) → Bool
   | it, [] => it == 0
   | it, op :: ops => it == op.2.1 && followsIT op.2.2 ops
 
-private theorem gpio_return {c : Code} {P : Perm32} {s t : State}
+private theorem leaf_return {c : Code} {P : Perm32} {s t : State}
     {ops : List (Instr × BitVec 8 × BitVec 8)}
-    (valid : ∀ op ∈ ops, op ∈ gpioOps)
+    (valid : ∀ op ∈ ops, op ∈ gpioOps ++ lockOps ++ deviceOps)
     (chain : followsIT s.itState ops = true)
     (run : Sequence c P s (ops.map Prod.fst ++ [.bx 14]) t) : Returned P s t := by
   induction ops generalizing s with
@@ -185,19 +201,21 @@ private theorem gpio_return {c : Code} {P : Perm32} {s t : State}
     | @cons _ u _ _ _ hi step rest =>
       simp only [followsIT, Bool.and_eq_true, beq_iff_eq] at chain
       have frame := step.frame
-      obtain ⟨after,regs⟩ := show u.itState = op.2.2 ∧ ∀ r : Reg4, r ≠ 0 → r ≠ 15 →
+      obtain ⟨after,regs⟩ := show u.itState = op.2.2 ∧ ∀ r : Reg4, r ≠ 0 → r ≠ 2 → r ≠ 3 → r ≠ 15 →
           u.reg r = s.reg r from by
         cases step with
         | exec _ h _ he =>
           cases Option.some.inj (hi.symm.trans h)
-          exact gpio_effect (valid op (by simp)) chain.1 he
+          exact leaf_effect (valid op (by simp)) chain.1 he
       have ret := ih (fun o ho => valid o (List.mem_cons_of_mem _ ho))
         (by rw [after]; exact chain.2) rest
-      refine ⟨?_,ret.pc.trans (congrArg returnPc (regs 14 (by decide) (by decide))),
+      refine ⟨?_,ret.pc.trans (congrArg returnPc (regs 14 (by decide) (by decide) (by decide) (by decide))),
         fun a ha => (ret.frame a ha).trans (frame a ha),ret.clear,ret.live⟩
       intro r hr ne
       exact (ret.preserved r hr ne).trans (regs r
         (fun h => (by decide : 0 ∉ preservedRegs) (h ▸ hr))
+        (fun h => (by decide : 2 ∉ preservedRegs) (h ▸ hr))
+        (fun h => (by decide : 3 ∉ preservedRegs) (h ▸ hr))
         (fun h => (by decide : 15 ∉ preservedRegs) (h ▸ hr)))
 
 inductive Body (c : Code) (P : Perm32) (u t : State) : Prop where
@@ -208,13 +226,23 @@ inductive Body (c : Code) (P : Perm32) (u t : State) : Prop where
       (first : Step .base c P u v) (bx : c.instr v.pc = some (.bx 14))
       (last : Step .base c P v t)
   | gpio (it : u.itState = 0) (run : Sequence c P u (gpioOps.map Prod.fst ++ [.bx 14]) t)
-  | external (other : u.pc ∉ [0x0c0002e4,0x0c000fa8,0x0c006130,0x0c003c3c])
+  | lock (it : u.itState = 0) (run : Sequence c P u (lockOps.map Prod.fst ++ [.bx 14]) t)
+  | device (it : u.itState = 0) (run : Sequence c P u (deviceOps.map Prod.fst ++ [.bx 14]) t)
+  | external (other : u.pc ∉ [0x0c0002e4,0x0c000fa8,0x0c006130,0x0c003c3c,0x0c0035ec,0x0c0061e0])
       (contract : Returned P u t)
 
 theorem Body.sound {c : Code} {P : Perm32} {u t : State}
     (body : Body c P u t) : Returned P u t := by
   cases body with
-  | gpio it run => exact gpio_return (ops := gpioOps) (fun _ h => h) (by rw [it]; decide) run
+  | gpio it run =>
+    exact leaf_return (ops := gpioOps)
+      (fun _ h => by simp [h]) (by rw [it]; decide) run
+  | lock it run =>
+    exact leaf_return (ops := lockOps)
+      (fun _ h => by simp [h]) (by rw [it]; decide) run
+  | device it run =>
+    exact leaf_return (ops := deviceOps)
+      (fun _ h => by simp [h]) (by rw [it]; decide) run
   | external _ h => exact h
   | leaf hit hi step => exact bx_return hit hi step
   | @stack v hit sub first bx last =>
@@ -287,6 +315,7 @@ def checkPC (elf : Image) (c : Code) (addr : Nat) : Bool :=
     | .abort | .stop => true
 
 def inlineOK (c : Code) : Bool :=
+  sequenceOK c 0x0c0035ec lockOps && sequenceOK c 0x0c0061e0 deviceOps &&
   gpioOK c && c.instr 0x0c0002e4 == some (.subImm 10 3 65536 false false 4) &&
   [0x0c0002e8,0x0c000fa8,0x0c006130].all fun pc => c.instr pc == some (.bx 14)
 

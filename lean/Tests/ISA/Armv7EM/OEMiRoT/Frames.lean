@@ -1,3 +1,5 @@
+import Tests.ISA.Armv7EM.OEMiRoT.Fixed
+import Tests.ISA.Armv7EM.OEMiRoT.Platform
 import Tests.ISA.Armv7EM.OEMiRoT.Aliases
 import Tests.ISA.Armv7EM.OEMiRoT.Stack
 
@@ -34,6 +36,34 @@ def effect (c : Code) (pc : Addr32) : Mode → Option Word32
   | .platform _ => some 0
   | _ => (c.instr pc).bind delta
 
+def loaderSP (z : Decisions) : Word32 := initialSP - (if early z then 304 else 256) - 8
+
+def endSP (z : Decisions) (pc : Nat) : Option Word32 :=
+  if 0x0c00040c ≤ pc && pc ≤ loader then
+    some (if pc == 0x0c00040c then loaderSP z + 8 else loaderSP z)
+  else if 0x0c000518 ≤ pc && pc ≤ 0x0c000686 then
+    some (initialSP - (if pc == 0x0c000518 then 256 else if pc == 0x0c00051a then 264 else 352))
+  else none
+
+def Routed (z : Decisions) (s : State) :=
+  allowed z s.pc.toNat = true ∧ ∀ v, endSP z s.pc.toNat = some v → s.regs 13 = v
+
+def follows (z : Decisions) (pc : Addr32) (i : Option Instr) (change : Option Word32) (dst : Nat) :=
+  !(allowed z pc.toNat && feasible z pc i dst) ||
+    (allowed z dst && (endSP z dst).all fun target =>
+      ((endSP z pc.toNat).or (spAt pc.toNat)).any fun src => change == some (target - src))
+
+def routeEdge (c : Code) (pc : Addr32) (dst : Nat) :=
+  let i := c.instr pc
+  let change := effect c pc (mode c pc)
+  (gate pc.toNat == none || mode c pc == .single) &&
+    (List.range 128).all (fun j => follows (BitVec.ofNat 7 j) pc i change dst)
+
+def stackEdge (c : Code) (pc : Addr32) (dst : Nat) : Bool :=
+  if dst == 0x0c0002f6 then true
+  else (spAt dst).all fun target => (spAt pc.toNat).any fun src =>
+    effect c pc (mode c pc) == some (target - src)
+
 def Layout.balance (l : Layout) (c : Code) (src dst : Nat) : Bool :=
   let pc := BitVec.ofNat 32 src
   !l.live dst || (if src == l.entry.toNat then l.depth dst == 0
@@ -53,7 +83,7 @@ def stackWrite : Instr → Option Region32
 def knownWrite (pc : Nat) (i : Instr) : Option Region32 :=
   match storeAt pc with
   | some a => some ⟨a.offset,a.size⟩
-  | none => stackWrite i
+  | none => (stackWrite i).or (fixedStore pc i)
 
 def Layout.separate (l : Layout) (c : Code) (src : Nat) : Bool :=
   ((c.instr (BitVec.ofNat 32 src)).bind (knownWrite src)).all fun r =>
@@ -63,7 +93,9 @@ def Layout.separate (l : Layout) (c : Code) (src : Nat) : Bool :=
 def frameCheck (elf : Image) (c : Code) (pc : Nat) : Bool :=
   match flow elf pc with
   | .edges xs => ready c (BitVec.ofNat 32 pc) && storeOK c (BitVec.ofNat 32 pc) && xs.all fun dst =>
-    controlOK c (BitVec.ofNat 32 pc) dst && aliasEdge c (BitVec.ofNat 32 pc) dst && layouts.all fun l =>
+    controlOK c (BitVec.ofNat 32 pc) dst && aliasEdge c (BitVec.ofNat 32 pc) dst &&
+      (anchorEdge c (BitVec.ofNat 32 pc) dst && stackEdge c (BitVec.ofNat 32 pc) dst &&
+        routeEdge c (BitVec.ofNat 32 pc) dst) && layouts.all fun l =>
       l.edge pc dst && (l.balance c pc dst && (!l.live pc || l.separate c pc))
   | _ => true
 
@@ -91,6 +123,55 @@ private theorem segment_effect {c : Code} {P : Perm32} {s t : State} {k : Word32
     rw [BitVec.add_zero]
     exact localData.platform _ rfl Reg4.sp (by decide)
 
+theorem Routed.advance {s t : State} {c : Code} {P : Perm32} {p : PublicData}
+    (prior : Routed p.z s) (abs : StackAt s) (it : s.itState = expectedIT s.pc.toNat)
+    (rd : ready c s.pc = true) (run : Segment c P s t (mode c s.pc))
+    (ctx : Local p (mode c s.pc) s t) (edge : routeEdge c s.pc t.pc.toNat = true) :
+    Routed p.z t := by
+  simp only [routeEdge,Bool.and_eq_true,Bool.or_eq_true,beq_iff_eq,List.all_eq_true,List.mem_range] at edge
+  have h := edge.2 p.z.toNat p.z.isLt
+  have feas := feasible_step ctx.source.branch run edge.1
+  simp [follows,prior.1,feas] at h
+  refine ⟨h.1,?_⟩
+  intro v hv
+  have bound := h.2
+  have eq : effect c s.pc (mode c s.pc) = some (v - s.regs 13) := by
+    cases hu : endSP p.z s.pc.toNat with
+    | some src => rw [prior.2 src hu]; simpa [hv,hu] using bound
+    | none =>
+      cases hs : spAt s.pc.toNat with
+      | none => simp [hv,hu,hs] at bound
+      | some src => rw [abs src hs]; simpa [hv,hu,hs] using bound
+  have change := segment_effect run ctx eq (by
+    intro i hi bad
+    apply Classical.byContradiction
+    intro ne
+    exact Bool.noConfusion (bad.symm.trans ((ready_clear it rd ne).2 i hi).1))
+  rw [change]
+  bv_omega
+
+theorem StackAt.advance {s t : State} {c : Code} {P : Perm32} {p : PublicData}
+    (prior : StackAt s) (fixed : Fixed t) (it : s.itState = expectedIT s.pc.toNat)
+    (rd : ready c s.pc = true) (run : Segment c P s t (mode c s.pc))
+    (ctx : Local p (mode c s.pc) s t) (edge : stackEdge c s.pc t.pc.toNat = true) :
+    StackAt t := by
+  intro target ht
+  by_cases h : t.pc.toNat = 0x0c0002f6
+  · rw [h,show spAt 0x0c0002f6 = some initialSP by decide] at ht
+    cases ht
+    exact (fixed .initial (by rw [h]; decide)).1
+  cases hs : spAt s.pc.toNat with
+  | none => simp [stackEdge,h,ht,hs] at edge
+  | some src =>
+    simp [stackEdge,h,ht,hs] at edge
+    have change := segment_effect run ctx edge (by
+      intro i hi bad
+      apply Classical.byContradiction
+      intro ne
+      exact Bool.noConfusion (bad.symm.trans ((ready_clear it rd ne).2 i hi).1))
+    rw [change,prior src hs]
+    bv_omega
+
 /-- Derive the memory frame from the instruction's access, including IT skips. -/
 def writes : Access → List Region32
   | .wr a n => [⟨a,n⟩]
@@ -116,14 +197,29 @@ private theorem relative_write {i : Instr} {s : State} {w r : Region32}
     simp [State.reg,Reg4.sp,Reg4.pc,BitVec.sub_eq_add_neg]
 
 private theorem known_relative {i : Instr} {s : State} {w r : Region32} {c : Code}
-    (facts : Aliases s) (ok : storeOK c s.pc = true) (hi : c.instr s.pc = some i)
+    (fixed : Fixed s) (stack : StackAt s) (facts : Aliases s) (ok : storeOK c s.pc = true) (hi : c.instr s.pc = some i)
     (static : knownWrite s.pc.toNat i = some w) (hr : r ∈ writes (access .base i s)) :
     r.base = s.regs 13 + w.base ∧ r.size = w.size := by
   unfold knownWrite at static
   cases h : storeAt s.pc.toNat with
   | none =>
     rw [h] at static
-    exact relative_write static hr
+    cases hw : stackWrite i with
+    | some x =>
+      simp [hw] at static
+      subst w
+      exact relative_write hw hr
+    | none =>
+      simp [hw] at static
+      have hiw := static
+      unfold fixedStore at hiw
+      split at hiw
+      · have bound := fixedStore.sound fixed stack static
+        simp [access,Profile.allowsFeature,Instr.feature,Instr.isBranch] at hr
+        split at hr <;> simp [writes,evalAddrMode] at hr
+        subst r
+        exact bound
+      · contradiction
   | some a =>
     have mem : a ∈ aliases s.pc.toNat := by
       unfold storeAt at h
@@ -158,7 +254,7 @@ private theorem cancelSP (x y z a b : Word32) : x + y + z + a - (x + b) = y + z 
     BitVec.add_comm b, BitVec.sub_add_cancel, BitVec.add_assoc x y, BitVec.add_assoc x]
 
 theorem Layout.avoids {c : Code} {s t : State} {l : Layout} {m : Mode}
-    (facts : Aliases s) (store : storeOK c s.pc = true)
+    (fixed : Fixed s) (abs : StackAt s) (facts : Aliases s) (store : storeOK c s.pc = true)
     (ok : l.separate c s.pc.toNat = true)
     (dyn : Dynamic c s t (l.baseAt s + BitVec.ofNat 32 (4*l.saved.length)) m) :
     Avoids c s t (l.baseAt s + BitVec.ofNat 32 (4*l.saved.length)) m := by
@@ -169,7 +265,7 @@ theorem Layout.avoids {c : Code} {s t : State} {l : Layout} {m : Mode}
     cases hw : knownWrite s.pc.toNat i with
     | none => exact dyn i hi hw r hr j hj
     | some w =>
-      obtain ⟨base,size⟩ := known_relative facts store hi hw hr
+      obtain ⟨base,size⟩ := known_relative fixed abs facts store hi hw hr
       simp [separate, hi, hw,
         List.all_eq_true, List.mem_range, decide_eq_true_eq] at ok
       unfold Machine.Region.mem Layout.baseAt
@@ -218,10 +314,63 @@ inductive Dispatch (c : Code) (P : Perm32) (s t : State) : Prop
   | single (kind : mode c s.pc = .single) (step : Step .base c P s t)
   | helper {u} (kind : mode c s.pc = .helper) (step : Step .base c P s u)
       (ret : Body c P u t)
-  | platform {n} (kind : mode c s.pc = .platform n) (next : t.pc = s.pc + BitVec.ofNat 32 n)
-      (frame : Frame P s.mem t.mem)
+  | platform {n} (kind : mode c s.pc = .platform n) (step : PlatformStep c P s t n)
   | pop (l : Layout) (member : l ∈ layouts) (atExit : s.pc = l.exitPC)
       (step : Step .base c P s t)
+
+structure Runtime (c : Code) (p : PublicData) (s t : State) : Prop where
+  source : Sources p s
+  slot : mode c s.pc = .helper → Fact.slot ∈ need t.pc.toNat →
+    read32 t.mem vectorSlot = read32 s.mem vectorSlot
+  keep : (∀ n, mode c s.pc ≠ .platform n) →
+    ∀ l ∈ layouts, l.live s.pc.toNat → l.live t.pc.toNat →
+      Dynamic c s t (l.baseAt s + BitVec.ofNat 32 (4*l.saved.length)) (mode c s.pc)
+
+private theorem db_link {s : State} (facts : Aliases s) (pc : s.pc = 0x0c0083e6)
+    {l : Layout} (hl : l ∈ layouts) (live : l.live s.pc.toNat = true) :
+    read32 (dbNext s).mem (l.baseAt s + BitVec.ofNat 32 (4*l.saved.length)) =
+      read32 s.mem (l.baseAt s + BitVec.ofNat 32 (4*l.saved.length)) := by
+  have addr : s.regs 3 = s.regs 13 + 40#32 :=
+    facts ⟨0x83e4,0x83e6,3,40,none⟩ (by rw [pc]; decide +kernel)
+  have off : ∀ l ∈ layouts, l.live 0x0c0083e6 = true →
+      l.depth 0x0c0083e6 + BitVec.ofNat 32 (4*l.saved.length) = 60#32 := by decide
+  rw [pc] at live
+  unfold Layout.baseAt
+  rw [pc,BitVec.add_assoc,show (0x0c0083e6 : Addr32).toNat = 0x0c0083e6 by decide,off l hl live]
+  exact db_preserve addr
+
+theorem Dispatch.contracts {c : Code} {P : Perm32} {s t : State} {p : PublicData}
+    (run : Dispatch c P s t) (env : Runtime c p s t)
+    (it : s.itState = expectedIT s.pc.toNat) (facts : Aliases s)
+    (calls : layouts.all (·.check c) = true) :
+    Discipline c s t ∧ Boundary p (mode c s.pc) s t := by
+  by_cases other : ∀ n, mode c s.pc ≠ .platform n
+  · refine ⟨⟨env.keep other⟩,env.source,?_,?_,?_,?_⟩
+    · exact fun n h => False.elim (other n h)
+    · rintro (h|⟨n,h⟩)
+      · exact env.slot h
+      · exact False.elim (other n h)
+    · exact fun n h => False.elim (other n h)
+    · exact fun n h => False.elim (other n h)
+  cases run with
+  | single kind _ | helper kind _ _ => simp [kind] at other
+  | pop l hl pc _ =>
+    have check := List.all_eq_true.mp calls l hl
+    simp only [Layout.check, Bool.and_eq_true, beq_iff_eq] at check
+    simp [pc,check.1.1.1.1.2] at other
+  | platform kind step =>
+    rw [kind]
+    refine ⟨⟨?_⟩,step.boundary it env.source⟩
+    intro l hl live _
+    rw [kind]
+    cases step with
+    | system => rfl
+    | stmdb _ _ pc =>
+      rcases pc with pc|pc
+      · have none : ∀ l ∈ layouts, l.live 0x0c000580 = false := by decide
+        rw [pc,show (0x0c000580 : Addr32).toNat = 0x0c000580 by decide,none l hl] at live
+        exact False.elim (Bool.noConfusion live)
+      · exact db_link facts pc hl live
 
 inductive Prefix (elf : Image) (P : Perm32) (p : PublicData) (start : State) :
     State → Prop
@@ -229,8 +378,7 @@ inductive Prefix (elf : Image) (P : Perm32) (p : PublicData) (start : State) :
   | more {s t xs} (prev : Prefix elf P p start s)
       (active : flow elf s.pc.toNat = .edges xs)
       (step : Dispatch (linked elf) P s t)
-      (stack : Discipline (linked elf) s t)
-      (localData : Boundary p (mode (linked elf) s.pc) s t) : Prefix elf P p start t
+      (env : Runtime (linked elf) p s t) : Prefix elf P p start t
 
 structure Origin (c : Code) (P : Perm32) (s : State) : Prop where
   entered : ∀ l ∈ layouts, s.pc = l.entry →
@@ -249,7 +397,7 @@ theorem Origin.advance {c : Code} {P : Perm32} {s t : State}
     (calls : layouts.all (·.check c) = true)
     (o : Origin c P s) (run : Segment c P s t (mode c s.pc))
     (stack : Discipline c s t) (it : s.itState = expectedIT s.pc.toNat)
-    (rd : ready c s.pc = true) (facts : Aliases s) (store : storeOK c s.pc = true)
+    (rd : ready c s.pc = true) (fixed : Fixed s) (abs : StackAt s) (facts : Aliases s) (store : storeOK c s.pc = true)
     {p : PublicData} (localData : Local p (mode c s.pc) s t)
     (cert : ∀ l ∈ layouts, (l.edge s.pc.toNat t.pc.toNat &&
       (l.balance c s.pc.toNat t.pc.toNat && (!l.live s.pc.toNat || l.separate c s.pc.toNat))) = true) :
@@ -279,7 +427,7 @@ theorem Origin.advance {c : Code} {P : Perm32} {s t : State}
           State.reg, Reg4.sp, Reg4.pc],rfl⟩
     · have prior := (edges l hl).2.resolve_left (by simp [src, live])
       obtain ⟨a,u,v,pc,hit,call,push,base,word⟩ := o.pushed l hl prior
-      have protect := Layout.avoids (l := l) facts store (by simpa [prior] using (cert l hl).2.2)
+      have protect := Layout.avoids (l := l) fixed abs facts store (by simpa [prior] using (cert l hl).2.2)
         (stack.keep l hl prior live)
       simp only [src, ↓reduceIte, beq_iff_eq] at balance
       have sp := segment_effect run localData balance (by
@@ -301,10 +449,19 @@ theorem Prefix.sound {elf : Image} {P : Perm32} {p : PublicData} {start t : Stat
     (edges : pcs.all (frameCheck elf (linked elf)) = true)
     (safe : ProtectsPool P) (init : LoadedPool elf start) (run : Prefix elf P p start t) :
     History elf P p start t ∧ t.itState = expectedIT t.pc.toNat ∧ (t.pc.toNat ≠ reset → t.halted = false) ∧
-      Aliases t ∧ Origin (linked elf) P t := by
+      Routed p.z t ∧ Fixed t ∧ StackAt t ∧ Aliases t ∧ Origin (linked elf) P t := by
   induction run with
   | resetPC it pc =>
-    refine ⟨.beginBoot pc, by rw [it,pc]; decide, fun h => False.elim (h pc), ?_, ?_, ?_⟩
+    refine ⟨.beginBoot pc, by rw [it,pc]; decide, fun h => False.elim (h pc), ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · unfold Routed
+      rw [pc]
+      exact ⟨rfl, fun _ h => by cases h⟩
+    · intro a ha
+      rw [pc,show anchor reset = none by decide] at ha
+      cases ha
+    · intro v hv
+      rw [pc,show spAt reset = none by decide] at hv
+      cases hv
     · intro a ha
       rw [pc, show aliases reset = [] by decide] at ha
       exact False.elim (List.not_mem_nil ha)
@@ -315,9 +472,10 @@ theorem Prefix.sound {elf : Image} {P : Perm32} {p : PublicData} {start t : Stat
       rw [pc]
       have h : ∀ l ∈ layouts, l.live reset = false := by decide
       simp [h l hl]
-  | @more s t xs _ active step stack localData ih =>
-    obtain ⟨hist,it,_,facts,o⟩ := ih
-    have mem := (hist.trace.sound ok safe init).2.1
+  | @more s t xs _ active step env ih =>
+    obtain ⟨hist,it,_,routed,fixed,abs,facts,o⟩ := ih
+    obtain ⟨stack,localData⟩ := step.contracts env it facts calls
+    obtain ⟨_,mem,loaded⟩ := hist.trace.sound ok safe init
     have edge := List.all_eq_true.mp edges _ mem
     simp only [frameCheck, active, List.all_eq_true, Bool.and_eq_true, BitVec.ofNat_toNat] at edge
     have rd := edge.1.1
@@ -337,9 +495,9 @@ theorem Prefix.sound {elf : Image} {P : Perm32} {p : PublicData} {start t : Stat
         intro ne
         have h := (ready_clear it rd ne).1
         simp [kind] at h
-      | platform kind next frame =>
+      | platform kind run =>
         rw [kind]
-        exact .platform next frame
+        exact run.segment
       | pop l hl pc pop =>
         have zeroIT : ∀ l ∈ layouts, expectedIT l.exitPC.toNat = 0 := by decide
         have clear : s.itState = 0 := by rw [it,pc,zeroIT l hl]
@@ -354,9 +512,12 @@ theorem Prefix.sound {elf : Image} {P : Perm32} {p : PublicData} {start t : Stat
     have check := ok.2 _ mem
     simp only [checkPC, BitVec.ofNat_toNat, active, Bool.and_eq_true, beq_iff_eq] at check
     have dst := edge.2 _ (seg.sound check.2)
-    obtain ⟨ctx,out⟩ := Boundary.advance it localData seg dst.1.1
-    exact ⟨.next hist active seg ctx,out,fun _ => localData.running seg,facts.advance it seg dst.1.2,
-      o.advance calls seg stack it rd facts edge.1.2 ctx
+    obtain ⟨ctx,out⟩ := Boundary.advance it localData seg dst.1.1.1
+    have target := fixed.advance it loaded ok.1.2 seg dst.1.2.1.1
+    exact ⟨.next hist active seg ctx,out,fun _ => localData.running seg,
+      routed.advance abs it rd seg ctx dst.1.2.2,target,
+      abs.advance target it rd seg ctx dst.1.2.1.2,facts.advance it seg dst.1.1.2,
+      o.advance calls seg stack it rd fixed abs facts edge.1.2 ctx
       (by simpa only [Bool.and_eq_true] using dst.2)⟩
 
 end NoCompiler.ISA.Armv7EM.OEMiRoT.Coverage

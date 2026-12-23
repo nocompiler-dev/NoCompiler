@@ -72,7 +72,7 @@ private theorem writeLE_frame {P : Perm32} {m : Addr32 → Byte} {a : Addr32} {v
     rw [BitVec.ofNat_toNat]; bv_omega
   exact hnw (hxa ▸ hw (x - a).toNat hlt')
 
-private theorem storeRegs_frame {P : Perm32} :
+theorem storeRegs_frame {P : Perm32} :
     ∀ (rs : List Reg4) (m : Addr32 → Byte) (base : Addr32) (s : State),
       P.canWrite base (4 * rs.length) → Frame P m (storeRegs m base s rs)
   | [], _, _, _, _ => fun _ _ => rfl

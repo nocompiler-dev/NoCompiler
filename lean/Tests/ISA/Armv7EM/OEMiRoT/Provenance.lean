@@ -1,31 +1,40 @@
 import Tests.ISA.Armv7EM.OEMiRoT.Effects
+import Tests.ISA.Armv7EM.OEMiRoT.Decisions
 
 /-! Check an invariant backwards from the two caller blocks. The annotations
 are untrusted. Every edge must establish every fact requested at its destination. -/
 namespace NoCompiler.ISA.Armv7EM.OEMiRoT.Coverage
 open NoCompiler.Deployment.ELF.Image
 
+abbrev appVector : Word32 := 0x0c018400
+
 structure PublicData where
   table : Word32
   rss : Word32
-  vector : Word32
-  sp : Word32
+  z : Decisions
+  operands : Option (Word32 × Word32)
+
+def PublicData.vector (p : PublicData) : Word32 :=
+  match p.operands with
+  | none => appVector
+  | some (x,y) => x + y
 
 /-- The release policy is an explicit parameter. These are reads at the
 source sites, before the values have been copied to the final arguments. -/
 structure Sources (p : PublicData) (s : State) : Prop where
-  sp : s.pc = 0x0c00040e ∨ s.pc = 0x0c00051c → s.regs 13 = p.sp
-  vector : s.pc = 0x0c00051c → s.regs 0 = p.vector
+  branch : ∀ k, gate s.pc.toNat = some k → p.z.getLsbD k = s.flagZ
+  fixed : s.pc = 0x0c005404 → p.operands = none
+  computed : s.pc = 0x0c005482 → p.operands = some (s.regs 0,s.regs 3)
   table : s.pc = 0x0c000412 ∨ s.pc = 0x0c00061a → read32 s.mem 0x3002000c = p.table
   loader : s.pc = 0x0c000414 → read32 s.mem (p.table + 24) = p.rss
   quit : s.pc = 0x0c00061c → read32 s.mem (p.table + 20) = p.rss
 
 inductive Fact where
-  | stack | globalPtr | table | loaderRSS | quitRSS | argument | slotPtr | scratch | slot
+  | vector | globalPtr | table | loaderRSS | quitRSS | argument | slotPtr | scratch | slot
   deriving DecidableEq, Repr
 
 def Fact.reg : Fact → Option Reg4
-  | .stack => some 13
+  | .vector => some 0
   | .globalPtr | .table => some 3
   | .loaderRSS | .argument => some 6
   | .quitRSS => some 9
@@ -34,11 +43,10 @@ def Fact.reg : Fact → Option Reg4
   | .slot => none
 
 def Fact.value (p : PublicData) : Fact → Word32
-  | .stack => p.sp
   | .globalPtr => 0x3002000c
   | .table => p.table
   | .loaderRSS | .quitRSS => p.rss
-  | .argument | .slot => p.vector
+  | .vector | .argument | .slot => p.vector
   | .slotPtr => vectorSlot
   | .scratch => 0x30020000
 
@@ -50,8 +58,7 @@ def Fact.Holds (p : PublicData) (s : State) (f : Fact) : Prop :=
 def need (pc : Nat) : List Fact := Id.run do
   if pc == 0x0c000592 then return []
   let mut fs := []
-  if (0x0c000410 ≤ pc && pc ≤ loader) || (0x0c00051e ≤ pc && pc ≤ quit) ||
-      (0x0c000682 ≤ pc && pc < 0x0c000688) then fs := .stack :: fs
+  if [0x0c005484,0x0c005406,0x0c000518,0x0c00051a,0x0c00051c].contains pc then fs := .vector :: fs
   if [0x0c000410,0x0c000412,0x0c00061a].contains pc then fs := .globalPtr :: fs
   if pc == 0x0c000414 || pc == 0x0c00061c then fs := .table :: fs
   if 0x0c000416 ≤ pc && pc ≤ loader then fs := .loaderRSS :: fs
@@ -66,19 +73,20 @@ def need (pc : Nat) : List Fact := Id.run do
 def Inv (p : PublicData) (s : State) := ∀ f ∈ need s.pc.toNat, f.Holds p s
 
 def sets (pc : Addr32) (i : Instr) : Fact → Bool
-  | .stack => (pc == 0x0c00040e || pc == 0x0c00051c) && keeps 13 i
   | .globalPtr => (pc == 0x0c00040e && i == .ldrLit .w false 3 64 2) ||
       (pc == 0x0c000618 && i == .ldrLit .w false 3 124 2)
   | .table => (pc == 0x0c000412 || pc == 0x0c00061a) && i == .ldr .w false 3 3 (.off 0) 2
   | .loaderRSS => pc == 0x0c000414 && i == .ldr .w false 6 3 (.off 24) 2
   | .quitRSS => pc == 0x0c00061c && i == .ldr .w false 9 3 (.off 20) 4
+  | .vector => (pc == 0x0c005404 && i == .ldrLit .w false 0 76 2) ||
+      (pc == 0x0c005482 && i == .addReg 0 0 3 .lsl 0 false false 2)
   | .argument => pc == 0x0c00051c && i == .movReg 6 0 false 2
   | .slotPtr => pc == 0x0c000654 && i == .ldrLit .w false 8 104 4
   | .scratch => pc == 0x0c00063a && i == .ldrLit .w false 7 112 2
   | .slot => (pc == 0x0c00065a && i == .str .w 6 8 (.off 0) 4) ||
       (pc == 0x0c000662 && i == .str .w 3 7 (.off 0) 2)
 
-private theorem literalReg {d : Reg4} {off : Int} {width : Nat} {s t : State}
+theorem literalReg {d : Reg4} {off : Int} {width : Nat} {s t : State}
     (hd : d ≠ 15) (it : s.itState = 0)
     (he : exec .base (.ldrLit .w false d off width) s = some t) :
     t.regs d = read32 s.mem (alignDown4 (s.pc + 4) + BitVec.ofInt 32 off) := by
@@ -108,7 +116,6 @@ theorem sets_sound {elf : Image} {p : PublicData} {s t : State} {i : Instr} {f :
     (src : Sources p s) (it : s.itState = 0) (h : sets s.pc i f = true)
     (he : exec .base i s = some t) : f.Holds p t := by
   cases f <;> simp only [sets, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
-  case stack => exact (keeps_sound h.2 he).trans (src.sp h.1)
   case globalPtr =>
     rcases h with (⟨pc,rfl⟩ | ⟨pc,rfl⟩)
     · change t.regs 3 = _
@@ -136,13 +143,26 @@ theorem sets_sound {elf : Image} {p : PublicData} {s t : State} {i : Instr} {f :
     change t.regs 9 = _
     rw [loadReg (by decide) it he, ptr]
     exact src.quit pc
+  case vector =>
+    change t.regs 0 = p.vector
+    rcases h with (⟨pc,rfl⟩ | ⟨pc,rfl⟩)
+    · rw [literalReg (by decide) it he, pc, PublicData.vector, src.fixed pc]
+      exact loaded.word ok 0x0c005454 appVector (by decide)
+    · rw [PublicData.vector, src.computed pc]
+      simp [exec,Profile.allowsFeature,Instr.feature,itIllegal,noIT it,
+        spWriteGuard,spWriteOk,Reg4.sp,Reg4.pc] at he
+      subst t
+      apply BitVec.eq_of_toNat_eq
+      simp [State.advanceIT, State.setPc, State.setReg, State.reg, Reg4.pc, State.inITBlock,
+        it,addWithCarry,shiftC,BitVec.toNat_add]
   case argument =>
     obtain ⟨pc,rfl⟩ := h
+    have vec : s.regs 0 = p.vector := known inv .vector pc (by decide)
     simp [exec, Profile.allowsFeature, Instr.feature, itIllegal, noIT it,
       spWriteGuard, spWriteOk, Reg4.sp, Reg4.pc] at he
     subst t
     simp [Fact.Holds, Fact.reg, Fact.value, State.advanceIT, State.setReg, State.setPc,
-      State.reg, Reg4.pc, State.inITBlock, it, src.vector pc]
+      State.reg, Reg4.pc, State.inITBlock, it, vec]
   case slotPtr =>
     obtain ⟨pc,rfl⟩ := h
     change t.regs 8 = _

@@ -14,7 +14,7 @@ structure Alias where
 
 /-- Offsets in the H533 linked image. A missing source denotes STM of r0 and r1. -/
 def ranges : List Alias :=
-  [⟨0x7a72,0x7a82,11,92,none⟩, ⟨0x7aee,0x7af6,7,148,none⟩, ⟨0x7b7a,0x7b82,8,204,none⟩,
+  [⟨0x83e4,0x83e6,3,40,none⟩, ⟨0x7a72,0x7a82,11,92,none⟩, ⟨0x7aee,0x7af6,7,148,none⟩, ⟨0x7b7a,0x7b82,8,204,none⟩,
    ⟨0x7be2,0x7be4,3,292,none⟩, ⟨0x7c02,0x7c08,2,252,none⟩, ⟨0x7c0e,0x7c12,3,260,none⟩,
    ⟨0x7c16,0x7c26,12,268,none⟩, ⟨0x7c3a,0x7c3c,2,276,none⟩, ⟨0x7c78,0x7c8e,7,308,none⟩,
    ⟨0x7c80,0x7c86,3,212,none⟩, ⟨0x7c96,0x7c9a,2,220,none⟩, ⟨0x7c98,0x7ca2,3,228,none⟩,
@@ -47,7 +47,7 @@ def aliases (pc : Nat) := if pc < 0x0c007a68 then [] else ranges.filter fun a =>
   | 0x7bd2 => (a.start < x && x ≤ a.store) || (0x7bfa ≤ x && x ≤ 0x7c00)
   | _ => a.start < x && x ≤ a.store && x != 0x839c
 
-def storeAt (pc : Nat) := (aliases pc).find? fun a => pc == 0x0c000000 + a.store
+def storeAt (pc : Nat) := (aliases pc).find? fun a => a.store != 0x83e6 && pc == 0x0c000000 + a.store
 
 def Alias.holds (a : Alias) (s : State) := s.regs a.reg = s.regs 13 + a.offset
 

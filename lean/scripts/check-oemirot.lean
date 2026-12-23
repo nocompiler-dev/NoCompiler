@@ -31,6 +31,10 @@ def main (args : List String) : IO Unit := do
       if let .edges xs := flow elf pc then
         unless ready c addr && xs.all (controlOK c addr) do
           throw (IO.userError s!"ITSTATE mismatch at {hexAddr pc}")
+        unless xs.all (anchorEdge c addr) && xs.all (stackEdge c addr) do
+          throw (IO.userError s!"Absolute address provenance failed at {hexAddr pc}")
+        unless xs.all (routeEdge c addr) do
+          throw (IO.userError s!"Boot route or exit SP mismatch at {hexAddr pc}")
         unless storeOK c addr && xs.all (aliasEdge c addr) do
           throw (IO.userError s!"Stack pointer provenance failed at {hexAddr pc}")
       unless frameCheck elf c pc do throw (IO.userError s!"Invalid stack frame, SP adjustment or saved LR write at {hexAddr pc}")
@@ -40,6 +44,7 @@ def main (args : List String) : IO Unit := do
   let c := linked elf
   let mut derived := 0
   let mut direct := 0
+  let mut fixed := 0
   let mut dynamic := 0
   for pc in pcs do
     let addr := BitVec.ofNat 32 pc
@@ -51,10 +56,12 @@ def main (args : List String) : IO Unit := do
     | .str .. | .strd .. | .stm .. | .push .. =>
       if (storeAt pc).isSome then derived := derived + 1
       else if (stackWrite i).isSome then direct := direct + 1
+      else if (fixedStore pc i).isSome then fixed := fixed + 1
       else dynamic := dynamic + 1
     | _ => pure ()
   IO.println "Checked instruction successors, ITSTATE, stack depths, flash literals and argument provenance."
   IO.println s!"With saved LR live, checked {direct} direct stack stores and {derived} stores through SP-derived registers."
+  IO.println s!"Checked {fixed} stores through registers with statically proven addresses."
   IO.println s!"{dynamic} other ordinary store sites still require runtime non-overlap evidence."
   IO.println s!"Matched six proof spans and checked closure at {pcs.length} locations."
   -- Pin the dispatch edges and the three update calls used as waypoints.

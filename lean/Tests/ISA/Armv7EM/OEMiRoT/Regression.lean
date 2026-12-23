@@ -83,4 +83,27 @@ example : aliasEdge ⟨0x0c007b54, #[0x2201]⟩ 0x0c007b54 0x0c007b56 = true := 
 example : aliasEdge ⟨0x0c007b54, #[0x4693]⟩ 0x0c007b54 0x0c007b56 = false := by decide +kernel
 example : storeOK ⟨0x0c008352, #[0xe88b,0x0003]⟩ 0x0c008352 = true := by decide +kernel
 
+-- Change the address of the lock store or shorten the device helper's IT block.
+example : sequenceOK ⟨0x0c0035ec, #[0x4b04,0x69da,0xf042,0x0201,0x61da,0x69d8,
+    0x43c0,0xf000,0x0001,0x4770]⟩ 0x0c0035ec lockOps = true := by decide +kernel
+example : sequenceOK ⟨0x0c0035ec, #[0x4b04,0x69da,0xf042,0x0201,0x60da,0x69d8,
+    0x43c0,0xf000,0x0001,0x4770]⟩ 0x0c0035ec lockOps = false := by decide +kernel
+example : sequenceOK ⟨0x0c0061e0, #[0x2864,0xbf03,0xf04f,0x6300,0x2000,0x600b,
+    0xf04f,0x30ff,0x4770]⟩ 0x0c0061e0 deviceOps = true := by decide +kernel
+example : sequenceOK ⟨0x0c0061e0, #[0x2864,0xbf08,0xf04f,0x6300,0x2000,0x600b,
+    0xf04f,0x30ff,0x4770]⟩ 0x0c0061e0 deviceOps = false := by decide +kernel
+
+-- The STMDB base is SP+40. The fixed pointer comes from the literal at 0x0c008420.
+example : aliasEdge ⟨0x0c0083e4, #[0xab0a]⟩ 0x0c0083e4 0x0c0083e6 = true := by decide +kernel
+example : aliasEdge ⟨0x0c0083e4, #[0xab0b]⟩ 0x0c0083e4 0x0c0083e6 = false := by decide +kernel
+example : anchorEdge ⟨0x0c0083c8, #[0x4915]⟩ 0x0c0083c8 0x0c0083ca = true := by decide +kernel
+example : anchorEdge ⟨0x0c0083c8, #[0x4914]⟩ 0x0c0083c8 0x0c0083ca = false := by decide +kernel
+
+-- With Z clear, changing BNE to BEQ admits a forbidden fallthrough.
+example : follows 0 0x0c000892 (some (.bCond 1 8 2)) (some 0) 0x0c000894 = true := by decide +kernel
+example : follows 0 0x0c000892 (some (.bCond 0 8 2)) (some 0) 0x0c000894 = false := by decide +kernel
+example : transfer ⟨0x0c005404, #[0x4813]⟩ 0x0c005404 .vector = true := by decide +kernel
+example : transfer ⟨0x0c005482, #[0x4418]⟩ 0x0c005482 .vector = true := by decide +kernel
+example : transfer ⟨0x0c005482, #[0x4410]⟩ 0x0c005482 .vector = false := by decide +kernel
+
 end NoCompiler.ISA.Armv7EM.OEMiRoT.Coverage
