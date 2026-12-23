@@ -68,9 +68,16 @@ pub fn device_regions(text: &str) -> Result<Vec<Global>, String> {
                 "ro" => false,
                 _ => return Err(format!("expected rw or ro, found '{mode}'")),
             };
+            let address = number(base)?;
+            let size = number(size)?;
+            if size == 0 || address.checked_add(size).is_none_or(|end| end > 1 << 32) {
+                return Err(format!(
+                    "expected a nonempty 32-bit device range, found '{line}'"
+                ));
+            }
             Ok(Global {
-                address: number(base)?,
-                size: number(size)?,
+                address,
+                size,
                 writable,
             })
         })
@@ -295,6 +302,18 @@ caller:
             borrow_clause(&reached["caller"]),
             " borrow 0x20000124 |-> bytes[8] rw"
         );
+    }
+
+    #[test]
+    fn device_ranges_fit_the_thumb_address_space() {
+        assert!(device_regions("LAST 0xffffffff 1 ro").is_ok());
+        for line in [
+            "EMPTY 0 0 rw",
+            "WRAP 0xffffffff 2 rw",
+            "OVERFLOW 0xffffffffffffffff 1 ro",
+        ] {
+            assert!(device_regions(line).is_err(), "{line}");
+        }
     }
 
     #[test]

@@ -189,25 +189,25 @@ pub(crate) fn check_sources<'a>(
             blocked.join(", ")
         ));
     }
-    let has_calls = safe.iter().any(|name| !dependencies(name).is_empty());
-    // Per checked function: its callees, when one of them is an assumed contract. Such a
-    // function is established only under its callees' contracts (`Fn.CalleesOk`).
-    let assuming: BTreeMap<String, Vec<String>> = safe
+    // An external contract switches the entire module to per-function proofs.
+    // Every caller then needs a hypothesis for each direct callee, even a checked one.
+    let mut assuming: BTreeMap<String, Vec<String>> = safe
         .iter()
         .filter_map(|name| {
             let callees: std::collections::BTreeSet<String> =
                 dependencies(name).into_iter().collect();
-            callees
-                .iter()
-                .any(|c| assumed.contains(c.as_str()))
-                .then(|| (name.to_string(), callees.into_iter().collect()))
+            (!callees.is_empty()).then(|| (name.to_string(), callees.into_iter().collect()))
         })
         .collect();
-    let called_assumed: std::collections::BTreeSet<&str> = safe
-        .iter()
-        .flat_map(|name| dependencies(name))
+    let has_calls = !assuming.is_empty();
+    let called_assumed: std::collections::BTreeSet<&str> = assuming
+        .values()
+        .flatten()
         .filter_map(|c| assumed.get(c.as_str()).copied())
         .collect();
+    if called_assumed.is_empty() {
+        assuming.clear();
+    }
     if image.is_some() {
         for sig in called_assumed.iter().map(|name| &signatures[*name]) {
             let _ = writeln!(

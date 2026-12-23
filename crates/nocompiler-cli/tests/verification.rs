@@ -1300,6 +1300,36 @@ fn export_writes_definitions_and_the_binding() {
     assert!(text.contains("namespace add3"), "{text}");
 }
 
+#[test]
+fn thumb_compile_rejects_incompatible_options() {
+    for (target, flag, value, expected) in [
+        (
+            "aarch64",
+            "--device-regions",
+            Some("regions"),
+            "--target thumb only",
+        ),
+        ("thumb", "--cmse", None, "--cpu cortex-m33"),
+    ] {
+        let mut args = vec![
+            "compile",
+            "input.c",
+            "--function",
+            "f",
+            "--target",
+            target,
+            flag,
+        ];
+        args.extend(value);
+        let output = nc(&args, 2);
+        let message = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            message.contains(flag) && message.contains(expected),
+            "{message}"
+        );
+    }
+}
+
 /// `compile --cpu cortex-m33`: an ARMv8-M Mainline build with the SY barriers is checked and
 /// proved (barriers step like `nop`); the same code with a store past its borrow is rejected,
 /// barriers or not.
@@ -1313,7 +1343,10 @@ fn thumb_compile_cortex_m33_barriers() {
     let source = dir.path("publish.c");
     std::fs::write(
         &source,
-        "void publish(volatile int *flag, int *data, int v) {\n\
+        "#if !defined(__ARM_FEATURE_CMSE) || !(__ARM_FEATURE_CMSE & 2)\n\
+         #error expected a secure build with -mcmse\n\
+         #endif\n\
+         void publish(volatile int *flag, int *data, int v) {\n\
            data[0] = v;\n\
            __builtin_arm_dmb(15);\n\
            *flag = 1;\n\
@@ -1350,6 +1383,7 @@ fn thumb_compile_cortex_m33_barriers() {
                 "thumb",
                 "--cpu",
                 "cortex-m33",
+                "--cmse",
                 "--function",
                 function,
                 "-o",
@@ -1469,6 +1503,16 @@ fn thumb_compile_noreturn() {
         0,
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
+    let ledger: Value =
+        serde_json::from_slice(&std::fs::read(dir.path("out/current/ledger.json")).unwrap())
+            .unwrap();
+    let handler = ledger["functions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == "Error_Handler")
+        .unwrap();
+    assert_eq!(handler["evidence"]["kind"], "partial");
     // MCUboot's `fih_panic_loop`: inline `b` to its own entry, repeated (unreachable copies).
     for name in [
         "Error_Handler",
@@ -1507,6 +1551,8 @@ fn thumb_compile_noreturn_assumed() {
     std::fs::write(
         &source,
         "__attribute__((noreturn, noinline)) void spin(void) { while (1) { } }\n\
+         __attribute__((noinline)) int increment(int x) { return x + 1; }\n\
+         int twice(int x) { return increment(x) + 1; }\n\
          void Error_Handler(void);\n\
          int checked_add(int a, int b) { if (a < 0 || b < 0) Error_Handler(); return a + b; }\n",
     )
@@ -1554,6 +1600,10 @@ fn thumb_compile_noreturn_assumed() {
             "--function",
             "spin",
             "--function",
+            "increment",
+            "--function",
+            "twice",
+            "--function",
             "checked_add",
             "--link",
             &object,
@@ -1574,10 +1624,35 @@ fn thumb_compile_noreturn_assumed() {
         "{stdout}"
     );
     assert!(stdout.contains("spin: checked (lean)"), "{stdout}");
+    let ledger: Value =
+        serde_json::from_slice(&std::fs::read(dir.path("out/current/ledger.json")).unwrap())
+            .unwrap();
+    let function = |name: &str| {
+        ledger["functions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["name"] == name)
+            .unwrap()
+    };
+    for (name, kind, status) in [
+        ("spin", "partial", "proved"),
+        ("checked_add", "partial", "proved_assuming"),
+        ("increment", "total", "proved"),
+        ("twice", "total", "proved_assuming"),
+    ] {
+        assert_eq!(function(name)["evidence"]["kind"], kind, "{name}");
+        assert_eq!(function(name)["status"], status, "{name}");
+    }
+    assert_eq!(
+        function("twice")["assumed_callee_contracts"],
+        serde_json::json!(["increment"])
+    );
     let proof = std::fs::read_to_string(dir.path("out/current/Proof.lean")).unwrap();
     assert!(
         proof.contains("Fn.check_soundP fn_checked_add")
-            && proof.contains("Fn.check_soundFP fn_spin"),
+            && proof.contains("Fn.check_soundFP fn_spin")
+            && proof.contains("Fn.check_soundIn fn_twice"),
         "{proof}"
     );
 }

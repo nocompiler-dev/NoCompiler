@@ -19,6 +19,10 @@ A proof covers the selected functions of `linked.elf`, identified by its SHA-256
 - **External contracts.** Contracts for code outside the selection (`--extern-contracts`, allocators, `noreturn` callees) are assumed; a proof that uses one is `proved_assuming`.
 - **Type invariants.** An invariant holds on entry and is proved on exit for mutable borrows. Constructors outside the selection are not checked.
 
+For Thumb, `ledger.json` records each proved function's guarantee in `evidence.kind`. A `total` proof establishes safety and termination. A `partial` proof establishes safety throughout execution and the postcondition on return. It permits nontermination.
+
+When any selected Thumb function calls an assumed contract, Lean proves each function separately. Every caller then has status `proved_assuming` and lists its direct callees in `assumed_callee_contracts`, including callees proved separately in the same run. Leaves can still have status `proved`.
+
 ## 2. Usage
 
 ```sh
@@ -43,14 +47,14 @@ A `.c` file is C; `.cpp`, `.cc` or `.cxx` is C++; `--bin` selects a Cargo projec
 | `--deployment-elf FILE` | require a deployed ELF to match `linked.elf` byte for byte |
 | `--infer-type-invariants`, `--invariants FILE` | inferred or declared struct length invariants |
 | `-I DIR`, `-D MACRO`, `--link FILE` | C/C++ only: passed to clang, or linked into the image |
-| `--opt-level 1\|2\|3\|s\|z` | C/C++: clang's optimization level (default `2`); firmware is usually built with `s` |
-| `--device-regions FILE` | Thumb, C/C++: memory-mapped device blocks (`NAME BASE SIZE rw\|ro` per line); a function that forms an address in a block with `movw`/`movt`, or calls one that does, is lent the whole block. Static data symbols are lent the same way, without an option |
+| `--opt-level 1\|2\|3\|s\|z` | C/C++: Clang optimization level (default `2`). The llc backend stays at `-O3` and honors the size attributes from `s` and `z` |
+| `--device-regions FILE` | Thumb, C/C++: memory-mapped device blocks (`NAME BASE SIZE rw\|ro` per line); a function that forms an address in a block with `movw`/`movt`, or calls one that does, is lent the whole block. The generated borrow contract checks access bounds and permissions. It gives no guarantee about peripheral behavior or register side effects. Static data symbols are lent the same way, without an option |
 | `--cpu cortex-m4\|cortex-m33` | Thumb, C/C++: the processor of the checked build (default `cortex-m4`, ARMv7E-M). `cortex-m33` builds ARMv8-M Mainline code (`thumbv8m.main`), checked against the same model ([isa.md](../implementation/isa.md#31-the-model)) |
 | `--cmse` | Thumb, `--cpu cortex-m33`: build a TrustZone secure image (`-mcmse`). Functions with `cmse_nonsecure_entry` or `cmse_nonsecure_call` compile to security-state changes, which are rejected |
 | `--profile`, `--features`, `--package`, `--locked` | Rust only: passed to Cargo |
 | `--checker`, `--lean-dir` | checker binary and Lean project, when not found automatically |
 
-Requirements: `clang` with the target backend for C/C++; for Rust, `nightly-2026-09-17` with `rustc-dev` and `llvm-tools` and the bare-metal target: `riscv64imac-unknown-none-elf`, `aarch64-unknown-none-softfloat` (or `aarch64-unknown-none`), `thumbv7em-none-eabihf` (or `thumbv7em-none-eabi`). The static musl release of `nocompiler` cannot run `compile`; build it from source.
+Requirements: `clang` with the target backend and `nightly-2026-09-17` with `llvm-tools` for C/C++; for Rust, `nightly-2026-09-17` with `rustc-dev` and `llvm-tools` and the bare-metal target: `riscv64imac-unknown-none-elf`, `aarch64-unknown-none-softfloat` (or `aarch64-unknown-none`), `thumbv7em-none-eabihf` (or `thumbv7em-none-eabi`). The static musl release of `nocompiler` cannot run `compile`; build it from source.
 
 ## 3. Output
 

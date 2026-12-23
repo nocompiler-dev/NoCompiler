@@ -15,7 +15,12 @@ pub fn flags(target: Target, debug: bool) -> Vec<&'static str> {
 }
 
 pub fn output(command: &mut Command) -> Result<String> {
-    let result = command.output()?;
+    let result = command.output().map_err(|error| {
+        format!(
+            "failed to run {}: {error}",
+            command.get_program().to_string_lossy()
+        )
+    })?;
     if !result.status.success() {
         return Err(format!(
             "{command:?}: {}\n{}",

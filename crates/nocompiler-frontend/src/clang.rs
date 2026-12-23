@@ -31,7 +31,7 @@ pub struct ClangArgs {
     #[arg(long = "device-regions", value_name = "FILE")]
     pub device_regions: Option<PathBuf>,
     /// Clang optimization level: `1`, `2`, `3`, `s` (size, as most firmware is built) or `z`.
-    /// `s` and `z` mark the functions `optsize`/`minsize`, which the backend also honours.
+    /// llc stays at `-O3`. `s` and `z` mark the functions `optsize`/`minsize`, which the backend also honours.
     #[arg(long = "opt-level", value_name = "LEVEL", default_value = "2",
           value_parser = ["1", "2", "3", "s", "z"])]
     pub opt_level: String,
@@ -51,16 +51,10 @@ pub struct ClangArgs {
 
 impl ClangArgs {
     /// The clang `-target` triple and the processor flags of the checked build.
-    fn arch(&self, target: Target) -> Result<(&'static str, Vec<&'static str>)> {
+    fn arch(&self, target: Target) -> (&'static str, Vec<&'static str>) {
         let base = target.clang_arch_flags();
         if target != Target::Thumb {
-            if self.cpu != "cortex-m4" || self.cmse {
-                return Err("--cpu and --cmse apply to --target thumb only".into());
-            }
-            return Ok((target.clang_target(), base.to_vec()));
-        }
-        if self.cmse && self.cpu != "cortex-m33" {
-            return Err("--cmse needs --cpu cortex-m33 (ARMv8-M)".into());
+            return (target.clang_target(), base.to_vec());
         }
         let (triple, cpu) = match self.cpu.as_str() {
             "cortex-m33" => ("thumbv8m.main-none-eabi", "-mcpu=cortex-m33"),
@@ -79,7 +73,7 @@ impl ClangArgs {
         if self.cmse {
             flags.push("-mcmse");
         }
-        Ok((triple, flags))
+        (triple, flags)
     }
 }
 
@@ -159,7 +153,7 @@ pub fn compile(args: &ClangArgs, debug: bool, dir: &Path, target: Target) -> Res
         llvm_hints: llvm::capture(&sysroot, &llvm_bin, &ir, dir, target)?,
         image,
         version: version.lines().next().unwrap_or_default().into(),
-        target_triple: args.arch(target)?.0.into(),
+        target_triple: args.arch(target).0.into(),
     })
 }
 
@@ -171,7 +165,7 @@ fn compile_unit(
     ir: &Path,
     target: Target,
 ) -> Result<()> {
-    let (triple, arch) = args.arch(target)?;
+    let (triple, arch) = args.arch(target);
     let mut clang = Command::new(&args.compiler);
     clang.args(["-target", triple]).args(arch).args([
         "-ffreestanding",
