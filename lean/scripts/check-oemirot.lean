@@ -27,11 +27,11 @@ def main (args : List String) : IO Unit := do
       unless checkPC elf c pc do
         throw (IO.userError s!"Instruction and CFG disagree at {hexAddr pc}")
     for pc in pcs do
-      unless frameCheck elf pc do throw (IO.userError s!"Invalid stack frame edge at {hexAddr pc}")
+      unless frameCheck elf c pc do throw (IO.userError s!"Invalid stack frame, SP adjustment or saved LR write at {hexAddr pc}")
       unless dataCheck elf c pc do
         throw (IO.userError s!"Argument provenance failed at {hexAddr pc}")
     throw (IO.userError "Boot certificate rejected")
-  IO.println "Checked instruction successors, stack frame edges, flash literals and argument provenance."
+  IO.println "Checked instruction successors, stack depths and SP-relative writes, flash literals and argument provenance."
   IO.println s!"Matched six proof spans and checked closure at {pcs.length} locations."
   -- Pin the dispatch edges and the three update calls used as waypoints.
   for (site, dst) in [(0x0c000894,0x0c00040c), (0x0c005476,0x0c00040c),

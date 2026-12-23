@@ -119,10 +119,25 @@ and an unchanged saved word.
 incoming edges for each prologue and frame interior. `Prefix.sound`
 derives the matching call and PUSH from the reset history at each POP.
 It tracks the outer `boot_go` frame even inside `context_boot_go`.
-For ordinary steps, `Avoids.word` uses the instruction's write range to
-derive preservation of the four saved bytes, including across IT skips.
-The ELF check establishes the control-flow conditions. The address and
-SP conditions in `Discipline` and `Dispatch.pop` apply to runtime states.
+
+[StackEffect.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/StackEffect.lean)
+proves the SP changes used by the checker from the Thumb instruction
+semantics. Each edge must account for the difference in annotated stack
+depth. The induction in `Origin.advance` proves that adding the depth to
+the current SP recovers the post-PUSH SP. The depth is zero at each POP.
+
+| Function | Local allocation | Saved LR relative to SP after allocation |
+|---|---:|---:|
+| `boot_platform_init` | 36 bytes | +44 |
+| `boot_go` | 40 bytes | +60 |
+| `context_boot_go` | 404 bytes | +436 |
+
+Inside the nested function the outer link is at +500 after allocation.
+`Layout.separate` checks all four bytes of each active link against
+SP-relative STR and STRD immediate offsets and nested PUSH writes.
+`Avoids.word` derives preservation from the write range, including IT
+skips. A store through another base register still needs a runtime
+non-overlap argument, even when that register was copied from SP.
 
 **3.4. Argument provenance.** [Provenance.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Provenance.lean)
 checks the required register and memory facts across each graph edge.
@@ -147,9 +162,10 @@ instruction fetch used by the caller and wipe proofs.
   helpers, including three indirect BLX sites, still require a return to
   LR, register preservation as specified by `Stable`, and a memory frame.
   `Returned.of_verified` supports verified callees. Hidden handoffs inside
-  summarized bodies must be excluded. The SP at each POP must equal the
-  corresponding post-PUSH SP. Ordinary writes must avoid active saved
-  links, and helper and platform segments must preserve those words.
+  summarized bodies must be excluded. Stack adjustments used for depth changes
+  must execute outside IT blocks. Helpers and platform segments must
+  preserve SP and active saved links. Writes with addresses outside the
+  static stack check must avoid the active links.
 * Justify the effects of five byte-checked platform instructions (CPSIE,
   two MSPLIM writes and two STMDBs), including fallthrough and preservation
   of required state. Helpers and platform steps must preserve the vector

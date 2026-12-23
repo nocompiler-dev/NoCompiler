@@ -10,7 +10,7 @@ def sameSuffix (c : Code) : Bool :=
   suffixPCs.all fun pc => c.fetchRaw pc == image.fetchRaw pc
 
 def audit (elf : Image) (pcs : List Nat) : Bool :=
-  checked elf pcs && (sameSuffix (linked elf) && layouts.all (·.check (linked elf)) && pcs.all (frameCheck elf))
+  checked elf pcs && (sameSuffix (linked elf) && layouts.all (·.check (linked elf)) && pcs.all (frameCheck elf (linked elf)))
 
 theorem liftSuffix {c : Code} {s : State} {Q : State → Prop}
     (ok : sameSuffix c = true) (run : Run Q s) :
@@ -35,7 +35,7 @@ def release (p : PublicData) (addr : Nat) : Arguments :=
 structure Boot (elf : Image) (P : Perm32) (p : PublicData) (start s : State) : Prop where
   safe : ProtectsPool P
   loaded : LoadedPool elf start
-  history : ∃ b, Prefix elf P p start s b
+  history : Prefix elf P p start s
   stop : flow elf s.pc.toNat = .stop
   live : s.halted = false
   it : s.itState = 0
@@ -45,10 +45,9 @@ theorem Boot.caller {elf : Image} {P : Perm32} {p : PublicData} {start s : State
     {pcs : List Nat} (ok : audit elf pcs = true) (boot : Boot elf P p start s) :
     Caller (release p s.pc.toNat) s := by
   simp only [audit, Bool.and_eq_true] at ok
-  obtain ⟨b,pre⟩ := boot.history
   have checks := ok.1
   simp only [checked, Bool.and_eq_true] at checks
-  have hist := (pre.sound checks.1 ok.2.1.2 ok.2.2 boot.safe boot.loaded).1
+  have hist := (boot.history.sound checks.1 ok.2.1.2 ok.2.2 boot.safe boot.loaded).1
   have inv := hist.invariant ok.1 boot.safe boot.loaded
   have chk := ok.1
   simp only [checked, certified, Bool.and_eq_true] at chk

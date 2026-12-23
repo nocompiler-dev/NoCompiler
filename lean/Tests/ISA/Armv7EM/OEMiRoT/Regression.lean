@@ -39,4 +39,25 @@ example : gpioOK ⟨0x0c003c3c, #[0x6900,0x4008,0x3800,0xbf18,0x2001,0x4770]⟩ 
 example : gpioOK ⟨0x0c003c3c, #[0x6900,0x4008,0x3800,0xbf08,0x2001,0x4770]⟩ = false :=
   by decide +kernel
 
+-- All three epilogues must release exactly their local allocation.
+example : layouts[0].balance ⟨0x0c0008a0, #[0xb009]⟩ 0x0c0008a0 0x0c0008a2 = true :=
+  by decide +kernel
+example : layouts[0].balance ⟨0x0c0008a0, #[0xb008]⟩ 0x0c0008a0 0x0c0008a2 = false :=
+  by decide +kernel
+example : layouts[1].balance ⟨0x0c008406, #[0xb009]⟩ 0x0c008406 0x0c008408 = false :=
+  by decide +kernel
+example : layouts[2].balance ⟨0x0c008366, #[0xb064]⟩ 0x0c008366 0x0c008368 = false :=
+  by decide +kernel
+
+-- At depth 36 the saved LR starts at SP + 44. STRD at +40 crosses into it.
+example : layouts[0].separate ⟨0x0c000824, #[0x930a]⟩ 0x0c000824 = true := by decide +kernel
+example : layouts[0].separate ⟨0x0c000824, #[0x930b]⟩ 0x0c000824 = false := by decide +kernel
+example : layouts[0].separate ⟨0x0c00086e, #[0xe9cd,0x500a]⟩ 0x0c00086e = false :=
+  by decide +kernel
+
+-- In context_boot_go the outer link is at +500, the inner one at +436.
+example : layouts[1].separate ⟨0x0c007a76, #[0x907d]⟩ 0x0c007a76 = false := by decide +kernel
+example : layouts[2].separate ⟨0x0c007a76, #[0x907d]⟩ 0x0c007a76 = true := by decide +kernel
+example : layouts[2].separate ⟨0x0c007a76, #[0x906d]⟩ 0x0c007a76 = false := by decide +kernel
+
 end NoCompiler.ISA.Armv7EM.OEMiRoT.Coverage
