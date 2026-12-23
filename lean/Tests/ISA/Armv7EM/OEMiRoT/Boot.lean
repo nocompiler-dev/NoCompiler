@@ -37,8 +37,6 @@ structure Boot (elf : Image) (P : Perm32) (p : PublicData) (start s : State) : P
   loaded : LoadedPool elf start
   history : Prefix elf P p start s
   stop : flow elf s.pc.toNat = .stop
-  live : s.halted = false
-  it : s.itState = 0
   target : p.rss ≠ 0x0c0003dd
 
 theorem Boot.caller {elf : Image} {P : Perm32} {p : PublicData} {start s : State}
@@ -47,7 +45,7 @@ theorem Boot.caller {elf : Image} {P : Perm32} {p : PublicData} {start s : State
   simp only [audit, Bool.and_eq_true] at ok
   have checks := ok.1
   simp only [checked, Bool.and_eq_true] at checks
-  have hist := (boot.history.sound checks.1 ok.2.1.2 ok.2.2 boot.safe boot.loaded).1
+  obtain ⟨hist,it,running,_⟩ := boot.history.sound checks.1 ok.2.1.2 ok.2.2 boot.safe boot.loaded
   have inv := hist.invariant ok.1 boot.safe boot.loaded
   have chk := ok.1
   simp only [checked, certified, Bool.and_eq_true] at chk
@@ -56,7 +54,13 @@ theorem Boot.caller {elf : Image} {P : Perm32} {p : PublicData} {start s : State
   obtain ⟨path,_,flashAtStop⟩ := hist.trace.sound cert boot.safe boot.loaded
   have rd := flashAtStop.word chk.1.1.2
   have lit : Literals s.mem := ⟨rd _ _ (by decide), rd _ _ (by decide)⟩
-  refine atCaller chk.1.1.1.2 ⟨path, boot.stop, boot.live, boot.it, lit, ?_, ?_, ?_⟩
+  have clear : s.itState = 0 := by
+    rw [it]
+    rcases covered chk.1.1.1.2 path boot.stop with h|h <;> rw [h] <;> decide
+  have live : s.halted = false := by
+    apply running
+    rcases covered chk.1.1.1.2 path boot.stop with h|h <;> rw [h] <;> decide
+  refine atCaller chk.1.1.1.2 ⟨path, boot.stop, live, clear, lit, ?_, ?_, ?_⟩
   · unfold release; split <;> exact boot.target
   · intro pc
     have hr : s.regs 6 = p.rss := inv .loaderRSS (by rw [pc]; decide)

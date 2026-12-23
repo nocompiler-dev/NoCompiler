@@ -5,12 +5,13 @@ Unsupported cases fail the check when a live fact needs them. -/
 namespace NoCompiler.ISA.Armv7EM.OEMiRoT.Coverage
 
 def keeps (r : Reg4) : Instr → Bool
-  | .cmpReg .. | .cmpImm .. | .b .. | .bCond .. | .cbz .. => true
+  | .cmpReg .. | .cmpImm .. | .b .. | .bCond .. | .cbz .. | .it .. | .nop .. => true
   | .bl .. => r != 14
-  | .movImm d .. | .addImm d .. | .logReg _ d .. => r != d
+  | .addReg d .. | .subReg d .. | .rsbImm d .. | .shiftImm _ d .. | .extend _ _ d ..
+  | .mla d .. | .mul d .. | .movImm d .. | .subImm d .. | .addImm d .. | .logReg _ d .. | .logImm _ d .. => r != d
   | .movReg d .. | .ldrLit _ _ d .. => d != 15 && r != d
   | .ldr _ _ d _ (.off _) _ => d != 15 && r != d
-  | .str _ _ _ (.off _) _ | .stm _ _ false _ => true
+  | .str _ _ _ (.off _) _ | .strd _ _ _ (.off _) | .stm _ _ false _ => true
   | .ldrd d e _ (.off _) => r != d && r != e
   | .ldm rn mask wb _ => mask == 3 && r != 0 && r != 1 && (!wb || r != rn)
   | _ => false
@@ -24,18 +25,21 @@ private theorem put (s : State) (r d : Reg4) (v : Word32) (h : r ≠ d) :
 
 set_option maxHeartbeats 3000000 in
 theorem keeps_sound {i : Instr} {s t : State} {r : Reg4}
-    (h : keeps r i = true) (it : s.itState = 0) (he : exec .base i s = some t) :
+    (h : keeps r i = true) (he : exec .base i s = some t) :
     t.regs r = s.regs r := by
-  have hn := noIT it
   cases hf : Profile.base.allowsFeature i.feature
   · simp [exec, hf] at he
   cases hil : itIllegal i s
   case true => simp [exec, hf, hil] at he
-  cases hg : spWriteGuard i s
-  · simp [exec, hf, hil, hn, hg] at he
   unfold exec at he
-  simp only [hf, hil, hn, hg, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-    Bool.false_and] at he
+  cases skip : (s.inITBlock && !condHolds s.currentCond s.flagN s.flagZ s.flagC s.flagV)
+  case true =>
+    simp only [hf, hil, Bool.not_true, Bool.false_eq_true, ↓reduceIte, skip] at he
+    cases he
+    simp [adv,State.setPc]
+  cases hg : spWriteGuard i s
+  · simp [hf,hil,skip,hg] at he
+  simp only [hf,hil,skip,hg,Bool.not_true,Bool.false_eq_true,↓reduceIte] at he
   cases i with
   | ldm rn mask wb width =>
     simp [keeps] at h
@@ -58,6 +62,11 @@ theorem keeps_sound {i : Instr} {s t : State} {r : Reg4}
     cases mode <;> simp [keeps] at h
     simp [evalAddrMode] at he
     obtain ⟨_, rfl⟩ := he
+    simp [adv, State.setPc, State.setMem]
+  | strd rt rt2 rn mode =>
+    cases mode <;> simp [keeps] at h
+    simp [evalDualMode] at he
+    obtain ⟨_,rfl⟩ := he
     simp [adv, State.setPc, State.setMem]
   | ldrd rt rt2 rn mode =>
     cases mode <;> simp [keeps] at h

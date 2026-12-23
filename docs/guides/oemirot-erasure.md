@@ -96,7 +96,13 @@ lands at one of the predicted PCs under its execution conditions.
 [Bridge.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Bridge.lean) checks these
 predictions against the graph. `Trace.sound` turns a finite sequence of
 instruction steps and contracted segments starting at `0x0c001fd8` into a
-graph path. It requires the branch and IT conditions in `Segment`.
+graph path. [IT.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/IT.lean)
+proves the ITSTATE and halt effects of every successful base instruction.
+`Prefix.sound` checks the proposed ITSTATE on every incoming edge, including
+branches and instructions skipped under IT. Reset starts with ITSTATE zero.
+Helpers and platform summaries must return running with ITSTATE zero.
+The proof derives the IT conditions for the call, PUSH, SP adjustments,
+POP and argument setup, and the running state at both caller blocks.
 
 **3.2. Flash data.** The checker reads nine little-endian literal words
 from the ELF. `LoadedPool` requires the corresponding 36 bytes in data
@@ -136,8 +142,28 @@ Inside the nested function the outer link is at +500 after allocation.
 `Layout.separate` checks all four bytes of each active link against
 SP-relative STR and STRD immediate offsets and nested PUSH writes.
 `Avoids.word` derives preservation from the write range, including IT
-skips. A store through another base register still needs a runtime
-non-overlap argument, even when that register was copied from SP.
+skips.
+
+[Aliases.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Aliases.lean)
+checks register values of the form SP plus a constant. The ranges are
+annotations for this image. `Aliases.advance` checks the defining ADD,
+preservation through intermediate instructions and calls, and incoming
+edges including counter loop back edges. `storeOK` checks the actual STR
+or STM at each annotated destination. For example, r11 holds SP + 92 at
+five stores in `context_boot_go`. The proof checks preservation through
+predicated instructions on the way to the last store at `0x0c008352`.
+
+The reference audit counts ordinary store sites with a saved link live
+across an edge. Each PC counts once even when both frames are live.
+
+| Evidence for non-overlap with saved LR | Sites |
+|---|---:|
+| Direct SP-relative accesses and nested PUSH | 30 |
+| Checked SP-derived register | 41 |
+| Runtime address evidence still required | 33 |
+
+These counts exclude helper bodies and platform summaries. They describe
+static sites in the graph, independent of how often the code executes.
 
 **3.4. Argument provenance.** [Provenance.lean](../../lean/Tests/ISA/Armv7EM/OEMiRoT/Provenance.lean)
 checks the required register and memory facts across each graph edge.
@@ -160,18 +186,18 @@ instruction fetch used by the caller and wipe proofs.
 
 * Show that every normal boot reaching RSS admits such a history. Other
   helpers, including three indirect BLX sites, still require a return to
-  LR, register preservation as specified by `Stable`, and a memory frame.
+  LR, a running state with ITSTATE zero, register preservation as specified
+  by `Stable`, and a memory frame.
   `Returned.of_verified` supports verified callees. Hidden handoffs inside
-  summarized bodies must be excluded. Stack adjustments used for depth changes
-  must execute outside IT blocks. Helpers and platform segments must
+  summarized bodies must be excluded. Helpers and platform segments must
   preserve SP and active saved links. Writes with addresses outside the
   static stack check must avoid the active links.
 * Justify the effects of five byte-checked platform instructions (CPSIE,
   two MSPLIM writes and two STMDBs), including fallthrough and preservation
   of required state. Helpers and platform steps must preserve the vector
   slot while it is live.
-* Establish the initial data mapping, permissions, IT conditions, running
-  state at the caller and distinct RSS target on the device. Show that
+* Establish the initial data mapping, permissions, clear ITSTATE at reset
+  and distinct RSS target on the device. Show that
   the released values, including the choice of loader or application,
   follow from public boot inputs. A secret-dependent choice of mode would
   be visible in r1. Termination from reset is also outside the theorem.

@@ -1,6 +1,5 @@
-import Tests.ISA.Armv7EM.OEMiRoT.StackEffect
+import Tests.ISA.Armv7EM.OEMiRoT.Aliases
 import Tests.ISA.Armv7EM.OEMiRoT.Stack
-import Tests.ISA.Armv7EM.OEMiRoT.Provenance
 
 /-! Pair calls with returns by checking all incoming edges of each frame.
 An outer frame stays live across the entire nested context_boot_go. -/
@@ -51,15 +50,21 @@ def stackWrite : Instr → Option Region32
     some ⟨-BitVec.ofNat 32 n,n⟩
   | _ => none
 
+def knownWrite (pc : Nat) (i : Instr) : Option Region32 :=
+  match storeAt pc with
+  | some a => some ⟨a.offset,a.size⟩
+  | none => stackWrite i
+
 def Layout.separate (l : Layout) (c : Code) (src : Nat) : Bool :=
-  ((c.instr (BitVec.ofNat 32 src)).bind stackWrite).all fun r =>
+  ((c.instr (BitVec.ofNat 32 src)).bind (knownWrite src)).all fun r =>
     (List.range 4).all fun j =>
       r.size ≤ (l.depth src + BitVec.ofNat 32 (4*l.saved.length) + BitVec.ofNat 32 j - r.base).toNat
 
 def frameCheck (elf : Image) (c : Code) (pc : Nat) : Bool :=
   match flow elf pc with
-  | .edges xs => xs.all fun dst => layouts.all fun l =>
-    l.edge pc dst && (l.balance c pc dst && (!l.live pc || l.separate c pc))
+  | .edges xs => ready c (BitVec.ofNat 32 pc) && storeOK c (BitVec.ofNat 32 pc) && xs.all fun dst =>
+    controlOK c (BitVec.ofNat 32 pc) dst && aliasEdge c (BitVec.ofNat 32 pc) dst && layouts.all fun l =>
+      l.edge pc dst && (l.balance c pc dst && (!l.live pc || l.separate c pc))
   | _ => true
 
 private theorem step_effect {c : Code} {P : Perm32} {s t : State} {k : Word32}
@@ -110,8 +115,41 @@ private theorem relative_write {i : Instr} {s : State} {w r : Region32}
     subst r
     simp [State.reg,Reg4.sp,Reg4.pc,BitVec.sub_eq_add_neg]
 
+private theorem known_relative {i : Instr} {s : State} {w r : Region32} {c : Code}
+    (facts : Aliases s) (ok : storeOK c s.pc = true) (hi : c.instr s.pc = some i)
+    (static : knownWrite s.pc.toNat i = some w) (hr : r ∈ writes (access .base i s)) :
+    r.base = s.regs 13 + w.base ∧ r.size = w.size := by
+  unfold knownWrite at static
+  cases h : storeAt s.pc.toNat with
+  | none =>
+    rw [h] at static
+    exact relative_write static hr
+  | some a =>
+    have mem : a ∈ aliases s.pc.toNat := by
+      unfold storeAt at h
+      exact List.mem_of_find?_eq_some h
+    have eq := facts a mem
+    unfold Alias.holds at eq
+    simp [storeOK,h,hi] at ok
+    subst i
+    simp [h] at static
+    subst w
+    have npc : a.reg ≠ Reg4.pc := by
+      have valid : ∀ a ∈ ranges, a.reg ≠ Reg4.pc := by decide
+      unfold aliases at mem
+      split at mem
+      · exact False.elim (List.not_mem_nil mem)
+      exact valid a (List.mem_filter.mp mem).1
+    cases src : a.source <;>
+      simp [Alias.operation,src,access,Profile.allowsFeature,Instr.feature,Instr.isBranch] at hr
+    all_goals
+      split at hr <;> simp [writes,evalAddrMode] at hr
+      subst r
+      simp [State.reg,npc,eq,Alias.size,src,MemWidth.bytes]
+      <;> decide
+
 def Dynamic (c : Code) (s t : State) (slot : Addr32) : Mode → Prop
-  | .single | .restore _ => ∀ i, c.instr s.pc = some i → stackWrite i = none →
+  | .single | .restore _ => ∀ i, c.instr s.pc = some i → knownWrite s.pc.toNat i = none →
       ∀ r ∈ writes (access .base i s), ∀ j : Nat, j < 4 → ¬ r.mem (slot + BitVec.ofNat 32 j)
   | .helper | .platform _ => read32 t.mem slot = read32 s.mem slot
 
@@ -120,6 +158,7 @@ private theorem cancelSP (x y z a b : Word32) : x + y + z + a - (x + b) = y + z 
     BitVec.add_comm b, BitVec.sub_add_cancel, BitVec.add_assoc x y, BitVec.add_assoc x]
 
 theorem Layout.avoids {c : Code} {s t : State} {l : Layout} {m : Mode}
+    (facts : Aliases s) (store : storeOK c s.pc = true)
     (ok : l.separate c s.pc.toNat = true)
     (dyn : Dynamic c s t (l.baseAt s + BitVec.ofNat 32 (4*l.saved.length)) m) :
     Avoids c s t (l.baseAt s + BitVec.ofNat 32 (4*l.saved.length)) m := by
@@ -127,10 +166,10 @@ theorem Layout.avoids {c : Code} {s t : State} {l : Layout} {m : Mode}
   | helper | platform => exact dyn
   | single | restore =>
     intro i hi r hr j hj
-    cases hw : stackWrite i with
+    cases hw : knownWrite s.pc.toNat i with
     | none => exact dyn i hi hw r hr j hj
     | some w =>
-      obtain ⟨base,size⟩ := relative_write (s := s) (r := r) (i := i) hw hr
+      obtain ⟨base,size⟩ := known_relative facts store hi hw hr
       simp [separate, hi, hw,
         List.all_eq_true, List.mem_range, decide_eq_true_eq] at ok
       unfold Machine.Region.mem Layout.baseAt
@@ -170,29 +209,28 @@ theorem Avoids.word {c : Code} {P : Perm32} {s t : State} {slot : Addr32} {m : M
   | single step _ | restore step _ _ _ => exact avoids_step step h
   | helper | platform => exact h
 
-/-- Conditional execution of a stack adjustment requires a separate proof.
-No saved SP or return address is supplied by the trace. -/
+/-- Only unresolved writes and summarized segments need runtime evidence. -/
 structure Discipline (c : Code) (s t : State) : Prop where
-  enter : ∀ l ∈ layouts, s.pc = l.callPC → s.itState = 0
-  adjust : ∀ l ∈ layouts, l.live s.pc.toNat → l.live t.pc.toNat →
-    ∀ i, c.instr s.pc = some i → steady i = false → s.itState = 0
   keep : ∀ l ∈ layouts, l.live s.pc.toNat → l.live t.pc.toNat →
     Dynamic c s t (l.baseAt s + BitVec.ofNat 32 (4*l.saved.length)) (mode c s.pc)
 
 inductive Dispatch (c : Code) (P : Perm32) (s t : State) : Prop
-  | ordinary (run : Segment c P s t (mode c s.pc))
-      (other : ∀ lr, mode c s.pc ≠ .restore lr)
+  | single (kind : mode c s.pc = .single) (step : Step .base c P s t)
+  | helper {u} (kind : mode c s.pc = .helper) (step : Step .base c P s u)
+      (ret : Body c P u t)
+  | platform {n} (kind : mode c s.pc = .platform n) (next : t.pc = s.pc + BitVec.ofNat 32 n)
+      (frame : Frame P s.mem t.mem)
   | pop (l : Layout) (member : l ∈ layouts) (atExit : s.pc = l.exitPC)
-      (clear : s.itState = 0) (step : Step .base c P s t)
+      (step : Step .base c P s t)
 
 inductive Prefix (elf : Image) (P : Perm32) (p : PublicData) (start : State) :
     State → Prop
-  | resetPC (pc : start.pc.toNat = reset) : Prefix elf P p start start
+  | resetPC (it : start.itState = 0) (pc : start.pc.toNat = reset) : Prefix elf P p start start
   | more {s t xs} (prev : Prefix elf P p start s)
       (active : flow elf s.pc.toNat = .edges xs)
       (step : Dispatch (linked elf) P s t)
       (stack : Discipline (linked elf) s t)
-      (localData : Local p (mode (linked elf) s.pc) s t) : Prefix elf P p start t
+      (localData : Boundary p (mode (linked elf) s.pc) s t) : Prefix elf P p start t
 
 structure Origin (c : Code) (P : Perm32) (s : State) : Prop where
   entered : ∀ l ∈ layouts, s.pc = l.entry →
@@ -210,7 +248,8 @@ private theorem singleStep {c : Code} {P : Perm32} {s t : State}
 theorem Origin.advance {c : Code} {P : Perm32} {s t : State}
     (calls : layouts.all (·.check c) = true)
     (o : Origin c P s) (run : Segment c P s t (mode c s.pc))
-    (stack : Discipline c s t)
+    (stack : Discipline c s t) (it : s.itState = expectedIT s.pc.toNat)
+    (rd : ready c s.pc = true) (facts : Aliases s) (store : storeOK c s.pc = true)
     {p : PublicData} (localData : Local p (mode c s.pc) s t)
     (cert : ∀ l ∈ layouts, (l.edge s.pc.toNat t.pc.toNat &&
       (l.balance c s.pc.toNat t.pc.toNat && (!l.live s.pc.toNat || l.separate c s.pc.toNat))) = true) :
@@ -227,7 +266,8 @@ theorem Origin.advance {c : Code} {P : Perm32} {s t : State}
   constructor
   · intro l hl pc
     have src := (edges l hl).1.resolve_left (fun ne => ne (congrArg BitVec.toNat pc))
-    exact ⟨s,src,stack.enter l hl src,singleStep run (by rw [src]; exact (modes l hl).1)⟩
+    have zero : ∀ l ∈ layouts, expectedIT l.callPC.toNat = 0 := by decide
+    exact ⟨s,src,by rw [it,src,zero l hl],singleStep run (by rw [src]; exact (modes l hl).1)⟩
   · intro l hl live
     have balance := (cert l hl).2.1
     simp only [Layout.balance, live, Bool.not_true, Bool.false_or, BitVec.ofNat_toNat,
@@ -238,16 +278,20 @@ theorem Origin.advance {c : Code} {P : Perm32} {s t : State}
         by simp [Layout.baseAt, show l.depth t.pc.toNat = 0 by simpa [src] using balance,
           State.reg, Reg4.sp, Reg4.pc],rfl⟩
     · have prior := (edges l hl).2.resolve_left (by simp [src, live])
-      obtain ⟨a,u,v,pc,it,call,push,base,word⟩ := o.pushed l hl prior
-      have protect := Layout.avoids (l := l) (by simpa [prior] using (cert l hl).2.2)
+      obtain ⟨a,u,v,pc,hit,call,push,base,word⟩ := o.pushed l hl prior
+      have protect := Layout.avoids (l := l) facts store (by simpa [prior] using (cert l hl).2.2)
         (stack.keep l hl prior live)
       simp only [src, ↓reduceIte, beq_iff_eq] at balance
-      have sp := segment_effect run localData balance (stack.adjust l hl prior live)
+      have sp := segment_effect run localData balance (by
+        intro i hi hs
+        apply Classical.byContradiction
+        intro ne
+        exact Bool.noConfusion (hs.symm.trans ((ready_clear it rd ne).2 i hi).1))
       have eq : l.baseAt t = l.baseAt s := by
         unfold Layout.baseAt
         rw [sp]
         bv_omega
-      refine ⟨a,u,v,pc,it,call,push,eq.trans base,Eq.trans ?_ word⟩
+      refine ⟨a,u,v,pc,hit,call,push,eq.trans base,Eq.trans ?_ word⟩
       rw [base] at protect
       exact protect.word run
 
@@ -256,10 +300,14 @@ theorem Prefix.sound {elf : Image} {P : Perm32} {p : PublicData} {start t : Stat
     (calls : layouts.all (·.check (linked elf)) = true)
     (edges : pcs.all (frameCheck elf (linked elf)) = true)
     (safe : ProtectsPool P) (init : LoadedPool elf start) (run : Prefix elf P p start t) :
-    History elf P p start t ∧ Origin (linked elf) P t := by
+    History elf P p start t ∧ t.itState = expectedIT t.pc.toNat ∧ (t.pc.toNat ≠ reset → t.halted = false) ∧
+      Aliases t ∧ Origin (linked elf) P t := by
   induction run with
-  | resetPC pc =>
-    refine ⟨.beginBoot pc, ?_, ?_⟩
+  | resetPC it pc =>
+    refine ⟨.beginBoot pc, by rw [it,pc]; decide, fun h => False.elim (h pc), ?_, ?_, ?_⟩
+    · intro a ha
+      rw [pc, show aliases reset = [] by decide] at ha
+      exact False.elim (List.not_mem_nil ha)
     · intro l hl he
       have h : ∀ l ∈ layouts, reset ≠ l.entry.toNat := by decide
       exact False.elim (h l hl (pc.symm.trans (congrArg BitVec.toNat he)))
@@ -268,11 +316,33 @@ theorem Prefix.sound {elf : Image} {P : Perm32} {p : PublicData} {start t : Stat
       have h : ∀ l ∈ layouts, l.live reset = false := by decide
       simp [h l hl]
   | @more s t xs _ active step stack localData ih =>
-    obtain ⟨hist,o⟩ := ih
+    obtain ⟨hist,it,_,facts,o⟩ := ih
+    have mem := (hist.trace.sound ok safe init).2.1
+    have edge := List.all_eq_true.mp edges _ mem
+    simp only [frameCheck, active, List.all_eq_true, Bool.and_eq_true, BitVec.ofNat_toNat] at edge
+    have rd := edge.1.1
     have seg : Segment (linked elf) P s t (mode (linked elf) s.pc) := by
       cases step with
-      | ordinary run _ => exact run
-      | pop l hl pc clear pop =>
+      | single kind step =>
+        rw [kind]
+        refine .single step ?_
+        intro i hi branch
+        by_cases clear : s.itState = 0
+        · exact noIT clear
+        exact False.elim (Bool.noConfusion (branch.symm.trans ((ready_clear it rd clear).2 i hi).2))
+      | helper kind step ret =>
+        rw [kind]
+        refine .helper step ?_ ret
+        apply Classical.byContradiction
+        intro ne
+        have h := (ready_clear it rd ne).1
+        simp [kind] at h
+      | platform kind next frame =>
+        rw [kind]
+        exact .platform next frame
+      | pop l hl pc pop =>
+        have zeroIT : ∀ l ∈ layouts, expectedIT l.exitPC.toNat = 0 := by decide
+        have clear : s.itState = 0 := by rw [it,pc,zeroIT l hl]
         have live : ∀ l ∈ layouts, l.live l.exitPC.toNat = true := by decide
         obtain ⟨a,u,v,ha,it,call,push,base,word⟩ := o.pushed l hl (pc.symm ▸ live l hl)
         have zero : ∀ l ∈ layouts, l.depth l.exitPC.toNat = 0 := by decide
@@ -280,12 +350,13 @@ theorem Prefix.sound {elf : Image} {P : Perm32} {p : PublicData} {start t : Stat
           simp [Layout.baseAt, pc, zero l hl, State.reg, Reg4.sp, Reg4.pc]
         exact Layout.restore (List.all_eq_true.mp calls l hl) ha it call push
           (sp.trans base) word pc clear pop
-    have mem := (hist.trace.sound ok safe init).2.1
     simp only [certified, Bool.and_eq_true, List.all_eq_true] at ok
     have check := ok.2 _ mem
     simp only [checkPC, BitVec.ofNat_toNat, active, Bool.and_eq_true, beq_iff_eq] at check
-    have edge := List.all_eq_true.mp edges _ mem
-    simp only [frameCheck, active, List.all_eq_true] at edge
-    exact ⟨.next hist active seg localData, o.advance calls seg stack localData (edge _ (seg.sound check.2))⟩
+    have dst := edge.2 _ (seg.sound check.2)
+    obtain ⟨ctx,out⟩ := Boundary.advance it localData seg dst.1.1
+    exact ⟨.next hist active seg ctx,out,fun _ => localData.running seg,facts.advance it seg dst.1.2,
+      o.advance calls seg stack it rd facts edge.1.2 ctx
+      (by simpa only [Bool.and_eq_true] using dst.2)⟩
 
 end NoCompiler.ISA.Armv7EM.OEMiRoT.Coverage

@@ -60,4 +60,27 @@ example : layouts[1].separate ⟨0x0c007a76, #[0x907d]⟩ 0x0c007a76 = false := 
 example : layouts[2].separate ⟨0x0c007a76, #[0x907d]⟩ 0x0c007a76 = true := by decide +kernel
 example : layouts[2].separate ⟨0x0c007a76, #[0x906d]⟩ 0x0c007a76 = false := by decide +kernel
 
+-- ITT EQ covers two instructions. Replacing it with IT EQ changes the next state.
+example : controlOK ⟨0x0c007b52, #[0xbf04]⟩ 0x0c007b52 0x0c007b54 = true := by decide +kernel
+example : controlOK ⟨0x0c007b52, #[0xbf08]⟩ 0x0c007b52 0x0c007b54 = false := by decide +kernel
+example : ready ⟨0x0c007b54, #[0xb081]⟩ 0x0c007b54 = false := by decide +kernel
+
+-- The pointer must have the correct offset, survive the intermediate
+-- instruction and be used by the actual store.
+set_option maxRecDepth 8192
+example : aliasEdge ⟨0x0c007c02, #[0xaa3f]⟩ 0x0c007c02 0x0c007c04 = true := by decide +kernel
+example : aliasEdge ⟨0x0c007c02, #[0xaa40]⟩ 0x0c007c02 0x0c007c04 = false := by decide +kernel
+example : aliasEdge ⟨0x0c007c04, #[0xe898,0x0003]⟩ 0x0c007c04 0x0c007c08 = true := by decide +kernel
+example : aliasEdge ⟨0x0c007c04, #[0xf04f,0x0200]⟩ 0x0c007c04 0x0c007c08 = false := by decide +kernel
+example : storeOK ⟨0x0c007c08, #[0xe883,0x0003]⟩ 0x0c007c08 = false := by decide +kernel
+-- A loop back edge carries r3. A call may carry the callee-saved r8.
+example : aliasEdge ⟨0x0c007d38, #[0xe78f]⟩ 0x0c007d38 0x0c007c5a = true := by decide +kernel
+example : aliasEdge ⟨0x0c007d36, #[0x3301]⟩ 0x0c007d36 0x0c007d38 = false := by decide +kernel
+example : aliasEdge ⟨0x0c007b8a, #[0xf7fd,0xfd57]⟩ 0x0c007b8a 0x0c007b8e = true := by decide +kernel
+
+-- r11 holds SP + 92 across the inner routine, including predicated instructions.
+example : aliasEdge ⟨0x0c007b54, #[0x2201]⟩ 0x0c007b54 0x0c007b56 = true := by decide +kernel
+example : aliasEdge ⟨0x0c007b54, #[0x4693]⟩ 0x0c007b54 0x0c007b56 = false := by decide +kernel
+example : storeOK ⟨0x0c008352, #[0xe88b,0x0003]⟩ 0x0c008352 = true := by decide +kernel
+
 end NoCompiler.ISA.Armv7EM.OEMiRoT.Coverage

@@ -97,6 +97,8 @@ structure Returned (P : Perm32) (u t : State) : Prop where
   preserved : Stable u t
   pc : t.pc = returnPc (u.reg Reg4.lr)
   frame : Frame P u.mem t.mem
+  clear : t.itState = 0
+  live : t.halted = false
 
 theorem Returned.of_verified {c : Code} {u t : State} {D : Dom32} {entry : Addr32}
     {α : Type} {sp : Spec α} {a : α}
@@ -107,19 +109,20 @@ theorem Returned.of_verified {c : Code} {u t : State} {D : Dom32} {entry : Addr3
     Returned (sp.perm a u) u t := by
   obtain ⟨done, frame⟩ := Core.Exec.run_all (fun _ _ _ _ h => h)
     (verified a u h pre safe) t ran
-  exact ⟨fun r hr _ => done.2.2.2.1 r hr,done.2.1,frame⟩
+  exact ⟨fun r hr _ => done.2.2.2.1 r hr,done.2.1,frame,done.2.2.1,done.1⟩
 
 private theorem bx_return {c : Code} {P : Perm32} {u t : State}
     (hit : u.itState = 0) (hi : c.instr u.pc = some (.bx 14))
     (step : Step .base c P u t) : Returned P u t := by
   have frame := step.frame
   cases step with
-  | exec _ h _ he =>
+  | exec live h _ he =>
     cases Option.some.inj (hi.symm.trans h)
     simp [exec, Profile.allowsFeature, Instr.feature, itIllegal, clearIT hit,
       spWriteGuard, bxWritePC] at he
     obtain ⟨_,⟨_,_,rfl⟩,rfl⟩ := he
-    refine ⟨?_, ?_, frame⟩
+    refine ⟨?_, ?_, frame, by simp [State.advanceIT, State.setPc, State.inITBlock, hit],
+      by simp [State.advanceIT, State.setPc, State.inITBlock, hit, live]⟩
     · intro r hr _
       have ne : r ≠ Reg4.pc := fun h => (by decide : Reg4.pc ∉ preservedRegs) (h ▸ hr)
       simp [State.advanceIT, State.setPc, State.reg, ne, State.inITBlock, hit]
@@ -191,7 +194,7 @@ private theorem gpio_return {c : Code} {P : Perm32} {s t : State}
       have ret := ih (fun o ho => valid o (List.mem_cons_of_mem _ ho))
         (by rw [after]; exact chain.2) rest
       refine ⟨?_,ret.pc.trans (congrArg returnPc (regs 14 (by decide) (by decide))),
-        fun a ha => (ret.frame a ha).trans (frame a ha)⟩
+        fun a ha => (ret.frame a ha).trans (frame a ha),ret.clear,ret.live⟩
       intro r hr ne
       exact (ret.preserved r hr ne).trans (regs r
         (fun h => (by decide : 0 ∉ preservedRegs) (h ▸ hr))
@@ -224,7 +227,7 @@ theorem Body.sound {c : Code} {P : Perm32} {u t : State}
       subst v
       have ret := bx_return (by simp [State.advanceIT, State.setPc, State.inITBlock,
         State.setReg, Reg4.pc, hit]) bx last
-      refine ⟨?_, ?_, fun a ha => (ret.frame a ha).trans (frame a ha)⟩
+      refine ⟨?_, ?_, fun a ha => (ret.frame a ha).trans (frame a ha),ret.clear,ret.live⟩
       · intro r hr ne
         rw [ret.preserved r hr ne]
         have npc : r ≠ Reg4.pc := fun h => (by decide : Reg4.pc ∉ preservedRegs) (h ▸ hr)

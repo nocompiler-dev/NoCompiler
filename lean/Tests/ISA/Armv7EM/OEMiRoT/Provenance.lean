@@ -108,7 +108,7 @@ theorem sets_sound {elf : Image} {p : PublicData} {s t : State} {i : Instr} {f :
     (src : Sources p s) (it : s.itState = 0) (h : sets s.pc i f = true)
     (he : exec .base i s = some t) : f.Holds p t := by
   cases f <;> simp only [sets, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
-  case stack => exact (keeps_sound h.2 it he).trans (src.sp h.1)
+  case stack => exact (keeps_sound h.2 he).trans (src.sp h.1)
   case globalPtr =>
     rcases h with (⟨pc,rfl⟩ | ⟨pc,rfl⟩)
     · change t.regs 3 = _
@@ -201,7 +201,7 @@ private theorem carry {f : Fact} {p : PublicData} {s t : State} {i : Instr}
     exact prev
   | some r =>
     rw [hf] at ok prev
-    exact (keeps_sound ok it he).trans prev
+    exact (keeps_sound ok he).trans prev
 
 private theorem throughCall {f : Fact} {p : PublicData} {u t : State}
     (prev : f.Holds p u) (ok : survives f = true) (saved : Stable u t)
