@@ -15,6 +15,7 @@ import NoCompiler.ISA.Armv7EM.Lowering.Move
 import NoCompiler.ISA.Armv7EM.Lowering.RegisterShift
 import NoCompiler.ISA.Armv7EM.Lowering.Shift
 import NoCompiler.ISA.Armv7EM.Model.Machine
+import NoCompiler.ISA.Armv7EM.Rel.Erasure
 import NoCompiler.ISA.Armv7EM.Rel.Exec
 import NoCompiler.ISA.Armv7EM.Rel.Infer
 import NoCompiler.ISA.Armv7EM.Rel.Main
