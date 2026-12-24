@@ -1,4 +1,4 @@
-import NoCompiler.ISA.Armv7EM.Model.FrameInvariant
+import NoCompiler.ISA.Armv7EM.Model.FunctionFrame
 
 open NoCompiler.ISA.Armv7EM
 
@@ -27,3 +27,11 @@ example {prof : Profile} {c : Code} {P : Perm32} {inside : State → Prop} {s t 
     exact ⟨st.frame_of_writes hi fun {a k} hw => False.elim (no a k hw),fun _ => trivial⟩)
   funext x
   exact fr x (fun ⟨_,h,_⟩ => List.not_mem_nil h)
+
+-- Two calls writing the same wrapping buffer preserve the next word.
+example : separatesWords (bufferFrame 0xfffffffe 4) [1] = false := by decide
+example : separatesWords (bufferFrame 0 0) [0] = true := by decide
+example {m m' m'' : Addr32 → Byte} (first : Frame (bufferFrame 0xfffffffe 4) m m')
+    (second : Frame (bufferFrame 0xfffffffe 4) m' m'') :
+    read32 m'' 2 = read32 m 2 :=
+  (first.trans second).word (words := [2]) (by decide) (by simp)
