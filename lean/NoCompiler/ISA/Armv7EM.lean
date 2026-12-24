@@ -1,5 +1,6 @@
 import NoCompiler.ISA.Armv7EM.Isa
 import NoCompiler.ISA.Armv7EM.Model.Adequacy
+import NoCompiler.ISA.Armv7EM.Model.CallerFrame
 import NoCompiler.ISA.Armv7EM.Lowering.BranchTransfer
 import NoCompiler.ISA.Armv7EM.Rel.CallProof
 import NoCompiler.ISA.Armv7EM.Model.ImageStep
