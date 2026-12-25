@@ -1,4 +1,4 @@
-import NoCompiler.ISA.Armv7EM.Model.FunctionFrame
+import NoCompiler.ISA.Armv7EM.Model.StackFrame
 
 open NoCompiler.ISA.Armv7EM
 
@@ -35,3 +35,18 @@ example {m m' m'' : Addr32 → Byte} (first : Frame (bufferFrame 0xfffffffe 4) m
     (second : Frame (bufferFrame 0xfffffffe 4) m' m'') :
     read32 m'' 2 = read32 m 2 :=
   (first.trans second).word (words := [2]) (by decide) (by simp)
+
+-- Saving two registers wraps the second word to zero. An adjacent scratch
+-- region cannot change it, even if the first saved word is overwritten.
+example {s : State} {m : Addr32 → Byte}
+    (h : Frame (bufferFrame 0xfffffffc 4) (storeRegs s.mem 0xfffffffc s [4,14]) m) :
+    read32 m 0 = s.reg 14 := h.savedReg 1 (by decide) (by decide) (by decide)
+
+example {c : Code} {s t : State} {P : Perm32}
+    (step : Step .base c P s t) (ins : c.instr s.pc = some (.blx 3))
+    (clear : s.itState = 0) (nullTarget : s.reg 3 = 0) : False := by
+  have odd := (step.blx ins clear).1
+  simp [nullTarget] at odd
+
+example {m : Addr32 → Byte} (h : Filled m 0xfffffffe 4 0) :
+    read32 m 0xfffffffe = 0 := h.word_zero (by decide)

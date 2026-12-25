@@ -20,6 +20,26 @@ theorem Frame.weaken (fr : Frame P m m') (incl : ∀ x, P.writable x → Q.writa
 
 /-- A buffer starting at an argument, with modular byte offsets. -/
 def bufferFrame (dst size : Word32) : Perm32 := ⟨[],[⟨dst,size.toNat⟩]⟩
+/-- The first n bytes of a modular buffer have a common value. -/
+def Filled (m : Addr32 → Byte) (dst n : Word32) (byte : Byte) :=
+  ∀ x : Addr32, x - dst < n → m x = byte
+
+theorem Filled.store {dst cursor : Word32} {v : Nat}
+    (h : Filled m dst (cursor - dst) (BitVec.ofNat 8 v)) :
+    Filled (writeLE m cursor v 1) dst (cursor + 1 - dst) (BitVec.ofNat 8 v) := by
+  intro x hit
+  simp only [writeLE]
+  split
+  · rfl
+  · apply h
+    bv_omega
+
+theorem Filled.word_zero {dst n a : Word32} (h : Filled m dst n 0)
+    (ok : ∀ j : Fin 4, a + BitVec.ofNat 32 j.val - dst < n) : read32 m a = 0 := by
+  have eq : readLE m a 4 = readLE (fun _ => 0) a 4 :=
+    readLE_congr fun j hj => h _ (ok ⟨j,hj⟩)
+  exact (congrArg (BitVec.ofNat 32) eq).trans (by simp [readLE])
+
 
 theorem Frame.buffer {dst size : Word32} (fr : Frame (bufferFrame dst size) m m')
     (incl : ∀ x : Addr32, (x - dst).toNat < size.toNat → Q.writable x) : Frame Q m m' := by
@@ -40,6 +60,20 @@ theorem run_post_frame {move : State → State → Prop} {inside inv : State →
     obtain ⟨next,fr⟩ := advance h start st
     obtain ⟨post,rest⟩ := ih next
     exact ⟨post,fr.trans rest⟩
+
+/-- A successful register call in Thumb state requires an odd target.
+The callee starts with the caller's memory and every register except LR. -/
+theorem Step.blx {r : Reg4} (st : Step .base c P s t)
+    (op : c.instr s.pc = some (.blx r)) (clear : s.itState = 0) :
+    (s.reg r).getLsbD 0 = true ∧ t.pc = returnPc (s.reg r) ∧
+    t.regs 14 = ((s.pc + 2) ||| 1) ∧ t.itState = 0 ∧ t.mem = s.mem ∧
+    ∀ k, k ≠ 14 → t.regs k = s.regs k := by
+  have he := st.exec_of_instr op
+  simp [Armv7EM.exec,Profile.allowsFeature,Instr.feature,itIllegal,State.inITBlock,clear,spWriteGuard] at he
+  obtain ⟨odd,rfl⟩ := he
+  simp [State.advanceIT,State.setPc,State.setReg,State.inITBlock,clear,returnPc,Reg4.lr,Reg4.pc,odd]
+  intro k hk
+  simp [hk]
 
 theorem Step.bx_lr (st : Step .base c P s t) (op : c.instr s.pc = some (.bx 14))
     (clear : s.itState = 0) :
