@@ -151,13 +151,11 @@ nocompiler analyze diff /bin/true /bin/false
 
 ## 4. Benchmarks
 
-**Memory Safety Verification:** We evaluate NoCompiler on compiler-generated machine code from `musl` libc, verifying memory safety without modifying the original machine instructions.
+Machine-code rewrites show **1.33× to 2.60× speedups** on selected kernels and workloads. NoCompiler uses Lean to prove that each rewrite preserves the specified behavior under its stated preconditions.
 
-<p align="center"><img src="media/bench-memory-safety.gif" alt="libc functions accepted by the Rust checker and checked in Lean on linked code: musl 1.2.5 RV64 23 of 29, AArch64 20 of 29; relibc RV64 20 of 29 (18 with the musl contracts as copied)." width="800"></p>
+<p align="center"><img src="media/bench-equivalence.gif" alt="Speedups over original code. GStreamer color conversion 2.60×, AprilTag tile min/max 2.16×, OctoMap child color averaging 2.10×, QuantLib Heston Express ×50 1.89×, Fast-CDR 32-bit serialization 1.75×, CMSIS-NN 8-to-16-bit conversion 1.33×. QuantLib uses measured time and the other kernels use estimated cycles." width="800"></p>
 
-**Machine-Code Equivalence & AI-Driven Optimization:** AI agents can optimize machine code beyond `-O3`, cutting estimated cycles by up to 62%, and NoCompiler formally proves each rewrite equivalent to the original.
-
-<p align="center"><img src="media/bench-equivalence.gif" alt="Estimated cycles relative to Clang 15 -O3 for six functions; AI-generated rewrites are up to 62% faster and proved equivalent in Lean 4" width="800"></p>
+[Full results, benchmark methods and proof scopes](benchmarks/optimization/README.md)
 
 ## 5. Trust
 
