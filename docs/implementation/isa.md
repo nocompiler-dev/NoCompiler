@@ -137,6 +137,15 @@ encodings ARMv8-M adds (security-state changes `sg`/`bxns`/`blxns`, `tt`, acquir
 stores, the stack-limit registers) decode to no step. `nocompiler compile --cpu cortex-m33` builds
 for it.
 
+For hand-written execution relations, [Raw](../../lean/NoCompiler/ISA/Thumb/Model/Raw.lean)
+provides two opt-in steps outside IT blocks. `Raw.Tbb` reads one byte
+for a PC-relative table branch with an index in r0–r12. `Raw.StrdPre`
+stores two words with negative pre-indexed SP writeback. Both rules check
+the exact instruction halfwords, running state and data permissions.
+`Raw.StrdPre.exec` proves agreement with the evaluator for the corresponding
+instruction syntax. The default decoder, hardware adequacy theorem and
+CLI checker retain their existing scope.
+
 The [Thumb erasure example](../../examples/lean/LeanExamples/ThumbErasure.lean)
 uses `Step` to prove that both executions terminate and agree on the PC, registers and
 memory at the handoff. `Erasure.Noninterference` compares the PC and the registers
