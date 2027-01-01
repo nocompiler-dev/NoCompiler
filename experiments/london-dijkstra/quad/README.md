@@ -1,8 +1,9 @@
 # London Dijkstra four-way heap proof
 
-This experiment targets the measured AArch64 quad rewrite of the original
-Rust executable at NoCompiler commit 5017ea5d1. It is independent of the
-88-byte binary-heap proof in the parent directory.
+The four-way heap patch saved **12.7% versus Blood** across 10,000
+queries on Qualcomm AArch64 Linux under WSL2 with `trace=0`. See the
+[native measurements and build steps](../README.md) and [raw samples](native/).
+The proof targets the measured Rust and patched executables.
 
 ## Single-query theorem
 
