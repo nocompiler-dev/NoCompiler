@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-LEAN = HERE.parents[2] / "lean"
+LEAN = HERE.parents[1] / "lean"
 REPORTS = {
     "Heap": ("push_equiv", "pop_equiv"),
     "Select": ("quad_pop", "insert_same", "extract_same"),
