@@ -2,7 +2,7 @@
 
 The [Rust executable patch](patch_quad.py) uses a four-way heap and packs
 distance and predecessor into one 64-bit record. Across 10,000 queries it
-took **5.068 s**, saving **12.7% vs Blood** and **39.0% vs Rust**.
+took **7.298 s**, saving **12.8% vs Blood** and **37.8% vs original Rust**.
 
 ## Native results
 
@@ -10,15 +10,15 @@ Qualcomm AArch64, WSL2, CPU 3, `trace=0`. The timer covers reset, search
 and path reconstruction. [Route times](native/) are medians of 210 runs
 each. The [batch total](native/blocks.csv) sums 40 blocks of 250 queries.
 
-| Workload | Blood | Patched Rust | Time saved vs Blood |
-|---|---:|---:|---:|
-| Trafalgar Square | 0.446 ms | 0.365 ms | 18.2% |
-| St Paul’s | 0.361 ms | 0.280 ms | 22.5% |
-| Westminster Bridge | 0.702 ms | 0.591 ms | 15.8% |
-| 10,000 queries | 5.802 s | 5.068 s | 12.7% |
+| Workload | Original Rust | Blood | Patched Rust | Time saved vs Blood |
+|---|---:|---:|---:|---:|
+| Trafalgar Square | 0.789 ms | 0.587 ms | 0.471 ms | 19.8% |
+| St Paul’s | 0.616 ms | 0.499 ms | 0.422 ms | 15.5% |
+| Westminster Bridge | 1.372 ms | 1.032 ms | 0.814 ms | 21.2% |
+| 10,000 queries | 11.740 s | 8.372 s | 7.298 s | 12.8% |
 
-Unmodified Rust took 8.313 s for the batch. All distances matched the
-reference. Paths and settled counts agreed across implementations.
+All distances matched the reference. Paths and settled counts agreed
+across implementations.
 
 ## Reproduce
 
