@@ -8,7 +8,7 @@ n,m,q,_ = struct.unpack_from('<4Q',data)
 routes = [(1445,290),(7125,3905),(1200,286)]
 with (root/'corners/data/timings.csv').open() as f:
     signatures = {int(row['scene']):row['signature'] for row in csv.DictReader(f)}
-names = ['patched','a-blood','quad']
+names = ['a-rust','a-blood','quad']
 cpu = int(os.getenv('CPU', min(os.sched_getaffinity(0))))
 os.sched_setaffinity(0, {cpu})
 
