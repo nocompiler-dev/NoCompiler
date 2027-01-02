@@ -2785,14 +2785,23 @@ pub(super) fn function(
                                 rd,
                                 set_flags,
                                 dsp: None | Some(DspEffect::Packed),
+                                mla,
                                 divide: false,
                                 ..
                             } if *rd < SP || *rd == LR => {
-                                // Any other data-processing result (eor, orr, and, bic, mvn, mul, extends,
-                                // bitfields): a fresh value with no facts. The Lean transfer knows at
-                                // least that much (`Lowering.affine`, e.g. `mvn` is `-1 - x`, else a fresh
-                                // word), so Lean's state is a subtype of this point.
-                                let value = Lin::var(names.fresh("x"));
+                                // Match Lowering.foldOperands on MLA. A known word product
+                                // leaves an affine addition even with a symbolic accumulator.
+                                let value = mla
+                                    .and_then(|(n, m, a)| {
+                                        if n >= PC || m >= PC || a >= PC {
+                                            return None;
+                                        }
+                                        let x = state.regs.get(&n)?.as_const()? as u32;
+                                        let y = state.regs.get(&m)?.as_const()? as u32;
+                                        let offset = i128::from(x.wrapping_mul(y) as i32);
+                                        state.regs.get(&a)?.add_const(offset)
+                                    })
+                                    .unwrap_or_else(|| Lin::var(names.fresh("x")));
                                 if *set_flags {
                                     state.extra = None;
                                 }
@@ -3063,4 +3072,38 @@ pub(super) fn function(
         points,
         fresh: names.len(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mla_keeps_symbolic_base_only_for_known_product() {
+        let src = "#: fn field [p]
+#:   in r0: int(p), r1: int(1)
+#:   out r0: int(p+144)
+#:   stack 0
+field:
+    movs r3, #144
+    mla r0, r3, r1, r0
+    bx lr
+";
+        let accepts = |src: &str| {
+            let prog = crate::thumb::parse::parse(src).unwrap();
+            let mut names = Names::default();
+            let (sigs, errors) = crate::checker::program::resolve_signatures(
+                &prog.sigs,
+                crate::target::Target::Thumb,
+                &mut names,
+                &BTreeMap::new(),
+                true,
+                |_, e| e,
+            );
+            assert!(errors.is_empty());
+            function(&prog.funcs[0], &sigs["field"], &sigs, &[], &mut names).is_ok()
+        };
+        assert!(accepts(src));
+        assert!(!accepts(&src.replace("int(1)", "int")));
+    }
 }

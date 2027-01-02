@@ -56,6 +56,29 @@ theorem adc_imm : decodeWide 0xf154#16 0x30eb#16 =
 
 theorem adc_imm_no_flags : decodeWide 0xf143#16 0x0300#16 =
     some (.adcImm Reg4.r3 Reg4.r3 0#32 false) := by decide +kernel
+/-- Check the canonical form against the multiple-register load evaluator.
+The model observes the two words in normal memory and requires permission
+for the entire read, including when Rn is itself a destination. -/
+theorem ldmdb_pair_effect (s : State) (p : Perm32) (lo hi rn : Reg4)
+    (l : lo ≠ Reg4.pc) (h : hi ≠ Reg4.pc) (diff : lo ≠ hi)
+    (clear : s.inITBlock = false) :
+    let a := s.reg rn - 8
+    (InstrOk .base p (.ldrd lo hi rn (.off (-8))) s ↔ p.canRead a 8) ∧
+    exec .base (.ldrd lo hi rn (.off (-8))) s =
+      if aligned32 a 4 then
+        some (((loadRegs s s.mem a [lo,hi]).1.setPc (s.pc + 4)).advanceIT)
+      else none := by
+  have addr : s.reg rn + BitVec.ofInt 32 (-8) = s.reg rn - 8 := by bv_omega
+  simp [InstrOk,access,exec,Profile.allowsFeature,Instr.feature,itIllegal,clear,
+    spWriteGuard,evalDualMode,l,h,diff,loadRegs,Instr.width]
+  split <;> simp_all
+
+theorem ldmdb_pair : decodeWide 0xe913 0x0003 = some (.ldrd 0 1 3 (.off (-8))) := by decide +kernel
+theorem ldmdb_sparse_pair : decodeWide 0xe914 0x0404 = some (.ldrd 2 10 4 (.off (-8))) := by decide +kernel
+theorem ldmdb_writeback_none : decodeWide 0xe933 0x0003 = none := by decide +kernel
+theorem ldmdb_pc_none : decodeWide 0xe913 0x8001 = none := by decide +kernel
+theorem ldmdb_three_none : decodeWide 0xe913 0x0007 = none := by decide +kernel
+
 /-- `ldm.w r10, {r4}` (UNPREDICTABLE) -/
 theorem ldm_one_none : decodeWide 0xe89a#16 0x0010#16 = none := by decide +kernel
 /-- `stm.w r10!, {r7}` (UNPREDICTABLE) -/

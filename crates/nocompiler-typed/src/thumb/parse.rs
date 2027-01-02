@@ -179,6 +179,8 @@ pub enum Instr {
     },
     /// Bitwise / shift / mul / extend / DSP producing an opaque (or shifted) 32-bit value.
     PureOp {
+        /// Multiplicands and accumulator of MLA.
+        mla: Option<(u8, u8, u8)>,
         rd: u8,
         set_flags: bool,
         dsp: Option<DspEffect>,
@@ -385,7 +387,9 @@ impl Instr {
             | Instr::Mrs { .. }
             | Instr::Msr { .. }
             | Instr::MulLong { .. } => 4,
-            Instr::PureOp { dsp: Some(_), .. } | Instr::Saturate { .. } => 4,
+            Instr::PureOp { mla: Some(_), .. }
+            | Instr::PureOp { dsp: Some(_), .. }
+            | Instr::Saturate { .. } => 4,
             Instr::Load {
                 mode: AddrMode::PreIndex { .. } | AddrMode::PostIndex { .. },
                 ..
@@ -1084,6 +1088,7 @@ fn parse_plain(mn_raw: &str, rest: &str) -> Result<Instr, String> {
         }
         return Ok(Instr::PureOp {
             rd,
+            mla: None,
             set_flags: mn == "rsbs",
             dsp: None,
             shift_imm: None,
@@ -1308,6 +1313,13 @@ fn parse_plain(mn_raw: &str, rest: &str) -> Result<Instr, String> {
         };
         return Ok(Instr::PureOp {
             rd,
+            mla: match (mn, ops.as_slice()) {
+                ("mla", [_, rn, rm, ra]) => parse_reg(rn)
+                    .zip(parse_reg(rm))
+                    .zip(parse_reg(ra))
+                    .map(|((n, m), a)| (n, m, a)),
+                _ => None,
+            },
             set_flags,
             dsp,
             shift_imm,

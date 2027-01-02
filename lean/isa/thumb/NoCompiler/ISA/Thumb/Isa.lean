@@ -875,6 +875,14 @@ private def decodeLoadStoreMultiple (w : Nat) : Option Instr :=
     else none
   | 0b01, false =>
     if bit listN 15 || !baseOk then none else some (.stm rn list wback 4)
+  | 0b10, true =>
+    -- LDMDB without writeback, exactly two GPR destinations. In the
+    -- normal-memory model this is a word-aligned eight-byte read at
+    -- Rn - 8, with the lower register loaded first, just like LDRD.
+    if wback || !baseOk || bit listN 15 then none
+    else match (List.range 15).filter (bit listN) with
+      | [lo, hi] => some (.ldrd (regOf lo) (regOf hi) rn (.off (-8)))
+      | _ => none
   | 0b10, false =>
     if bit listN 15 then none
     else if rn.val == 13 && wback then some (.push list 4)
