@@ -5,6 +5,8 @@ An independent reproduction, with NoCompiler, of the unzip result in Tacit Resea
 unzip (C), `crc32`, a byte-at-a-time table-driven CRC loop, rewritten with `crc32x` / `crc32b`.
 Their build, inputs and loader are not public; this reproduces the idea, not their numbers.
 
+[Native extraction timings on Qualcomm AArch64](native/README.md) include raw measurements and reproduction steps for four archives.
+
 ## Files
 
 | file | what |
@@ -208,9 +210,9 @@ the files' bytes) import only the words and `Prof` or `Bind`: a change to the ce
 `Known`, `Table`, `Cert`) or to the hypotheses leaves them built. The rows (`S*`, `Table`, `Cert`,
 `Check*`) come next. The segments are tied to the words by `rfl` (`ProfSegs`, `UnzipBind/All`).
 
-## Performance is modeled, not measured
+## Performance model
 
-No AArch64 hardware is used. Speed numbers come from LLVM `llvm-mca` (`-mcpu=neoverse-v2`, the
+The model uses LLVM `llvm-mca` (`-mcpu=neoverse-v2`, the
 Graviton4 core; `-mcpu=neoverse-n1` for comparison) and QEMU traces: `profile.py` runs `unzip`
 under `qemu-aarch64 -d in_asm,exec,nochain`, counts executed translation blocks per function, and
 multiplies each block's steady-state `llvm-mca` cycles by its count. The model leaves out cache
